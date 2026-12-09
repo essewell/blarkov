@@ -96,7 +96,7 @@ class GameSurfaceView @JvmOverloads constructor(
         // Clear
         canvas.drawColor(android.graphics.Color.BLACK)
 
-        val tileSize = GameConfig.RENDER_TILE_SIZE
+        val tileSize = GameConfig.RENDER_TILE_SIZE.toFloat()
         val viewW = width.toFloat()
         val viewH = height.toFloat()
 

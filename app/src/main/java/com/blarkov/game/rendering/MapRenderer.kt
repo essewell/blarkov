@@ -25,10 +25,10 @@ class MapRenderer(resources: Resources) {
     fun renderMap(canvas: Canvas, cameraX: Float, cameraY: Float, viewW: Float, viewH: Float, tileSize: Float) {
         val halfViewTilesX = (viewW / tileSize / 2).toInt() + 2
         val halfViewTilesY = (viewH / tileSize / 2).toInt() + 2
-        val startX = (cameraX - halfViewTilesX).coerceAtLeast(0)
-        val endX = (cameraX + halfViewTilesX).coerceAtMost(GameConfig.MAP_WIDTH_TILES - 1)
-        val startY = (cameraY - halfViewTilesY).coerceAtLeast(0)
-        val endY = (cameraY + halfViewTilesY).coerceAtMost(GameConfig.MAP_HEIGHT_TILES - 1)
+        val startX = (cameraX.toInt() - halfViewTilesX).coerceAtLeast(0)
+        val endX = (cameraX.toInt() + halfViewTilesX).coerceAtMost(GameConfig.MAP_WIDTH_TILES - 1)
+        val startY = (cameraY.toInt() - halfViewTilesY).coerceAtLeast(0)
+        val endY = (cameraY.toInt() + halfViewTilesY).coerceAtMost(GameConfig.MAP_HEIGHT_TILES - 1)
 
         for (ty in startY..endY) {
             for (tx in startX..endX) {
