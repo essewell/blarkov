@@ -101,12 +101,15 @@ class MainActivity : ComponentActivity() {
 
     private fun deploy() {
         val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
+        val secure = profile.loadout.secure.items.toList()
         player.equipment.moveAllFrom(profile.loadout)
         player.activeSlot = if (player.equipment[Slot.PRIMARY] != null) Slot.PRIMARY else Slot.HOLSTER
-        // Save now: if the app is killed mid-raid, the gear counts as lost (like leaving a raid).
+        // Save now as if the raid were lost (gear gone, secure container kept), in case the app is killed mid-raid.
+        secure.forEach { profile.loadout.secure.placeAt(it.stack, it.x, it.y) }
         profile.raids++; profile.deaths++
         saveProfile()
         profile.raids--; profile.deaths--
+        profile.loadout.secure.clear()
         val session = RaidSession(map, player) { result ->
             // Called on the game thread; hop to the UI thread.
             runOnUiThread { onRaidEnd(result) }

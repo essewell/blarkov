@@ -150,7 +150,13 @@ object Traders {
         if (p.level < offer.minLevel) return "Needs level ${offer.minLevel}"
         if (p.roubles < offer.price) return "Not enough money"
         val st = if (offer.def.weapon != null) ItemStack.loadedWeapon(offer.def) else ItemStack(offer.def, offer.count)
-        if (p.stash.add(st) > 0) { p.stash.remove(st); return "Stash is full" }
+        // add() may top up existing stacks before failing; remember counts to undo that.
+        val before = p.stash.items.map { it.stack to it.stack.count }
+        if (p.stash.add(st) > 0) {
+            p.stash.remove(st)
+            before.forEach { (s, c) -> s.count = c }
+            return "Stash is full"
+        }
         p.roubles -= offer.price
         return null
     }

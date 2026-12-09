@@ -497,10 +497,11 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     /** Move an item from the player into the open box (or onto the ground if nothing is open). */
     fun putFromPlayer(stack: ItemStack): Boolean {
         if (player.healItem === stack) return false
+        // Filled rigs/backpacks can't nest in other grids (ground included), so they'd vanish.
+        if (stack.grid?.isEmpty() == false) { fx += Fx.Message("Empty it first"); return false }
         val target = openBox?.grid
         if (target != null) {
             if (!openBox!!.fullySearched) { fx += Fx.Message("Finish searching first"); return false }
-            if (stack.grid?.isEmpty() == false) { fx += Fx.Message("Empty it first"); return false }
             if (!player.equipment.removeAnywhere(stack)) return false
             val left = target.add(stack)
             if (left > 0) { player.equipment.pickUp(stack); fx += Fx.Message("No room"); return false }

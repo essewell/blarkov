@@ -353,3 +353,29 @@ class EconomyTest {
         assertEquals(null, ProfileCodec.decode("garbage"))
     }
 }
+
+class ReviewFixTest {
+    @Test fun failedPurchaseDoesNotLeakMergedAmmo() {
+        val p = Profile.fresh()
+        p.stash.clear()
+        // Fill the stash: one partial ammo stack, then filler everywhere else.
+        p.stash.add(ItemStack(Catalog.A9_FMJ, 50))
+        while (p.stash.add(ItemStack(Catalog.CIGS, 5)) == 0) {}
+        val offer = Traders.GRAVIK.offers.first { it.def == Catalog.A9_FMJ }
+        val money = p.roubles
+        assertEquals("Stash is full", Traders.buy(p, offer))
+        assertEquals(50, p.stash.count(Catalog.A9_FMJ))
+        assertEquals(money, p.roubles)
+    }
+
+    @Test fun cannotDropFilledBag() {
+        val w = World(Brackwater.build(), Random(3))
+        val pl = Actor(0, "You", Faction.PLAYER, 37.5f, 20.5f)
+        Spawner.starterKit().forEach { pl.equipment.pickUp(it) }
+        w.player = pl; w.addActor(pl)
+        val rig = pl.equipment[Slot.RIG]!!
+        assertFalse(rig.grid!!.isEmpty())
+        assertFalse(w.putFromPlayer(rig))
+        assertEquals(rig, pl.equipment[Slot.RIG])
+    }
+}
