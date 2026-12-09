@@ -76,18 +76,20 @@ fun BodyDiagram(
 
 private fun DrawScope.drawHead(cx: Float, cy: Float, rw: Float, rh: Float, color: Color, outline: Paint) {
     drawOval(
-        rect = Rect(cx - rw, cy - rh, cx + rw, cy + rh),
+        topLeft = Offset(cx - rw, cy - rh),
+        size = androidx.compose.ui.geometry.Size(rw * 2f, rh * 2f),
         color = color
     )
     drawOval(
-        rect = Rect(cx - rw, cy - rh, cx + rw, cy + rh),
+        topLeft = Offset(cx - rw, cy - rh),
+        size = androidx.compose.ui.geometry.Size(rw * 2f, rh * 2f),
         style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1f),
         color = outline.color.copy(alpha = outline.alpha)
     )
     if (color == ColorPalette.HEALTH_BLACK) {
         // Draw X for blacked
-        drawLine(Color.RED, Offset(cx - rw * 0.5f, cy - rh * 0.5f), Offset(cx + rw * 0.5f, cy + rh * 0.5f), strokeWidth = 2f)
-        drawLine(Color.RED, Offset(cx + rw * 0.5f, cy - rh * 0.5f), Offset(cx - rw * 0.5f, cy + rh * 0.5f), strokeWidth = 2f)
+        drawLine(Color.Red, Offset(cx - rw * 0.5f, cy - rh * 0.5f), Offset(cx + rw * 0.5f, cy + rh * 0.5f), strokeWidth = 2f)
+        drawLine(Color.Red, Offset(cx + rw * 0.5f, cy - rh * 0.5f), Offset(cx - rw * 0.5f, cy + rh * 0.5f), strokeWidth = 2f)
     }
 }
 

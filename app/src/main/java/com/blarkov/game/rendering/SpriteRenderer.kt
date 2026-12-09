@@ -425,18 +425,6 @@ class SpriteRenderer {
         }
     }
 
-    // ─── DEAD BODY ───────────────────────────────────────────────────────────
-
-    private fun drawDeadBody(canvas: Entity, size: Float) {
-        // Flat dark body-shaped decal on the floor
-        paint.color = Color.rgb(20, 15, 10)
-        canvas.drawOval(-size * 0.4f, -size * 0.3f, size * 0.4f, size * 0.5f, paint)
-        // Blood pool
-        paint.color = ColorPalette.BLOOD_DARK.toArgb()
-        paint.alpha = 150
-        canvas.drawOval(-size * 0.35f, size * 0.1f, size * 0.5f, size * 0.55f, paint)
-        paint.alpha = 255
-    }
 
     private fun drawDeadBody(canvas: Canvas, entity: Entity, size: Float) {
         paint.color = Color.rgb(20, 15, 10)
