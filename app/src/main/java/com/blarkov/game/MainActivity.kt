@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
                 override fun onAimJoystick(x: Float, y: Float) {
                     if (gameState.inRaid.value) {
                         val angle = kotlin.math.atan2(y, x)
-                        gameState.player.rotation = Math.toDegrees(angle).toFloat()
+                        gameState.player.rotation = Math.toDegrees(angle.toDouble()).toFloat()
                     }
                 }
 

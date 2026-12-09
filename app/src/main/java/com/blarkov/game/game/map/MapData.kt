@@ -2,6 +2,9 @@ package com.blarkov.game.game.map
 
 import com.blarkov.game.config.GameConfig
 import com.blarkov.game.data.models.*
+import com.blarkov.game.game.ExtractZone
+import com.blarkov.game.game.LootContainer
+import com.blarkov.game.game.LootItem
 
 /**
  * Handcrafted 80x60 tile map representing "Industrial Customs" — a grim

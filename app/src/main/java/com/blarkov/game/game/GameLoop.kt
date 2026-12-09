@@ -73,9 +73,10 @@ class GameLoop(private val gameState: GameState) {
 
                 // Fixed timestep updates
                 var steps = 0
-                while (lagMs >= GameConfig.UPDATE_INTERVAL_MS && steps < GameConfig.MAX_CATCH_UP_STEPS) {
-                    update(GameConfig.UPDATE_INTERVAL_MS)
-                    lagMs -= GameConfig.UPDATE_INTERVAL_MS
+                val stepMs = GameConfig.UPDATE_INTERVAL_MS.toFloat()
+                while (lagMs >= stepMs && steps < GameConfig.MAX_CATCH_UP_STEPS) {
+                    update(stepMs)
+                    lagMs -= stepMs
                     steps++
                 }
 
