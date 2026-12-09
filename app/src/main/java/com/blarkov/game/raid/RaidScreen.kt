@@ -108,7 +108,7 @@ fun RaidScreen(session: RaidSession) {
             hud.interactLabel?.let { label ->
                 Box(
                     Modifier.height(52.dp).background(Color(0xCC2A3A2A), RoundedCornerShape(8.dp)).border(1.dp, Good, RoundedCornerShape(8.dp))
-                        .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); session.send(Cmd.Interact) } }.padding(horizontal = 14.dp),
+                        .pointerInput(label) { awaitEachGesture { awaitFirstDown(); session.send(Cmd.Interact(label)) } }.padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
             }

@@ -65,7 +65,8 @@ fun LootPanel(loot: LootState, session: RaidSession) {
                     }
                     loot.bodySlots.isNotEmpty() || loot.bodyGrids.isNotEmpty() -> {
                         Text("Tap to take", color = Dim, fontSize = 11.sp)
-                        Row { for ((slot, st) in loot.bodySlots) SlotView(slot, st, width = 70.dp) { session.send(Cmd.Take(it)) } }
+                        // Three per row so all six slots fit the narrow corpse column.
+                        for (row in loot.bodySlots.chunked(3)) Row { for ((slot, st) in row) SlotView(slot, st, width = 70.dp) { session.send(Cmd.Take(it)) } }
                         for (g in loot.bodyGrids) {
                             Text(g.name, color = Dim, fontSize = 10.sp, modifier = Modifier.padding(top = 4.dp))
                             ItemGridView(g.w, g.h, g.items.map { GridItem(it.stack, it.x, it.y) }, cell = 28.dp) { session.send(Cmd.Take(it)) }

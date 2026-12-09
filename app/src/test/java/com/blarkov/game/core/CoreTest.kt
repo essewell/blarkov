@@ -379,3 +379,77 @@ class ReviewFixTest {
         assertEquals(rig, pl.equipment[Slot.RIG])
     }
 }
+
+class CodeRabbitFixTest {
+    private fun worldWithPlayer(x: Float = 37.5f, y: Float = 20.5f): Pair<World, Actor> {
+        val w = World(Brackwater.build(), Random(5))
+        val pl = Actor(0, "You", Faction.PLAYER, x, y)
+        w.player = pl; w.addActor(pl)
+        return w to pl
+    }
+
+    @Test fun tryAddRollsBackPartialMerge() {
+        val g = Grid(1, 1)
+        g.add(ItemStack(Catalog.A9_FMJ, Catalog.A9_FMJ.maxStack - 5))
+        val extra = ItemStack(Catalog.A9_FMJ, 20)
+        assertFalse(g.tryAdd(extra))
+        assertEquals(Catalog.A9_FMJ.maxStack - 5, g.count(Catalog.A9_FMJ))
+        assertEquals(20, extra.count)
+    }
+
+    @Test fun secureItemSurvivesFailedMoveToFullStash() {
+        val p = Profile.fresh()
+        while (p.stash.add(ItemStack(Catalog.CIGS, 5)) == 0) {}
+        val drive = ItemStack(Catalog.WATCH)
+        assertTrue(p.loadout.secure.add(drive) == 0)
+        assertFalse(p.loadoutToStash(drive))
+        assertTrue(p.loadout.secure.contains(drive))
+    }
+
+    @Test fun secureItemSurvivesFailedPutIntoFullCrate() {
+        val (w, pl) = worldWithPlayer()
+        val drive = ItemStack(Catalog.WATCH)
+        pl.equipment.secure.add(drive)
+        val box = LootBox(99, ContainerKind.values().first { it != ContainerKind.GROUND }, pl.x, pl.y).also { w.boxes += it }
+        box.grid.clear(); while (box.grid.add(ItemStack(Catalog.CIGS, 5)) == 0) {}
+        box.revealed = box.grid.items.size
+        w.openBox = box
+        assertTrue(box.fullySearched)
+        assertFalse(w.putFromPlayer(drive))
+        assertTrue(pl.equipment.secure.contains(drive))
+    }
+
+    @Test fun extractingOnTheLastTickIsNotMia() {
+        val ex = Brackwater.build().extracts.first { it.kind == ExtractKind.ALWAYS }
+        val (w, _) = worldWithPlayer(ex.cx, ex.cy)
+        w.rollExtracts()
+        w.time = w.raidLength - 0.001f
+        w.extractingAt = w.map.extracts.first { it.id == ex.id }
+        w.extractTimer = w.extractSeconds - 0.001f
+        w.update(1f / 60f)
+        assertTrue(w.status == RaidStatus.SURVIVED || w.status == RaidStatus.RUN_THROUGH)
+    }
+
+    @Test fun pmcExitsAreReachable() {
+        val m = Brackwater.build()
+        for (e in m.extracts.filter { it.kind == ExtractKind.ALWAYS }) {
+            val s = m.nearestWalkable(30f, 40f)
+            assertTrue(e.name, m.findPath(s.first.toInt(), s.second.toInt(), e.cx.toInt(), e.cy.toInt()).isNotEmpty())
+        }
+    }
+
+    @Test fun bulletCannotStartPastAClosedDoor() {
+        val (w, pl) = worldWithPlayer()
+        // The gas station's locked back-room door; standing just west of it, the muzzle would sit inside the door tile.
+        val d = w.map.door(24, 6)!!
+        assertTrue(d.locked && !d.open)
+        pl.x = 23.60f; pl.y = 6.5f; pl.aim = 0f
+        val gun = ItemStack.loadedWeapon(Catalog.P9)
+        pl.equipment.equip(gun); pl.activeSlot = Slot.HOLSTER
+        val mag = gun.magCount
+        pl.triggerHeld = true
+        w.update(1f / 60f)
+        assertTrue(gun.magCount < mag)
+        w.bullets.forEach { assertTrue(it.x < d.x + 0.01f) }
+    }
+}

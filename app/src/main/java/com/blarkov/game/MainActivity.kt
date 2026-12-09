@@ -37,6 +37,7 @@ import com.blarkov.game.core.Actor
 import com.blarkov.game.core.Brackwater
 import com.blarkov.game.core.Faction
 import com.blarkov.game.core.GameMap
+import com.blarkov.game.core.Placed
 import com.blarkov.game.core.Profile
 import com.blarkov.game.core.ProfileCodec
 import com.blarkov.game.ui.BaseScreen
@@ -99,18 +100,25 @@ class MainActivity : ComponentActivity() {
         prefs().edit().putString("profile", ProfileCodec.encode(profile)).apply()
     }
 
-    private fun deploy() {
-        val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
-        val secure = profile.loadout.secure.items.toList()
-        player.equipment.moveAllFrom(profile.loadout)
-        player.activeSlot = if (player.equipment[Slot.PRIMARY] != null) Slot.PRIMARY else Slot.HOLSTER
-        // Save now as if the raid were lost (gear gone, secure container kept), in case the app is killed mid-raid.
+    /**
+     * Save as if the raid were lost (gear gone, [secure] kept), in case the app is killed mid-raid.
+     * Called on the game thread during a raid; the UI thread leaves [profile] alone until the raid ends.
+     */
+    private fun saveLostRaid(secure: List<Placed>) {
         secure.forEach { profile.loadout.secure.placeAt(it.stack, it.x, it.y) }
         profile.raids++; profile.deaths++
         saveProfile()
         profile.raids--; profile.deaths--
         profile.loadout.secure.clear()
-        val session = RaidSession(map, player) { result ->
+    }
+
+    private fun deploy() {
+        val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
+        val secure = profile.loadout.secure.items.toList()
+        player.equipment.moveAllFrom(profile.loadout)
+        player.activeSlot = if (player.equipment[Slot.PRIMARY] != null) Slot.PRIMARY else Slot.HOLSTER
+        saveLostRaid(secure)
+        val session = RaidSession(map, player, onSecureChanged = ::saveLostRaid) { result ->
             // Called on the game thread; hop to the UI thread.
             runOnUiThread { onRaidEnd(result) }
         }

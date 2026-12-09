@@ -121,7 +121,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         updateExtraction(dt)
         if (time >= nextWaveAt) { nextWaveAt += 300f; Spawner.scavWave(this) }
         if (!player.alive) status = RaidStatus.KIA
-        else if (timeLeft <= 0f) status = RaidStatus.MIA
+        else if (timeLeft <= 0f && status == RaidStatus.IN_PROGRESS) status = RaidStatus.MIA
     }
 
     private fun updateActor(a: Actor, dt: Float) {
@@ -217,7 +217,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             // Triangular distribution: most shots near the centre, some at the edge of the cone.
             val off = (rng.nextFloat() - rng.nextFloat()) * spreadRad * (if (spec.pellets > 1) 1.3f else 1f)
             val ang = a.aim + off
-            bullets += Bullet(mx, my, cos(ang) * ammo.speed, sin(ang) * ammo.speed, ammo, spec.damageMult, a)
+            bullets += Bullet(a.x, a.y, cos(ang) * ammo.speed, sin(ang) * ammo.speed, ammo, spec.damageMult, a)
         }
         a.bloom = (a.bloom + spec.recoilKick * (if (a.crouch) 0.7f else 1f)).coerceAtMost(spec.recoilMax)
         noises += Noise(a.x, a.y, spec.loudness, a, true)
@@ -502,9 +502,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         val target = openBox?.grid
         if (target != null) {
             if (!openBox!!.fullySearched) { fx += Fx.Message("Finish searching first"); return false }
-            if (!player.equipment.removeAnywhere(stack)) return false
-            val left = target.add(stack)
-            if (left > 0) { player.equipment.pickUp(stack); fx += Fx.Message("No room"); return false }
+            val undo = player.equipment.detach(stack) ?: return false
+            if (!target.tryAdd(stack)) { undo(); fx += Fx.Message("No room"); return false }
             openBox!!.revealed = target.items.size
             return true
         }
@@ -530,8 +529,9 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             if (left > 0) { e.secure.add(stack); fx += Fx.Message("No room in your bags"); return false }
             return true
         }
-        if (stack.grid != null || !e.removeAnywhere(stack)) { fx += Fx.Message("Can't go in the secure container"); return false }
-        if (e.secure.add(stack) > 0) { e.pickUp(stack); fx += Fx.Message("Secure container is full"); return false }
+        val undo = if (stack.grid == null) e.detach(stack) else null
+        if (undo == null) { fx += Fx.Message("Can't go in the secure container"); return false }
+        if (!e.secure.tryAdd(stack)) { undo(); fx += Fx.Message("Secure container is full"); return false }
         return true
     }
 

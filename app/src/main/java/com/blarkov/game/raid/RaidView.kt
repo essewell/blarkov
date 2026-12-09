@@ -12,6 +12,7 @@ import android.graphics.RectF
 import android.util.Log
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import java.util.concurrent.atomic.AtomicBoolean
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.ContainerKind
 import com.blarkov.game.core.ExtractKind
@@ -34,32 +35,38 @@ import kotlin.random.Random
 @SuppressLint("ViewConstructor")
 class RaidView(context: Context, private val session: RaidSession) : SurfaceView(context), SurfaceHolder.Callback {
     private var thread: Thread? = null
-    @Volatile private var running = false
+    /** Per-worker stop flag, so a new surface can never revive an old worker. */
+    private var stop: AtomicBoolean? = null
     private val sound = SoundFx(context)
 
     init { holder.addCallback(this) }
 
     override fun surfaceCreated(h: SurfaceHolder) {
-        running = true
-        thread = Thread({ loop() }, "blarkov-game").also { it.start() }
+        val s = AtomicBoolean(false)
+        stop = s
+        thread = Thread({ loop(s) }, "blarkov-game").also { it.start() }
     }
 
     override fun surfaceChanged(h: SurfaceHolder, format: Int, width: Int, height: Int) {}
 
     override fun surfaceDestroyed(h: SurfaceHolder) {
-        running = false
-        try { thread?.join(500) } catch (_: InterruptedException) {}
-        thread = null
+        stop?.set(true)
+        // Wait for the worker to exit: the World must only ever be stepped by one thread,
+        // and the surface must not be drawn after this returns.
+        var interrupted = false
+        while (thread?.isAlive == true) try { thread?.join() } catch (_: InterruptedException) { interrupted = true }
+        if (interrupted) Thread.currentThread().interrupt()
+        thread = null; stop = null
     }
 
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); sound.release() }
 
-    private fun loop() {
+    private fun loop(stop: AtomicBoolean) {
         val renderer = WorldRenderer(session.world.map)
         val dt = 1f / 60f
         var last = System.nanoTime()
         var acc = 0f
-        while (running) {
+        while (!stop.get()) {
             val now = System.nanoTime()
             acc += ((now - last) / 1e9f).coerceAtMost(0.1f)
             last = now

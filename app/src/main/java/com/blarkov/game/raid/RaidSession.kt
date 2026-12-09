@@ -7,6 +7,7 @@ import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Interactable
 import com.blarkov.game.core.ItemStack
 import com.blarkov.game.core.Part
+import com.blarkov.game.core.Placed
 import com.blarkov.game.core.RaidStatus
 import com.blarkov.game.core.Slot
 import com.blarkov.game.core.Spawner
@@ -68,7 +69,9 @@ class InputState {
 
 sealed class Cmd {
     object Reload : Cmd(); object Swap : Cmd(); object Mode : Cmd(); object Crouch : Cmd(); object Heal : Cmd()
-    object Interact : Cmd(); object CloseLoot : Cmd(); object OpenInventory : Cmd()
+    /** Carries the prompt the player saw, so a stale tap can't trigger a different action (e.g. paying). */
+    class Interact(val label: String) : Cmd()
+    object CloseLoot : Cmd(); object OpenInventory : Cmd()
     class Take(val stack: ItemStack) : Cmd()
     class Put(val stack: ItemStack) : Cmd()
     class Use(val stack: ItemStack) : Cmd()
@@ -91,7 +94,13 @@ data class RaidResult(
  * Owns one raid. [step] and [world] access happen only on the render/game
  * thread (RaidView's thread); the UI talks to it through [input] and [send].
  */
-class RaidSession(map: GameMap, player: Actor, private val onEnd: (RaidResult) -> Unit) {
+class RaidSession(
+    map: GameMap,
+    player: Actor,
+    /** Called on the game thread whenever the secure container's contents change, so the app can checkpoint them. */
+    private val onSecureChanged: (List<Placed>) -> Unit = {},
+    private val onEnd: (RaidResult) -> Unit,
+) {
     val world: World = Spawner.newRaid(map, player)
     val input = InputState()
     private val cmds = ConcurrentLinkedQueue<Cmd>()
@@ -107,6 +116,9 @@ class RaidSession(map: GameMap, player: Actor, private val onEnd: (RaidResult) -
     private val messages = ArrayDeque<Pair<String, Float>>()
     private var ended = false
     private val startValue = player.equipment.totalValue()
+    private var secureSig = secureSignature()
+
+    private fun secureSignature() = world.player.equipment.secure.items.map { Triple(it.stack.uid, it.stack.count, it.x * 100 + it.y) }
 
     fun send(c: Cmd) { cmds.add(c) }
 
@@ -124,7 +136,7 @@ class RaidSession(map: GameMap, player: Actor, private val onEnd: (RaidResult) -
                 Cmd.Mode -> w.toggleFireMode(p)
                 Cmd.Crouch -> p.crouch = !p.crouch
                 Cmd.Heal -> w.startHeal(p)
-                Cmd.Interact -> w.interact()
+                is Cmd.Interact -> if (w.nearestInteractable()?.label == c.label) w.interact()
                 Cmd.CloseLoot -> { w.closeLoot(); invOpen = false }
                 Cmd.OpenInventory -> { invOpen = true; w.closeLoot() }
                 is Cmd.Take -> w.takeFromOpen(c.stack)
@@ -133,6 +145,7 @@ class RaidSession(map: GameMap, player: Actor, private val onEnd: (RaidResult) -
                 is Cmd.Secure -> w.toggleSecure(c.stack)
             }
         }
+        secureSignature().let { if (it != secureSig) { secureSig = it; onSecureChanged(w.player.equipment.secure.items) } }
         val looting = w.openBox != null || w.openBody != null || invOpen
         if (p.alive && looting) { p.moveX = 0f; p.moveY = 0f; p.triggerHeld = false }
         else if (p.alive) {

@@ -106,6 +106,15 @@ class Grid(val w: Int, val h: Int) {
 
     fun remove(stack: ItemStack): Boolean = _items.removeAll { it.stack === stack }
 
+    /** All-or-nothing [add]: on failure every count (and the stack's rotation) is put back. */
+    fun tryAdd(stack: ItemStack): Boolean {
+        val before = _items.map { it.stack to it.stack.count }
+        val count = stack.count; val rot = stack.rotated
+        if (add(stack) == 0) return true
+        remove(stack); before.forEach { (s, c) -> s.count = c }; stack.count = count; stack.rotated = rot
+        return false
+    }
+
     fun contains(stack: ItemStack) = _items.any { it.stack === stack }
 
     /** Remove up to n units of an item definition; returns how many were removed. */
@@ -197,10 +206,18 @@ class Equipment {
         return null
     }
 
-    fun removeAnywhere(stack: ItemStack): Boolean {
-        slots.entries.firstOrNull { it.value === stack }?.let { slots.remove(it.key); return true }
-        for (g in carryGrids(true)) if (g.remove(stack)) return true
-        return false
+    fun removeAnywhere(stack: ItemStack): Boolean = detach(stack) != null
+
+    /** Remove [stack] and return an undo that puts it back exactly where it was (slot or grid cell), or null if not carried. */
+    fun detach(stack: ItemStack): (() -> Unit)? {
+        slots.entries.firstOrNull { it.value === stack }?.let { val k = it.key; slots.remove(k); return { slots[k] = stack } }
+        for (g in carryGrids(true)) {
+            val p = g.items.firstOrNull { it.stack === stack } ?: continue
+            val rot = stack.rotated
+            g.remove(stack)
+            return { stack.rotated = rot; g.placeAt(stack, p.x, p.y) }
+        }
+        return null
     }
 
     fun totalWeight(): Float {

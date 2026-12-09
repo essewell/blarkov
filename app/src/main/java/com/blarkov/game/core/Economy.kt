@@ -30,16 +30,18 @@ class Profile {
 
     /** Move a loadout item (or a stack inside the rig/backpack) back to the stash. */
     fun loadoutToStash(s: ItemStack): Boolean {
-        if (!loadout.removeAnywhere(s)) return false
-        if (stash.add(s) > 0) { loadout.pickUp(s); return false }
+        val undo = loadout.detach(s) ?: return false
+        if (!stash.tryAdd(s)) { undo(); return false }
         return true
     }
 
     fun toSecure(s: ItemStack): Boolean {
         if (s.grid != null) return false
-        val fromStash = stash.contains(s)
-        if (fromStash) stash.remove(s) else if (!loadout.removeAnywhere(s)) return false
-        if (loadout.secure.add(s) > 0) { if (fromStash) stash.add(s) else loadout.pickUp(s); return false }
+        val undo: () -> Unit = if (stash.contains(s)) {
+            val p = stash.items.first { it.stack === s }; val rot = s.rotated
+            stash.remove(s); { s.rotated = rot; stash.placeAt(s, p.x, p.y) }
+        } else loadout.detach(s) ?: return false
+        if (!loadout.secure.tryAdd(s)) { undo(); return false }
         return true
     }
 
@@ -150,13 +152,7 @@ object Traders {
         if (p.level < offer.minLevel) return "Needs level ${offer.minLevel}"
         if (p.roubles < offer.price) return "Not enough money"
         val st = if (offer.def.weapon != null) ItemStack.loadedWeapon(offer.def) else ItemStack(offer.def, offer.count)
-        // add() may top up existing stacks before failing; remember counts to undo that.
-        val before = p.stash.items.map { it.stack to it.stack.count }
-        if (p.stash.add(st) > 0) {
-            p.stash.remove(st)
-            before.forEach { (s, c) -> s.count = c }
-            return "Stash is full"
-        }
+        if (!p.stash.tryAdd(st)) return "Stash is full"
         p.roubles -= offer.price
         return null
     }

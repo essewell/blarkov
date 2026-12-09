@@ -147,6 +147,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         if (box != null) {
             if (moveTo(w, me, box.x, box.y, 0.6f, dt)) {
                 pl.removeAt(0)
+                if (unreachable) return true // e.g. a safe behind a locked door: skip it
                 // Grab the most valuable thing that fits.
                 box.grid.items.drop(box.revealed).ifEmpty { box.grid.items }.maxByOrNull { it.stack.totalValue() }?.stack?.let { best ->
                     if (box.notOpenByPlayer(w)) { box.grid.remove(best); if (me.equipment.pickUp(best) > 0) box.grid.add(best) }
@@ -156,7 +157,8 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
             return true
         }
         val ex = planExit ?: return false
-        if (moveTo(w, me, ex.cx, ex.cy, 0.6f, dt) || ex.contains(me.x, me.y)) w.leaveRaid(me)
+        if (ex.contains(me.x, me.y)) w.leaveRaid(me)
+        else if (moveTo(w, me, ex.cx, ex.cy, 0.6f, dt) && unreachable) planExit = null // no way there: go back to patrolling
         return true
     }
 
@@ -274,13 +276,17 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
     }
 
     /** Walks along an A* path to (gx, gy). Returns true once there. */
+    /** Set when the last [moveTo] returned true because no path exists, not because the bot arrived. */
+    private var unreachable = false
+
     private fun moveTo(w: World, me: Actor, gx: Float, gy: Float, speed: Float, dt: Float): Boolean {
+        unreachable = false
         if (dist(me.x, me.y, gx, gy) < 0.8f) { me.moveX = 0f; me.moveY = 0f; return true }
         repath -= dt
         if (path.isEmpty() || dist(gx, gy, pathGoalX, pathGoalY) > 1.5f || repath <= 0f) {
             path = w.map.findPath(me.x.toInt(), me.y.toInt(), gx.toInt(), gy.toInt())
             pathIdx = 0; pathGoalX = gx; pathGoalY = gy; repath = 2f + w.rng.nextFloat()
-            if (path.isEmpty()) { me.moveX = 0f; me.moveY = 0f; return true } // unreachable: give up on it
+            if (path.isEmpty()) { me.moveX = 0f; me.moveY = 0f; unreachable = true; return true } // give up on it
         }
         while (pathIdx < path.size && dist(me.x, me.y, path[pathIdx].first, path[pathIdx].second) < 0.45f) pathIdx++
         if (pathIdx >= path.size) { me.moveX = 0f; me.moveY = 0f; return true }
