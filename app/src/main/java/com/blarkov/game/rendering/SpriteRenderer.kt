@@ -1,6 +1,7 @@
 package com.blarkov.game.rendering
 
 import android.graphics.*
+import androidx.compose.ui.graphics.toArgb
 import com.blarkov.game.config.ColorPalette
 import com.blarkov.game.data.models.*
 import com.blarkov.game.game.entities.Entity
@@ -64,12 +65,12 @@ class SpriteRenderer {
         paint.alpha = 255
 
         // Backpack (behind torso)
-        paint.color = ColorPalette.PLAYER_ARMOR
+        paint.color = ColorPalette.PLAYER_ARMOR.toArgb()
         val backpackColor = Color.rgb(30, 45, 30)
         paint.color = backpackColor
         canvas.drawRect(-s * 0.5f, -s * 0.7f, s * 0.5f, s * 0.3f, paint)
         // Backpack straps
-        paint.color = ColorPalette.AMBER_DARK
+        paint.color = ColorPalette.AMBER_DARK.toArgb()
         paint.strokeWidth = 1.5f
         canvas.drawLine(-s * 0.25f, -s * 0.7f, -s * 0.25f, -s * 0.2f, paint)
         canvas.drawLine(s * 0.25f, -s * 0.7f, s * 0.25f, -s * 0.2f, paint)
@@ -81,7 +82,7 @@ class SpriteRenderer {
         // Right leg
         canvas.drawRect(s * 0.05f, s * 0.1f, s * 0.4f, s * 0.9f, paint)
         // Knee pads
-        paint.color = ColorPalette.METAL_GREY
+        paint.color = ColorPalette.METAL_GREY.toArgb()
         canvas.drawRect(-s * 0.4f, s * 0.4f, -s * 0.05f, s * 0.55f, paint)
         canvas.drawRect(s * 0.05f, s * 0.4f, s * 0.4f, s * 0.55f, paint)
 
@@ -91,7 +92,7 @@ class SpriteRenderer {
         canvas.drawRect(s * 0.02f, s * 0.75f, s * 0.42f, s * 0.95f, paint)
 
         // Torso / Armor
-        paint.color = ColorPalette.PLAYER_ARMOR
+        paint.color = ColorPalette.PLAYER_ARMOR.toArgb()
         if (entity.armorVest != null) {
             // Draw armor with shoulder pads
             canvas.drawRect(-s * 0.55f, -s * 0.5f, s * 0.55f, s * 0.25f, paint)
@@ -107,22 +108,22 @@ class SpriteRenderer {
         }
 
         // Vertical straps on armor
-        paint.color = ColorPalette.AMBER_DARK
+        paint.color = ColorPalette.AMBER_DARK.toArgb()
         paint.strokeWidth = 1.5f
         canvas.drawLine(-s * 0.15f, -s * 0.45f, -s * 0.15f, s * 0.15f, paint)
         canvas.drawLine(s * 0.15f, -s * 0.45f, s * 0.15f, s * 0.15f, paint)
 
         // Magazine pouch (front-left)
-        paint.color = ColorPalette.METAL_GREY
+        paint.color = ColorPalette.METAL_GREY.toArgb()
         canvas.drawRect(-s * 0.35f, s * 0.0f, -s * 0.1f, s * 0.2f, paint)
 
         // Neck
-        paint.color = ColorPalette.SKIN_TONE
+        paint.color = ColorPalette.SKIN_TONE.toArgb()
         canvas.drawRect(-s * 0.12f, -s * 0.65f, s * 0.12f, -s * 0.5f, paint)
 
         // Helmet
         if (entity.helmet != null) {
-            paint.color = ColorPalette.PLAYER_HELMET
+            paint.color = ColorPalette.PLAYER_HELMET.toArgb()
             // Use round rect for helmet
             val helmetRect = RectF(-s * 0.35f, -s * 0.9f, s * 0.35f, -s * 0.5f)
             canvas.drawRoundRect(helmetRect, 6f, 6f, paint)
@@ -130,14 +131,14 @@ class SpriteRenderer {
             paint.color = Color.rgb(25, 35, 25)
             canvas.drawRect(s * 0.15f, -s * 0.7f, s * 0.4f, -s * 0.55f, paint)
             // Night vision mount stub
-            paint.color = ColorPalette.METAL_GREY
+            paint.color = ColorPalette.METAL_GREY.toArgb()
             canvas.drawRect(s * 0.1f, -s * 0.95f, s * 0.25f, -s * 0.85f, paint)
             // Visor slit
             paint.color = Color.rgb(40, 55, 40)
             canvas.drawRect(-s * 0.2f, -s * 0.75f, s * 0.2f, -s * 0.65f, paint)
         } else {
             // No helmet — show head
-            paint.color = ColorPalette.SKIN_TONE
+            paint.color = ColorPalette.SKIN_TONE.toArgb()
             canvas.drawOval(-s * 0.25f, -s * 0.85f, s * 0.25f, -s * 0.55f, paint)
             // Hair
             paint.color = Color.rgb(40, 35, 25)
@@ -146,14 +147,14 @@ class SpriteRenderer {
 
         // Weapon (held in right hand, pointing forward/rotation direction)
         entity.equippedWeapon?.let { wep ->
-            paint.color = ColorPalette.METAL_GREY
+            paint.color = ColorPalette.METAL_GREY.toArgb()
             val isRifle = wep.weapon.gridHeight >= 5
             if (isRifle) {
                 // Long rifle: barrel extends forward
                 canvas.drawRect(s * 0.3f, -s * 0.15f, s * 1.5f, -s * 0.05f, paint) // Barrel
                 paint.color = Color.rgb(30, 30, 30)
                 canvas.drawRect(s * 0.2f, -s * 0.25f, s * 0.6f, s * 0.05f, paint) // Receiver
-                paint.color = ColorPalette.METAL_GREY
+                paint.color = ColorPalette.METAL_GREY.toArgb()
                 canvas.drawRect(s * 0.3f, s * 0.05f, s * 0.5f, s * 0.25f, paint) // Magazine
             } else {
                 // Pistol/SMG: shorter
@@ -164,7 +165,7 @@ class SpriteRenderer {
         }
 
         // Arms
-        paint.color = ColorPalette.PLAYER_ARMOR
+        paint.color = ColorPalette.PLAYER_ARMOR.toArgb()
         // Left arm
         canvas.drawRect(-s * 0.75f, -s * 0.3f, -s * 0.45f, s * 0.1f, paint)
         // Right arm (holding weapon)
@@ -183,7 +184,7 @@ class SpriteRenderer {
         paint.alpha = 255
 
         // Legs (ragged)
-        paint.color = ColorPalette.SCAV_BODY
+        paint.color = ColorPalette.SCAV_BODY.toArgb()
         canvas.drawRect(-s * 0.35f, s * 0.1f, -s * 0.05f, s * 0.85f, paint)
         canvas.drawRect(s * 0.05f, s * 0.1f, s * 0.35f, s * 0.85f, paint)
 
@@ -193,7 +194,7 @@ class SpriteRenderer {
         canvas.drawRect(s * 0.02f, s * 0.7f, s * 0.38f, s * 0.9f, paint)
 
         // Torso — mismatched clothing
-        paint.color = ColorPalette.SCAV_CLOTHING
+        paint.color = ColorPalette.SCAV_CLOTHING.toArgb()
         canvas.drawRect(-s * 0.4f, -s * 0.4f, s * 0.4f, s * 0.2f, paint)
 
         // Thin vest outline (no real armor)
@@ -204,16 +205,16 @@ class SpriteRenderer {
         paint.style = Paint.Style.FILL
 
         // Arms
-        paint.color = ColorPalette.SCAV_CLOTHING
+        paint.color = ColorPalette.SCAV_CLOTHING.toArgb()
         canvas.drawRect(-s * 0.6f, -s * 0.25f, -s * 0.35f, s * 0.1f, paint)
         canvas.drawRect(s * 0.35f, -s * 0.25f, s * 0.6f, s * 0.0f, paint)
 
         // Neck
-        paint.color = ColorPalette.SKIN_TONE
+        paint.color = ColorPalette.SKIN_TONE.toArgb()
         canvas.drawRect(-s * 0.1f, -s * 0.55f, s * 0.1f, -s * 0.4f, paint)
 
         // Head — no helmet, messy hair
-        paint.color = ColorPalette.SKIN_TONE
+        paint.color = ColorPalette.SKIN_TONE.toArgb()
         canvas.drawOval(-s * 0.22f, -s * 0.75f, s * 0.22f, -s * 0.5f, paint)
         // Messy hair
         paint.color = Color.rgb(30, 25, 15)
@@ -224,7 +225,7 @@ class SpriteRenderer {
 
         // Weapon (smaller, cruder)
         entity.equippedWeapon?.let {
-            paint.color = ColorPalette.METAL_GREY
+            paint.color = ColorPalette.METAL_GREY.toArgb()
             canvas.drawRect(s * 0.25f, -s * 0.05f, s * 0.8f, s * 0.05f, paint)
         }
     }
@@ -251,7 +252,7 @@ class SpriteRenderer {
         canvas.drawRect(s * 0.0f, s * 0.78f, s * 0.4f, s * 0.95f, paint)
 
         // Torso with armor
-        paint.color = ColorPalette.PMC_ARMOR
+        paint.color = ColorPalette.PMC_ARMOR.toArgb()
         canvas.drawRect(-s * 0.5f, -s * 0.45f, s * 0.5f, s * 0.2f, paint)
 
         // Angular shoulder pads (PMC characteristic)
@@ -270,16 +271,16 @@ class SpriteRenderer {
         canvas.drawPath(path, paint)
 
         // Arms
-        paint.color = ColorPalette.PMC_ARMOR
+        paint.color = ColorPalette.PMC_ARMOR.toArgb()
         canvas.drawRect(-s * 0.7f, -s * 0.25f, -s * 0.4f, s * 0.1f, paint)
         canvas.drawRect(s * 0.35f, -s * 0.25f, s * 0.65f, s * 0.0f, paint)
 
         // Neck
-        paint.color = ColorPalette.SKIN_TONE
+        paint.color = ColorPalette.SKIN_TONE.toArgb()
         canvas.drawRect(-s * 0.1f, -s * 0.6f, s * 0.1f, -s * 0.45f, paint)
 
         // Helmet — rounder with chin guard
-        paint.color = ColorPalette.PMC_HELMET
+        paint.color = ColorPalette.PMC_HELMET.toArgb()
         val helmetRect = RectF(-s * 0.3f, -s * 0.85f, s * 0.3f, -s * 0.5f)
         canvas.drawRoundRect(helmetRect, 8f, 8f, paint)
         // Chin guard
@@ -292,7 +293,7 @@ class SpriteRenderer {
 
         // Weapon
         entity.equippedWeapon?.let {
-            paint.color = ColorPalette.METAL_GREY
+            paint.color = ColorPalette.METAL_GREY.toArgb()
             canvas.drawRect(s * 0.3f, -s * 0.1f, s * 1.3f, s * 0.0f, paint)
         }
     }
@@ -320,11 +321,11 @@ class SpriteRenderer {
         canvas.drawRect(s * 0.0f, s * 0.72f, s * 0.38f, s * 0.92f, paint)
 
         // Leather jacket — dark maroon with lapels
-        paint.color = ColorPalette.BOSS_JACKET
+        paint.color = ColorPalette.BOSS_JACKET.toArgb()
         canvas.drawRect(-s * 0.5f, -s * 0.4f, s * 0.5f, s * 0.15f, paint)
 
         // Lapels (diagonal paths)
-        paint.color = ColorPalette.BOSS_ACCENT
+        paint.color = ColorPalette.BOSS_ACCENT.toArgb()
         path.reset()
         path.moveTo(-s * 0.15f, -s * 0.4f)
         path.lineTo(-s * 0.25f, s * 0.05f)
@@ -334,20 +335,20 @@ class SpriteRenderer {
         canvas.drawPath(path, paint)
 
         // Accent detail (pocket square)
-        paint.color = ColorPalette.BOSS_ACCENT
+        paint.color = ColorPalette.BOSS_ACCENT.toArgb()
         canvas.drawRect(s * 0.25f, -s * 0.35f, s * 0.4f, -s * 0.2f, paint)
 
         // Arms
-        paint.color = ColorPalette.BOSS_JACKET
+        paint.color = ColorPalette.BOSS_JACKET.toArgb()
         canvas.drawRect(-s * 0.7f, -s * 0.2f, -s * 0.45f, s * 0.15f, paint)
         canvas.drawRect(s * 0.45f, -s * 0.2f, s * 0.7f, s * 0.1f, paint)
 
         // Neck
-        paint.color = ColorPalette.SKIN_TONE
+        paint.color = ColorPalette.SKIN_TONE.toArgb()
         canvas.drawRect(-s * 0.12f, -s * 0.55f, s * 0.12f, -s * 0.42f, paint)
 
         // Head — bare, with goatee
-        paint.color = ColorPalette.SKIN_TONE
+        paint.color = ColorPalette.SKIN_TONE.toArgb()
         canvas.drawOval(-s * 0.22f, -s * 0.8f, s * 0.22f, -s * 0.5f, paint)
 
         // Goatee
@@ -361,7 +362,7 @@ class SpriteRenderer {
 
         // Pistol (small L-shape)
         entity.equippedWeapon?.let {
-            paint.color = ColorPalette.METAL_GREY
+            paint.color = ColorPalette.METAL_GREY.toArgb()
             canvas.drawRect(s * 0.35f, -s * 0.05f, s * 0.7f, s * 0.05f, paint)
             paint.color = Color.rgb(30, 30, 30)
             canvas.drawRect(s * 0.25f, -s * 0.12f, s * 0.45f, s * 0.05f, paint)
@@ -390,7 +391,7 @@ class SpriteRenderer {
         canvas.drawRect(s * 0.0f, s * 0.78f, s * 0.4f, s * 0.95f, paint)
 
         // Torso — bulkier than PMC
-        paint.color = ColorPalette.GUARD_ARMOR
+        paint.color = ColorPalette.GUARD_ARMOR.toArgb()
         canvas.drawRect(-s * 0.55f, -s * 0.5f, s * 0.55f, s * 0.2f, paint)
 
         // Extra wide shoulder armor
@@ -399,16 +400,16 @@ class SpriteRenderer {
         canvas.drawRect(s * 0.45f, -s * 0.5f, s * 0.8f, -s * 0.05f, paint)
 
         // Arms
-        paint.color = ColorPalette.GUARD_ARMOR
+        paint.color = ColorPalette.GUARD_ARMOR.toArgb()
         canvas.drawRect(-s * 0.85f, -s * 0.25f, -s * 0.5f, s * 0.1f, paint)
         canvas.drawRect(s * 0.5f, -s * 0.25f, s * 0.85f, s * 0.0f, paint)
 
         // Neck
-        paint.color = ColorPalette.SKIN_TONE
+        paint.color = ColorPalette.SKIN_TONE.toArgb()
         canvas.drawRect(-s * 0.1f, -s * 0.6f, s * 0.1f, -s * 0.48f, paint)
 
         // Helmet with full visor
-        paint.color = ColorPalette.PMC_HELMET
+        paint.color = ColorPalette.PMC_HELMET.toArgb()
         val helmetRect = RectF(-s * 0.32f, -s * 0.88f, s * 0.32f, -s * 0.52f)
         canvas.drawRoundRect(helmetRect, 6f, 6f, paint)
         // Wide visor
@@ -417,7 +418,7 @@ class SpriteRenderer {
 
         // Rifle (longer L-shape)
         entity.equippedWeapon?.let {
-            paint.color = ColorPalette.METAL_GREY
+            paint.color = ColorPalette.METAL_GREY.toArgb()
             canvas.drawRect(s * 0.3f, -s * 0.12f, s * 1.4f, s * 0.0f, paint)
             paint.color = Color.rgb(30, 30, 30)
             canvas.drawRect(s * 0.2f, -s * 0.25f, s * 0.55f, s * 0.05f, paint)
@@ -431,7 +432,7 @@ class SpriteRenderer {
         paint.color = Color.rgb(20, 15, 10)
         canvas.drawOval(-size * 0.4f, -size * 0.3f, size * 0.4f, size * 0.5f, paint)
         // Blood pool
-        paint.color = ColorPalette.BLOOD_DARK
+        paint.color = ColorPalette.BLOOD_DARK.toArgb()
         paint.alpha = 150
         canvas.drawOval(-size * 0.35f, size * 0.1f, size * 0.5f, size * 0.55f, paint)
         paint.alpha = 255
@@ -440,7 +441,7 @@ class SpriteRenderer {
     private fun drawDeadBody(canvas: Canvas, entity: Entity, size: Float) {
         paint.color = Color.rgb(20, 15, 10)
         canvas.drawOval(-size * 0.4f, -size * 0.3f, size * 0.4f, size * 0.5f, paint)
-        paint.color = ColorPalette.BLOOD_DARK
+        paint.color = ColorPalette.BLOOD_DARK.toArgb()
         paint.alpha = 150
         canvas.drawOval(-size * 0.35f, size * 0.1f, size * 0.5f, size * 0.55f, paint)
         paint.alpha = 255
@@ -470,11 +471,11 @@ class SpriteRenderer {
     }
 
     private fun drawWoodenCrate(canvas: Canvas, px: Float, py: Float, size: Float, isOpen: Boolean) {
-        paint.color = ColorPalette.WOOD_BASE
+        paint.color = ColorPalette.WOOD_BASE.toArgb()
         canvas.drawRect(px - size / 2f, py - size / 2f, px + size / 2f, py + size / 2f, paint)
 
         // Plank lines
-        paint.color = ColorPalette.WOOD_DARK
+        paint.color = ColorPalette.WOOD_DARK.toArgb()
         paint.strokeWidth = 1f
         for (i in 1..2) {
             val ly = py - size / 2f + i * size / 3f
@@ -483,7 +484,7 @@ class SpriteRenderer {
         canvas.drawLine(px, py - size / 2f, px, py + size / 2f, paint)
 
         // Corner brackets
-        paint.color = ColorPalette.METAL_GREY
+        paint.color = ColorPalette.METAL_GREY.toArgb()
         val b = size * 0.15f
         canvas.drawRect(px - size / 2f, py - size / 2f, px - size / 2f + b, py - size / 2f + b, paint)
         canvas.drawRect(px + size / 2f - b, py - size / 2f, px + size / 2f, py - size / 2f + b, paint)
@@ -498,17 +499,17 @@ class SpriteRenderer {
     }
 
     private fun drawMetalLocker(canvas: Canvas, px: Float, py: Float, size: Float) {
-        paint.color = ColorPalette.METAL_GREY
+        paint.color = ColorPalette.METAL_GREY.toArgb()
         canvas.drawRect(px - size * 0.3f, py - size / 2f, px + size * 0.3f, py + size / 2f, paint)
         // Center seam
-        paint.color = ColorPalette.METAL_LIGHT
+        paint.color = ColorPalette.METAL_LIGHT.toArgb()
         paint.strokeWidth = 1f
         canvas.drawLine(px, py - size / 2f, px, py + size / 2f, paint)
         // Handle
-        paint.color = ColorPalette.AMBER_DARK
+        paint.color = ColorPalette.AMBER_DARK.toArgb()
         canvas.drawRect(px + size * 0.1f, py - size * 0.05f, px + size * 0.2f, py + size * 0.05f, paint)
         // Ventilation slits
-        paint.color = ColorPalette.METAL_LIGHT
+        paint.color = ColorPalette.METAL_LIGHT.toArgb()
         paint.alpha = 100
         for (i in 0..2) {
             val vy = py - size * 0.3f + i * size * 0.15f
@@ -529,13 +530,13 @@ class SpriteRenderer {
     }
 
     private fun drawWeaponBox(canvas: Canvas, px: Float, py: Float, size: Float) {
-        paint.color = ColorPalette.METAL_GREY
+        paint.color = ColorPalette.METAL_GREY.toArgb()
         canvas.drawRect(px - size / 2f, py - size * 0.25f, px + size / 2f, py + size * 0.25f, paint)
         // Latch
-        paint.color = ColorPalette.AMBER_DARK
+        paint.color = ColorPalette.AMBER_DARK.toArgb()
         canvas.drawRect(px - size * 0.06f, py - size * 0.25f, px + size * 0.06f, py - size * 0.15f, paint)
         // Handle
-        paint.color = ColorPalette.METAL_LIGHT
+        paint.color = ColorPalette.METAL_LIGHT.toArgb()
         canvas.drawRect(px - size * 0.15f, py - size * 0.35f, px + size * 0.15f, py - size * 0.25f, paint)
     }
 
@@ -560,7 +561,7 @@ class SpriteRenderer {
         canvas.drawRect(px - size * 0.28f, py - size * 0.33f, px + size * 0.28f, py + size * 0.33f, paint)
         paint.style = Paint.Style.FILL
         // Dial
-        paint.color = ColorPalette.METAL_LIGHT
+        paint.color = ColorPalette.METAL_LIGHT.toArgb()
         canvas.drawCircle(px + size * 0.15f, py, size * 0.1f, paint)
     }
 
@@ -573,23 +574,23 @@ class SpriteRenderer {
             val dy = py - size * 0.4f + i * size * 0.2f
             canvas.drawRect(px - size * 0.25f, dy, px + size * 0.25f, dy + size * 0.15f, paint)
             // Handle
-            paint.color = ColorPalette.METAL_LIGHT
+            paint.color = ColorPalette.METAL_LIGHT.toArgb()
             canvas.drawRect(px - size * 0.05f, dy + size * 0.05f, px + size * 0.05f, dy + size * 0.1f, paint)
             paint.color = Color.rgb(65, 65, 70)
         }
     }
 
     private fun drawDrawer(canvas: Canvas, px: Float, py: Float, size: Float) {
-        paint.color = ColorPalette.WOOD_BASE
+        paint.color = ColorPalette.WOOD_BASE.toArgb()
         canvas.drawRect(px - size * 0.35f, py - size * 0.15f, px + size * 0.35f, py + size * 0.15f, paint)
         // Handle
-        paint.color = ColorPalette.AMBER_DARK
+        paint.color = ColorPalette.AMBER_DARK.toArgb()
         canvas.drawRect(px - size * 0.08f, py, px + size * 0.08f, py + size * 0.08f, paint)
     }
 
     private fun drawLooseLoot(canvas: Canvas, px: Float, py: Float, size: Float) {
         // Small item on floor — subtle glint
-        paint.color = ColorPalette.AMBER_PRIMARY
+        paint.color = ColorPalette.AMBER_PRIMARY.toArgb()
         paint.alpha = 180
         canvas.drawCircle(px, py, size * 0.08f, paint)
         paint.alpha = 255

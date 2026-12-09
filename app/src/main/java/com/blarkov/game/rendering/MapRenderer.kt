@@ -2,6 +2,7 @@ package com.blarkov.game.rendering
 
 import android.content.res.Resources
 import android.graphics.*
+import androidx.compose.ui.graphics.toArgb
 import com.blarkov.game.config.ColorPalette
 import com.blarkov.game.config.GameConfig
 import com.blarkov.game.game.map.MapData
@@ -67,11 +68,11 @@ class MapRenderer(resources: Resources) {
     // ─── FLOOR TILES ──────────────────────────────────────────────────────────
 
     private fun drawConcreteFloor(canvas: Canvas, px: Float, py: Float, size: Float, rng: Random) {
-        paint.color = ColorPalette.CONCRETE_BASE
+        paint.color = ColorPalette.CONCRETE_BASE.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
 
         // Dithered grime (15-20 small darker rects)
-        paint.color = ColorPalette.CONCRETE_DARK
+        paint.color = ColorPalette.CONCRETE_DARK.toArgb()
         val count = 15 + rng.nextInt(6)
         for (i in 0 until count) {
             val rx = px + rng.nextFloat() * size
@@ -82,7 +83,7 @@ class MapRenderer(resources: Resources) {
         }
 
         // Crack lines (2-3 thin lines)
-        paint.color = ColorPalette.CONCRETE_DARK
+        paint.color = ColorPalette.CONCRETE_DARK.toArgb()
         paint.alpha = 153 // 60%
         val crackCount = 2 + rng.nextInt(2)
         for (i in 0 until crackCount) {
@@ -105,7 +106,7 @@ class MapRenderer(resources: Resources) {
     }
 
     private fun drawAsphalt(canvas: Canvas, px: Float, py: Float, size: Float, rng: Random) {
-        paint.color = ColorPalette.ASPHALT
+        paint.color = ColorPalette.ASPHALT.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
 
         // Horizontal parallel lines at 20% alpha
@@ -123,9 +124,9 @@ class MapRenderer(resources: Resources) {
         for (i in 0 until holeCount) {
             val hx = px + rng.nextFloat() * size * 0.6f + size * 0.2f
             val hy = py + rng.nextFloat() * size * 0.6f + size * 0.2f
-            paint.color = ColorPalette.CONCRETE_DARK
+            paint.color = ColorPalette.CONCRETE_DARK.toArgb()
             canvas.drawOval(hx, hy, hx + size * 0.3f, hy + size * 0.2f, paint)
-            paint.color = ColorPalette.CONCRETE_LIGHT
+            paint.color = ColorPalette.CONCRETE_LIGHT.toArgb()
             paint.strokeWidth = 1f
             paint.style = Paint.Style.STROKE
             canvas.drawOval(hx, hy, hx + size * 0.3f, hy + size * 0.2f, paint)
@@ -135,12 +136,12 @@ class MapRenderer(resources: Resources) {
     }
 
     private fun drawMud(canvas: Canvas, px: Float, py: Float, size: Float, rng: Random) {
-        paint.color = ColorPalette.MUD_BASE
+        paint.color = ColorPalette.MUD_BASE.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
 
         // 8-12 irregular blob shapes
         val blobCount = 8 + rng.nextInt(5)
-        paint.color = ColorPalette.MUD_DARK
+        paint.color = ColorPalette.MUD_DARK.toArgb()
         for (i in 0 until blobCount) {
             val bx = px + rng.nextFloat() * size
             val by = py + rng.nextFloat() * size
@@ -151,7 +152,7 @@ class MapRenderer(resources: Resources) {
 
         // Occasional small rock
         if (rng.nextFloat() < 0.3f) {
-            paint.color = ColorPalette.CONCRETE_LIGHT
+            paint.color = ColorPalette.CONCRETE_LIGHT.toArgb()
             val rx = px + rng.nextFloat() * size
             val ry = py + rng.nextFloat() * size
             canvas.drawRect(rx, ry, rx + 3f, ry + 2f, paint)
@@ -159,12 +160,12 @@ class MapRenderer(resources: Resources) {
     }
 
     private fun drawGrassDead(canvas: Canvas, px: Float, py: Float, size: Float, rng: Random) {
-        paint.color = ColorPalette.GRASS_BASE
+        paint.color = ColorPalette.GRASS_BASE.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
 
         // 6-10 small rect clusters (dead grass blades)
         val bladeCount = 6 + rng.nextInt(5)
-        paint.color = ColorPalette.GRASS_DARK
+        paint.color = ColorPalette.GRASS_DARK.toArgb()
         for (i in 0 until bladeCount) {
             val bx = px + rng.nextFloat() * size
             val by = py + rng.nextFloat() * size
@@ -176,15 +177,15 @@ class MapRenderer(resources: Resources) {
 
         // Occasional bare dirt patch
         if (rng.nextFloat() < 0.15f) {
-            paint.color = ColorPalette.MUD_BASE
+            paint.color = ColorPalette.MUD_BASE.toArgb()
             canvas.drawOval(px + size * 0.2f, py + size * 0.2f, px + size * 0.8f, py + size * 0.7f, paint)
         }
     }
 
     private fun drawGravel(canvas: Canvas, px: Float, py: Float, size: Float, rng: Random) {
-        paint.color = ColorPalette.CONCRETE_DARK
+        paint.color = ColorPalette.CONCRETE_DARK.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
-        paint.color = ColorPalette.CONCRETE_LIGHT
+        paint.color = ColorPalette.CONCRETE_LIGHT.toArgb()
         val pebbleCount = 6 + rng.nextInt(5)
         for (i in 0 until pebbleCount) {
             val ex = px + rng.nextFloat() * size
@@ -196,11 +197,11 @@ class MapRenderer(resources: Resources) {
     // ─── WALL TILES ──────────────────────────────────────────────────────────
 
     private fun drawWallConcrete(canvas: Canvas, px: Float, py: Float, size: Float, rng: Random) {
-        paint.color = ColorPalette.CONCRETE_DARK
+        paint.color = ColorPalette.CONCRETE_DARK.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
 
         // Horizontal mortar lines every 8px (block pattern)
-        paint.color = ColorPalette.CONCRETE_LIGHT
+        paint.color = ColorPalette.CONCRETE_LIGHT.toArgb()
         paint.alpha = 100
         paint.strokeWidth = 1f
         val blockH = size / 4f
@@ -216,7 +217,7 @@ class MapRenderer(resources: Resources) {
         }
 
         // Rust streaks
-        paint.color = ColorPalette.RUST
+        paint.color = ColorPalette.RUST.toArgb()
         paint.alpha = 102 // 40%
         if (rng.nextFloat() < 0.4f) {
             path.reset()
@@ -232,11 +233,11 @@ class MapRenderer(resources: Resources) {
     }
 
     private fun drawWallMetal(canvas: Canvas, px: Float, py: Float, size: Float, rng: Random) {
-        paint.color = ColorPalette.METAL_GREY
+        paint.color = ColorPalette.METAL_GREY.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
 
         // Horizontal corrugation lines every 4px
-        paint.color = ColorPalette.METAL_LIGHT
+        paint.color = ColorPalette.METAL_LIGHT.toArgb()
         paint.strokeWidth = 0.5f
         val corrugationSpacing = size / 8f
         for (i in 0..8) {
@@ -245,7 +246,7 @@ class MapRenderer(resources: Resources) {
         }
 
         // Rivet dots at corners and intervals
-        paint.color = ColorPalette.METAL_LIGHT
+        paint.color = ColorPalette.METAL_LIGHT.toArgb()
         val rivetPositions = listOf(
             Pair(px + 3f, py + 3f), Pair(px + size - 3f, py + 3f),
             Pair(px + 3f, py + size - 3f), Pair(px + size - 3f, py + size - 3f),
@@ -256,7 +257,7 @@ class MapRenderer(resources: Resources) {
         }
 
         // Rust patches at corners
-        paint.color = ColorPalette.RUST_LIGHT
+        paint.color = ColorPalette.RUST_LIGHT.toArgb()
         paint.alpha = 180
         if (rng.nextFloat() < 0.5f) {
             canvas.drawOval(px, py, px + size * 0.25f, py + size * 0.25f, paint)
@@ -265,11 +266,11 @@ class MapRenderer(resources: Resources) {
     }
 
     private fun drawWallWood(canvas: Canvas, px: Float, py: Float, size: Float) {
-        paint.color = ColorPalette.WOOD_BASE
+        paint.color = ColorPalette.WOOD_BASE.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
 
         // Wood grain lines
-        paint.color = ColorPalette.WOOD_DARK
+        paint.color = ColorPalette.WOOD_DARK.toArgb()
         paint.strokeWidth = 1f
         paint.alpha = 120
         for (i in 1..3) {
@@ -283,26 +284,26 @@ class MapRenderer(resources: Resources) {
 
     private fun drawDoorClosed(canvas: Canvas, px: Float, py: Float, size: Float) {
         // Frame
-        paint.color = ColorPalette.CONCRETE_DARK
+        paint.color = ColorPalette.CONCRETE_DARK.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
         // Door
-        paint.color = ColorPalette.WOOD_BASE
+        paint.color = ColorPalette.WOOD_BASE.toArgb()
         canvas.drawRect(px + 2f, py + 2f, px + size - 2f, py + size - 2f, paint)
         // Frame border
-        paint.color = ColorPalette.WOOD_DARK
+        paint.color = ColorPalette.WOOD_DARK.toArgb()
         paint.strokeWidth = 2f
         paint.style = Paint.Style.STROKE
         canvas.drawRect(px + 2f, py + 2f, px + size - 2f, py + size - 2f, paint)
         paint.style = Paint.Style.FILL
         // Handle
-        paint.color = ColorPalette.AMBER_DARK
+        paint.color = ColorPalette.AMBER_DARK.toArgb()
         canvas.drawCircle(px + size - 6f, py + size / 2f, 3f, paint)
     }
 
     private fun drawDoorLocked(canvas: Canvas, px: Float, py: Float, size: Float) {
         drawDoorClosed(canvas, px, py, size)
         // Padlock icon
-        paint.color = ColorPalette.AMBER_DARK
+        paint.color = ColorPalette.AMBER_DARK.toArgb()
         val lockX = px + size / 2f - 4f
         val lockY = py + size / 2f - 5f
         canvas.drawRect(lockX, lockY + 4f, lockX + 8f, lockY + 12f, paint)
@@ -317,15 +318,15 @@ class MapRenderer(resources: Resources) {
 
     private fun drawWindow(canvas: Canvas, px: Float, py: Float, size: Float) {
         // Wall frame
-        paint.color = ColorPalette.CONCRETE_DARK
+        paint.color = ColorPalette.CONCRETE_DARK.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
         // Glass area
-        paint.color = ColorPalette.CONCRETE_LIGHT
+        paint.color = ColorPalette.CONCRETE_LIGHT.toArgb()
         paint.alpha = 120
         canvas.drawRect(px + 3f, py + 3f, px + size - 3f, py + size - 3f, paint)
         paint.alpha = 255
         // Cross bars
-        paint.color = ColorPalette.CONCRETE_DARK
+        paint.color = ColorPalette.CONCRETE_DARK.toArgb()
         paint.strokeWidth = 2f
         canvas.drawLine(px + size / 2f, py + 3f, px + size / 2f, py + size - 3f, paint)
         canvas.drawLine(px + 3f, py + size / 2f, px + size - 3f, py + size / 2f, paint)
@@ -334,10 +335,10 @@ class MapRenderer(resources: Resources) {
     // ─── FENCE TILES ──────────────────────────────────────────────────────────
 
     private fun drawFenceMetal(canvas: Canvas, px: Float, py: Float, size: Float) {
-        paint.color = ColorPalette.MUD_BASE
+        paint.color = ColorPalette.MUD_BASE.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
 
-        paint.color = ColorPalette.METAL_GREY
+        paint.color = ColorPalette.METAL_GREY.toArgb()
         paint.strokeWidth = 2f
         // Vertical posts
         canvas.drawLine(px + 4f, py, px + 4f, py + size, paint)
@@ -348,10 +349,10 @@ class MapRenderer(resources: Resources) {
     }
 
     private fun drawFenceWire(canvas: Canvas, px: Float, py: Float, size: Float) {
-        paint.color = ColorPalette.GRASS_BASE
+        paint.color = ColorPalette.GRASS_BASE.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
 
-        paint.color = ColorPalette.METAL_LIGHT
+        paint.color = ColorPalette.METAL_LIGHT.toArgb()
         paint.alpha = 128
         paint.strokeWidth = 1f
         // Zigzag wire
@@ -368,10 +369,10 @@ class MapRenderer(resources: Resources) {
     // ─── SPECIAL TILES ───────────────────────────────────────────────────────
 
     private fun drawWater(canvas: Canvas, px: Float, py: Float, size: Float) {
-        paint.color = ColorPalette.WATER_SHALLOW
+        paint.color = ColorPalette.WATER_SHALLOW.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
         // Subtle ripple lines
-        paint.color = ColorPalette.CONCRETE_LIGHT
+        paint.color = ColorPalette.CONCRETE_LIGHT.toArgb()
         paint.alpha = 40
         paint.strokeWidth = 0.5f
         for (i in 0..2) {
@@ -382,13 +383,13 @@ class MapRenderer(resources: Resources) {
     }
 
     private fun drawRubble(canvas: Canvas, px: Float, py: Float, size: Float, rng: Random) {
-        paint.color = ColorPalette.RUBBLE
+        paint.color = ColorPalette.RUBBLE.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
 
         // Irregular cluster of small rects/polygons
         val pieceCount = 5 + rng.nextInt(5)
         for (i in 0 until pieceCount) {
-            paint.color = if (rng.nextBoolean()) ColorPalette.CONCRETE_DARK else ColorPalette.RUST
+            paint.color = if (rng.nextBoolean()) ColorPalette.CONCRETE_DARK.toArgb() else ColorPalette.RUST.toArgb()
             val rx = px + rng.nextFloat() * size * 0.8f
             val ry = py + rng.nextFloat() * size * 0.8f
             canvas.save()
@@ -403,11 +404,11 @@ class MapRenderer(resources: Resources) {
         drawGrassDead(canvas, px, py, size, tileRandom(tx, ty))
 
         // Green tint overlay
-        paint.color = ColorPalette.GREEN_EXTRACT_GLOW
+        paint.color = ColorPalette.GREEN_EXTRACT_GLOW.toArgb()
         canvas.drawRect(px, py, px + size, py + size, paint)
 
         // Extract marker — small pulsing green rect in center
-        paint.color = ColorPalette.GREEN_EXTRACT
+        paint.color = ColorPalette.GREEN_EXTRACT.toArgb()
         val markerSize = size * 0.3f
         canvas.drawRect(
             px + size / 2f - markerSize / 2f,

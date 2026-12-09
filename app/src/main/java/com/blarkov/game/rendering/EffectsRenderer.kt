@@ -1,6 +1,7 @@
 package com.blarkov.game.rendering
 
 import android.graphics.*
+import androidx.compose.ui.graphics.toArgb
 import com.blarkov.game.config.ColorPalette
 import com.blarkov.game.game.*
 import com.blarkov.game.game.entities.*
@@ -27,7 +28,7 @@ class EffectsRenderer {
 
                 val gradient = LinearGradient(
                     px, py, px + nx, py + ny,
-                    ColorPalette.BULLET_TRACER,
+                    ColorPalette.BULLET_TRACER.toArgb(),
                     Color.TRANSPARENT,
                     Shader.TileMode.CLAMP
                 )
@@ -66,7 +67,7 @@ class EffectsRenderer {
         when {
             progress < 0.2f -> {
                 // Core flash
-                paint.color = ColorPalette.MUZZLE_FLASH
+                paint.color = ColorPalette.MUZZLE_FLASH.toArgb()
                 canvas.drawOval(-8f, -6f, 12f, 6f, paint)
                 paint.color = Color.WHITE
                 paint.alpha = alpha
@@ -79,7 +80,7 @@ class EffectsRenderer {
             }
             else -> {
                 // Smoke
-                paint.color = ColorPalette.SMOKE_GREY
+                paint.color = ColorPalette.SMOKE_GREY.toArgb()
                 canvas.drawOval(-4f, -3f, 6f, 3f, paint)
             }
         }
@@ -91,7 +92,7 @@ class EffectsRenderer {
     private fun drawWallImpact(canvas: Canvas, px: Float, py: Float, progress: Float) {
         val alpha = ((1f - progress) * 255).toInt()
         paint.alpha = alpha
-        paint.color = ColorPalette.CONCRETE_LIGHT
+        paint.color = ColorPalette.CONCRETE_LIGHT.toArgb()
 
         // 3-4 tiny rect chips scattering
         for (i in 0..3) {
@@ -137,7 +138,7 @@ class EffectsRenderer {
             val rng = kotlin.random.Random(decal.x.toInt() * 1000 + decal.y.toInt())
             val count = 5 + rng.nextInt(4)
             for (i in 0 until count) {
-                val color = if (rng.nextBoolean()) ColorPalette.BLOOD_RED else ColorPalette.BLOOD_DARK
+                val color = if (rng.nextBoolean()) ColorPalette.BLOOD_RED.toArgb() else ColorPalette.BLOOD_DARK.toArgb()
                 paint.color = color
                 paint.alpha = 180
                 val ex = (rng.nextFloat() - 0.5f) * size

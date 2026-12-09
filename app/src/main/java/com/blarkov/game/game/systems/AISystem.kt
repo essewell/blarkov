@@ -63,7 +63,7 @@ class AISystem(private val gameState: GameState) {
         val lookX = ai.lastKnownTargetX
         val lookY = ai.lastKnownTargetY
         if (lookX != 0f || lookY != 0f) {
-            ai.rotation = Math.toDegrees(kotlin.math.atan2(lookY - ai.centerY(), lookX - ai.centerX())).toFloat()
+            ai.rotation = Math.toDegrees(kotlin.math.atan2(lookY - ai.centerY(), lookX - ai.centerX()).toDouble()).toFloat()
         }
 
         // State machine
