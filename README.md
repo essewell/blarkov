@@ -23,7 +23,7 @@ From the hideout, gear up (GEAR tab), buy or sell (TRADERS), then tap **Deploy**
 - **R** reloads from your rig and pockets, **Swap** switches weapon, **Mode** changes fire mode, **Heal** uses a med.
 - The context button opens doors (some need keys), searches crates and bodies, flips the power switch, or pays at the boat.
 - **BAG** opens your inventory. Items in the secure container survive death.
-- Reach an extract and hold still for 7 seconds. Open the extract list to see which ones are available this raid.
+- Reach an extract and stay inside it for 7 seconds. Open the extract list to see which ones are available this raid.
 
 Dying loses everything you carried except the secure container. Your stash and roubles are saved on the phone and kept across updates.
 
