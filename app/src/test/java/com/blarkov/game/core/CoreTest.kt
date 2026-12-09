@@ -270,3 +270,19 @@ class RaidTest {
         assertTrue("player should take damage", w.player.health.total < hp0 || !w.player.alive)
     }
 }
+
+class SecureTest {
+    @Test fun secureContainerRoundTrip() {
+        val w = World(Brackwater.build(), Random(2))
+        val p = Actor(0, "You", Faction.PLAYER, 37.5f, 20.5f)
+        Spawner.starterKit().forEach { p.equipment.pickUp(it) }
+        w.player = p; w.addActor(p)
+        val watch = ItemStack(Catalog.WATCH); p.equipment.pickUp(watch)
+        assertTrue(w.toggleSecure(watch))
+        assertTrue(p.equipment.secure.contains(watch))
+        assertFalse(w.toggleSecure(p.equipment[Slot.BACKPACK]!!))
+        assertTrue(w.toggleSecure(watch))
+        assertFalse(p.equipment.secure.contains(watch))
+        assertTrue(p.equipment.allStacks().any { it === watch })
+    }
+}

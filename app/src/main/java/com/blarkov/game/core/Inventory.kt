@@ -215,6 +215,21 @@ class Equipment {
         for (g in carryGrids(true)) g.items.forEach { add(it.stack) }
     }
 
+    /** Moves everything from [o] onto this (empty) equipment, keeping grid positions. */
+    fun moveAllFrom(o: Equipment) {
+        slots.putAll(o.slots); o.slots.clear()
+        for (p in o.pockets.items) pockets.placeAt(p.stack, p.x, p.y)
+        for (p in o.secure.items) secure.placeAt(p.stack, p.x, p.y)
+        o.pockets.clear(); o.secure.clear()
+    }
+
+    /** Clears everything except the secure container (what dying does). */
+    fun loseAllButSecure() { slots.clear(); pockets.clear() }
+
     /** Everything except the secure container is lost on death. */
     fun valueAtRisk(): Int = slots.values.sumOf { it.totalValue() } + pockets.items.sumOf { it.stack.totalValue() }
+
+    fun totalValue(): Int = valueAtRisk() + secure.items.sumOf { it.stack.totalValue() }
 }
+
+fun starterEquipment(): Equipment = Equipment().also { e -> com.blarkov.game.core.Spawner.starterKit().forEach { e.pickUp(it) } }

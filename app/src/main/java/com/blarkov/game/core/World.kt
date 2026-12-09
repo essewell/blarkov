@@ -513,6 +513,21 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         box.revealed = box.grid.items.size
     }
 
+    /** Moves an item into the secure container, or back out of it into the bags. */
+    fun toggleSecure(stack: ItemStack): Boolean {
+        val e = player.equipment
+        if (player.healItem === stack) return false
+        if (e.secure.contains(stack)) {
+            e.secure.remove(stack)
+            val left = e.carryGrids().fold(stack.count) { acc, g -> if (acc == 0) 0 else g.add(stack) }
+            if (left > 0) { e.secure.add(stack); fx += Fx.Message("No room in your bags"); return false }
+            return true
+        }
+        if (stack.grid != null || !e.removeAnywhere(stack)) { fx += Fx.Message("Can't go in the secure container"); return false }
+        if (e.secure.add(stack) > 0) { e.pickUp(stack); fx += Fx.Message("Secure container is full"); return false }
+        return true
+    }
+
     /** Uses a med from the inventory screen. */
     fun useItem(stack: ItemStack) {
         val med = stack.def.med ?: return

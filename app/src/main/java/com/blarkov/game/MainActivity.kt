@@ -1,220 +1,163 @@
 package com.blarkov.game
 
 import android.os.Bundle
-import android.util.Log
-import android.view.MotionEvent
-import android.view.View
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.lifecycle.lifecycleScope
-import com.blarkov.game.config.GameConfig
-import com.blarkov.game.data.models.*
-import com.blarkov.game.game.*
-import com.blarkov.game.game.entities.WeaponInstance
-import com.blarkov.game.game.StashItem
-import com.blarkov.game.input.InputHandler
-import com.blarkov.game.ui.screens.*
-import com.blarkov.game.ui.theme.BlarkovTheme
-import kotlinx.coroutines.launch
+import com.blarkov.game.core.Actor
+import com.blarkov.game.core.Brackwater
+import com.blarkov.game.core.Faction
+import com.blarkov.game.core.GameMap
+import com.blarkov.game.core.Equipment
+import com.blarkov.game.core.starterEquipment
+import com.blarkov.game.core.RaidStatus
+import com.blarkov.game.core.Slot
+import com.blarkov.game.raid.RaidResult
+import com.blarkov.game.raid.RaidScreen
+import com.blarkov.game.raid.RaidSession
 
-/**
- * MainActivity — entry point for Blarkov.
- *
- * Architecture:
- * - GameState: single source of truth, thread-safe
- * - GameLoop: fixed timestep update loop on dedicated thread
- * - GameSurfaceView: SurfaceView render thread for game world
- * - Compose: UI overlays (menus, HUD) via collectAsState()
- *
- * Orientation: LANDSCAPE ONLY (locked in manifest and enforced here).
- * No recreation on rotation (configChanges in manifest).
- */
+/** Top-level screens. */
+sealed class Screen {
+    object Menu : Screen()
+    class Raid(val session: RaidSession) : Screen()
+    class PostRaid(val result: RaidResult) : Screen()
+}
+
 class MainActivity : ComponentActivity() {
-
-    private val TAG = "MainActivity"
-    private lateinit var gameState: GameState
-    private lateinit var gameLoop: GameLoop
-    private lateinit var inputHandler: InputHandler
+    private val map: GameMap by lazy { Brackwater.build() }
+    private var screen by mutableStateOf<Screen>(Screen.Menu)
+    /** Gear carried into the next raid. Kept between raids if you survive. */
+    private var kit: Equipment = starterEquipment()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        try {
-            Log.i(TAG, "onCreate: initializing Blarkov")
-
-            // Hide system bars for immersive fullscreen
-            enableEdgeToEdge()
-            WindowCompat.setDecorFitsSystemWindows(window, false)
-            WindowInsetsControllerCompat(window, window.decorView).apply {
-                hide(WindowInsetsCompat.Type.systemBars())
-                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-
-            // Initialize game state
-            gameState = GameState()
-            initializeNewGame()
-
-            // Initialize game loop
-            gameLoop = GameLoop(gameState)
-
-            // Initialize input handler
-            inputHandler = object : InputHandler.InputListener {
-                override fun onMoveJoystick(x: Float, y: Float) {
-                    if (::gameLoop.isInitialized && gameState.inRaid.value) {
-                        // Apply movement
-                        val player = gameState.player
-                        val speed = player.getEffectiveSpeed()
-                        player.x += x * speed * 0.016f
-                        player.y += y * speed * 0.016f
-                        // Collision check
-                        if (com.blarkov.game.game.map.MapData.isSolid(player.x.toInt(), player.y.toInt())) {
-                            player.x -= x * speed * 0.016f
-                            player.y -= y * speed * 0.016f
-                        }
-                        // Cancel reload if moving
-                        if (kotlin.math.abs(x) > 0.3f || kotlin.math.abs(y) > 0.3f) {
-                            if (player.isReloading) player.cancelReload()
-                        }
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFE0B050), background = Color.Black)) {
+                when (val s = screen) {
+                    Screen.Menu -> MenuScreen(kit, onDeploy = ::deploy)
+                    is Screen.Raid -> {
+                        BackHandler { /* swallow back in raid: use the menu button to leave */ }
+                        RaidScreen(s.session)
                     }
-                }
-
-                override fun onAimJoystick(x: Float, y: Float) {
-                    if (gameState.inRaid.value) {
-                        val angle = kotlin.math.atan2(y, x)
-                        gameState.player.rotation = Math.toDegrees(angle.toDouble()).toFloat()
-                    }
-                }
-
-                override fun onFirePress() {
-                    if (gameState.inRaid.value) {
-                        gameLoop.playerFire(gameState.player.rotation)
-                    }
-                }
-
-                override fun onFireRelease() {
-                    // Auto fire handled by holding
-                }
-
-                override fun onReloadPress() {
-                    if (gameState.inRaid.value) {
-                        gameState.player.startReload()
-                    }
-                }
-
-                override fun onInteractPress() {
-                    if (gameState.inRaid.value) {
-                        gameLoop.interact()
-                    }
-                }
-
-                override fun onHealPress() {
-                    // Stub: healing would consume meds
-                }
-
-                override fun onStanceToggle() {
-                    if (gameState.inRaid.value) {
-                        gameLoop.toggleStance()
-                    }
-                }
-            }.let { InputHandler(it) }
-
-            // Set content
-            setContent {
-                BlarkovTheme {
-                    val currentScreen by gameState.currentScreen.collectAsState()
-
-                    // Update input handler screen dimensions
-                    val configuration = LocalConfiguration.current
-                    inputHandler.screenWidth = configuration.screenWidthDp * resources.displayMetrics.density
-                    inputHandler.screenHeight = configuration.screenHeightDp * resources.displayMetrics.density
-
-                    // Observe screen changes to start/stop game loop
-                    LaunchedEffect(currentScreen) {
-                        when (currentScreen) {
-                            Screen.IN_GAME -> {
-                                gameLoop.initRaid()
-                                gameLoop.start()
-                            }
-                            else -> {
-                                gameLoop.stop()
-                            }
-                        }
-                    }
-
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background
-                    ) {
-                        when (currentScreen) {
-                            Screen.MAIN_MENU -> MainMenuScreen(gameState)
-                            Screen.CHARACTER -> CharacterScreen(gameState)
-                            Screen.STASH -> StashScreen(gameState)
-                            Screen.LOADOUT -> LoadoutScreen(gameState)
-                            Screen.TRADERS -> TradersScreen(gameState)
-                            Screen.QUESTS -> QuestsScreen(gameState)
-                            Screen.IN_GAME -> InGameScreen(gameState)
-                            Screen.POST_RAID -> PostRaidScreen(gameState)
-                            Screen.DEATH -> DeathScreen(gameState)
-                            Screen.SETTINGS -> SettingsScreen(gameState)
-                        }
-                    }
+                    is Screen.PostRaid -> PostRaidScreen(s.result) { screen = Screen.Menu }
                 }
             }
-
-            Log.i(TAG, "onCreate: completed successfully")
-
-        } catch (e: Exception) {
-            Log.e(TAG, "Fatal error in onCreate: ${e.message}", e)
-            throw e
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        Log.i(TAG, "onResume")
-    }
-
-    override fun onPause() {
-        super.onPause()
-        Log.i(TAG, "onPause: saving game state")
-        gameLoop.stop()
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        Log.i(TAG, "onDestroy: cleaning up")
-        gameLoop.stop()
-    }
-
-    /** Initialize new game with starter kit. */
-    private fun initializeNewGame() {
-        try {
-            // Starter kit: PM pistol + 2 mags of 9mm RIP, PACA vest, basic bandages, 15,000 RUB
-            gameState.loadoutWeapon = WeaponInstance.create(Weapons.PM_PISTOL, AmmoTypes.RIP_9MM)
-            gameState.loadoutArmor = ArmorItems.PACA_VEST
-
-            // Add starter items to stash
-            gameState.stashItems.add(StashItem("wep_pm", foundInRaid = false))
-            gameState.stashItems.add(StashItem("ammo_9mm_rip", quantity = 2, foundInRaid = false))
-            gameState.stashItems.add(StashItem("armor_paca", foundInRaid = false))
-            gameState.stashItems.add(StashItem("med_bandage", quantity = 3, foundInRaid = false))
-
-            // Initialize quest states
-            gameState.questStates["gravik_debut"] = QuestState.ACTIVE
-            gameState.questProgress["gravik_debut"] = mutableMapOf("kills" to 0)
-
-            Log.i(TAG, "New game initialized with starter kit")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error initializing new game: ${e.message}", e)
+    private fun deploy() {
+        val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
+        player.equipment.moveAllFrom(kit)
+        player.activeSlot = if (player.equipment[Slot.PRIMARY] != null) Slot.PRIMARY else Slot.HOLSTER
+        val session = RaidSession(map, player) { result ->
+            // Called on the game thread; hop to the UI thread.
+            runOnUiThread { onRaidEnd(result) }
         }
+        screen = Screen.Raid(session)
+    }
+
+    private fun onRaidEnd(result: RaidResult) {
+        val e = result.survivor.equipment
+        val alive = result.status == RaidStatus.SURVIVED || result.status == RaidStatus.RUN_THROUGH
+        // Until the stash and traders arrive, a death re-issues the starter kit (plus your secure container).
+        kit = if (alive) Equipment().also { it.moveAllFrom(e) }
+        else starterEquipment().also { k -> e.secure.items.forEach { k.secure.add(it.stack) } }
+        screen = Screen.PostRaid(result)
+    }
+}
+
+private val Amber = Color(0xFFE0B050)
+private val Tan = Color(0xFFD8CCA8)
+private val Dim = Color(0xFF8A8270)
+
+@Composable
+private fun BigButton(label: String, onTap: () -> Unit) {
+    Box(
+        Modifier.background(Color(0xFF3A3020), RoundedCornerShape(8.dp)).clickable(onClick = onTap).padding(horizontal = 28.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, color = Amber, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp) }
+}
+
+@Composable
+fun MenuScreen(kit: Equipment, onDeploy: () -> Unit) {
+    Row(Modifier.fillMaxSize().background(Color(0xFF0C0C0A)).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("BLARKOV", color = Amber, fontSize = 44.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 6.sp)
+            Text("Location: Brackwater", color = Tan, fontSize = 16.sp)
+            Text(
+                "A river splits the town. Cross at the road bridge, the footbridge or the rail bridge. " +
+                    "Dorms hold locked rooms, the warehouses have an office, the gas station has a back room. " +
+                    "Five exits: Old Checkpoint and Crane Gap are always open, the Culvert sometimes, " +
+                    "Rail Yard Gate needs the power station switched on, and the Smuggler's Boat takes 7,000 RUB.",
+                color = Dim, fontSize = 13.sp,
+            )
+            BigButton("DEPLOY", onDeploy)
+            Text(
+                "Controls: left stick moves, right stick aims (push it to the edge to fire). " +
+                    "FIRE on the left lets you shoot while moving. Search containers and bodies with the green button, " +
+                    "BAG opens your inventory. Die and you lose your gear except the secure container.",
+                color = Dim, fontSize = 12.sp,
+            )
+        }
+        Column(Modifier.width(260.dp).verticalScroll(rememberScrollState())) {
+            Text("YOUR KIT", color = Tan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            for (s in kit.allStacks()) Text("${s.def.name}${if (s.count > 1) " x${s.count}" else ""}", color = Dim, fontSize = 12.sp)
+            Text("Value ${kit.totalValue() / 1000}k RUB", color = Amber, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
+@Composable
+fun PostRaidScreen(r: RaidResult, onContinue: () -> Unit) {
+    val (title, color) = when (r.status) {
+        RaidStatus.SURVIVED -> "SURVIVED" to Color(0xFF60C070)
+        RaidStatus.RUN_THROUGH -> "RUN THROUGH" to Amber
+        RaidStatus.KIA -> "KILLED IN ACTION" to Color(0xFFD04040)
+        RaidStatus.MIA -> "MISSING IN ACTION" to Color(0xFFD04040)
+        RaidStatus.IN_PROGRESS -> "RAID OVER" to Tan
+    }
+    Column(Modifier.fillMaxSize().background(Color(0xFF0C0C0A)).padding(28.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, color = color, fontSize = 36.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+        Text("Time in raid ${r.seconds / 60}:${"%02d".format(r.seconds % 60)}    XP +${r.xp}", color = Tan, fontSize = 15.sp)
+        if (r.status == RaidStatus.KIA) Text("Killed by ${r.killedBy ?: "unknown"}${r.killedPart?.let { " ($it)" } ?: ""}. Your gear is lost; the secure container comes home.", color = Dim, fontSize = 13.sp)
+        if (r.status == RaidStatus.MIA) Text("You didn't reach an exit in time. Your gear is lost; the secure container comes home.", color = Dim, fontSize = 13.sp)
+        if (r.status == RaidStatus.RUN_THROUGH) Text("Out quickly with little XP: a run through. You keep your gear.", color = Dim, fontSize = 13.sp)
+        if (r.status == RaidStatus.SURVIVED) Text("You made it out with ${r.lootValue / 1000}k RUB of new loot.", color = Dim, fontSize = 13.sp)
+        Text("Kills: ${if (r.kills.isEmpty()) "none" else r.kills.joinToString()}", color = Tan, fontSize = 13.sp)
+        BigButton("CONTINUE", onContinue)
     }
 }

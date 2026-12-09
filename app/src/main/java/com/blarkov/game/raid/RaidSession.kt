@@ -1,0 +1,261 @@
+package com.blarkov.game.raid
+
+import com.blarkov.game.core.Actor
+import com.blarkov.game.core.ExtractKind
+import com.blarkov.game.core.Fx
+import com.blarkov.game.core.GameMap
+import com.blarkov.game.core.Interactable
+import com.blarkov.game.core.ItemStack
+import com.blarkov.game.core.Part
+import com.blarkov.game.core.RaidStatus
+import com.blarkov.game.core.Slot
+import com.blarkov.game.core.Spawner
+import com.blarkov.game.core.World
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import java.util.concurrent.ConcurrentLinkedQueue
+
+/** What the Compose HUD shows. Immutable; published by the game thread ~15 times a second. */
+data class HudState(
+    val timeLeft: Int = 0,
+    val area: String = "",
+    val hp: List<Float> = List(Part.values().size) { 1f },
+    val bleeding: Boolean = false,
+    val weaponName: String = "",
+    val mag: Int = 0,
+    val magSize: Int = 0,
+    val reserve: Int = 0,
+    val ammoName: String = "",
+    val fireMode: String = "",
+    val reloadFrac: Float = 0f,
+    val healFrac: Float = 0f,
+    val crouch: Boolean = false,
+    val interactLabel: String? = null,
+    val extractName: String? = null,
+    val extractFrac: Float = 0f,
+    val extracts: List<String> = emptyList(),
+    val messages: List<String> = emptyList(),
+    val lootOpen: Boolean = false,
+    val status: RaidStatus = RaidStatus.IN_PROGRESS,
+)
+
+/** Loot/inventory view. Holds live ItemStack references: the UI only reads them and sends commands back. */
+data class LootState(
+    val version: Int = 0,
+    val title: String = "",
+    val searching: Boolean = false,
+    val containerW: Int = 0,
+    val containerH: Int = 0,
+    val containerItems: List<UiItem> = emptyList(),
+    val bodySlots: List<Pair<Slot, ItemStack>> = emptyList(),
+    val bodyGrids: List<UiGrid> = emptyList(),
+    val player: PlayerInv = PlayerInv(),
+)
+
+data class UiItem(val stack: ItemStack, val x: Int, val y: Int, val w: Int, val h: Int, val label: String, val count: Int)
+data class UiGrid(val name: String, val w: Int, val h: Int, val items: List<UiItem>)
+data class PlayerInv(val slots: Map<Slot, ItemStack> = emptyMap(), val grids: List<UiGrid> = emptyList(), val weight: Float = 0f, val value: Int = 0)
+
+/** Joystick and button state, written from the UI thread, read on the game thread. */
+class InputState {
+    @Volatile var moveX = 0f
+    @Volatile var moveY = 0f
+    @Volatile var aimX = 0f
+    @Volatile var aimY = 0f
+    @Volatile var stickFire = false
+    @Volatile var buttonFire = false
+}
+
+sealed class Cmd {
+    object Reload : Cmd(); object Swap : Cmd(); object Mode : Cmd(); object Crouch : Cmd(); object Heal : Cmd()
+    object Interact : Cmd(); object CloseLoot : Cmd(); object OpenInventory : Cmd()
+    class Take(val stack: ItemStack) : Cmd()
+    class Put(val stack: ItemStack) : Cmd()
+    class Use(val stack: ItemStack) : Cmd()
+    class Secure(val stack: ItemStack) : Cmd()
+}
+
+data class RaidResult(
+    val status: RaidStatus,
+    val seconds: Int,
+    val xp: Int,
+    val kills: List<String>,
+    val killedBy: String?,
+    val killedPart: String?,
+    /** The player's equipment at the end (everything if alive, only the secure container if dead). */
+    val survivor: Actor,
+    val lootValue: Int,
+)
+
+/**
+ * Owns one raid. [step] and [world] access happen only on the render/game
+ * thread (RaidView's thread); the UI talks to it through [input] and [send].
+ */
+class RaidSession(map: GameMap, player: Actor, private val onEnd: (RaidResult) -> Unit) {
+    val world: World = Spawner.newRaid(map, player)
+    val input = InputState()
+    private val cmds = ConcurrentLinkedQueue<Cmd>()
+    private val _hud = MutableStateFlow(HudState())
+    val hud: StateFlow<HudState> = _hud
+    private val _loot = MutableStateFlow<LootState?>(null)
+    val loot: StateFlow<LootState?> = _loot
+
+    private var invOpen = false
+    private var hudTimer = 0f
+    private var lootVersion = 0
+    private var lootDirty = true
+    private val messages = ArrayDeque<Pair<String, Float>>()
+    private var ended = false
+    private val startValue = player.equipment.totalValue()
+
+    fun send(c: Cmd) { cmds.add(c) }
+
+    /** Advance the simulation. Called on the game thread with a fixed dt. */
+    fun step(dt: Float) {
+        if (ended) return
+        val w = world
+        val p = w.player
+        while (true) {
+            val c = cmds.poll() ?: break
+            lootDirty = true
+            when (c) {
+                Cmd.Reload -> w.startReload(p)
+                Cmd.Swap -> w.swapWeapon(p)
+                Cmd.Mode -> w.toggleFireMode(p)
+                Cmd.Crouch -> p.crouch = !p.crouch
+                Cmd.Heal -> w.startHeal(p)
+                Cmd.Interact -> w.interact()
+                Cmd.CloseLoot -> { w.closeLoot(); invOpen = false }
+                Cmd.OpenInventory -> { invOpen = true; w.closeLoot() }
+                is Cmd.Take -> w.takeFromOpen(c.stack)
+                is Cmd.Put -> w.putFromPlayer(c.stack)
+                is Cmd.Use -> w.useItem(c.stack)
+                is Cmd.Secure -> w.toggleSecure(c.stack)
+            }
+        }
+        if (p.alive) {
+            p.moveX = input.moveX; p.moveY = input.moveY
+            if (input.aimX * input.aimX + input.aimY * input.aimY > 0.04f) p.aim = kotlin.math.atan2(input.aimY, input.aimX)
+            else if (p.moveX * p.moveX + p.moveY * p.moveY > 0.04f && !input.buttonFire) p.aim = kotlin.math.atan2(p.moveY, p.moveX)
+            p.triggerHeld = input.stickFire || input.buttonFire
+        }
+        w.update(dt)
+        for (f in w.fx) if (f is Fx.Message) { messages.addLast(f.text to 2.5f); if (messages.size > 4) messages.removeFirst() }
+        for (i in messages.indices) messages[i] = messages[i].first to messages[i].second - dt
+        while (messages.isNotEmpty() && messages.first().second <= 0f) messages.removeFirst()
+
+        val lootOpen = w.openBox != null || w.openBody != null || invOpen
+        hudTimer -= dt
+        if (hudTimer <= 0f) {
+            hudTimer = 1f / 15f
+            publishHud()
+            if (lootOpen) lootDirty = true
+        }
+        if (lootDirty) { lootDirty = false; publishLoot(lootOpen) }
+        if (w.status != RaidStatus.IN_PROGRESS) finish()
+    }
+
+    private fun publishHud() {
+        val w = world; val p = w.player
+        val wep = p.weapon
+        val spec = wep?.def?.weapon
+        _hud.value = HudState(
+            timeLeft = w.timeLeft.toInt(),
+            area = w.map.areaAt(p.x, p.y) ?: "Brackwater",
+            hp = Part.values().map { p.health[it] / p.health.max[it.ordinal] },
+            bleeding = p.health.bleeding,
+            weaponName = wep?.def?.name ?: "Unarmed",
+            mag = wep?.magCount ?: 0,
+            magSize = spec?.magSize ?: 0,
+            reserve = spec?.let { p.equipment.countAmmo(it.caliber) } ?: 0,
+            ammoName = wep?.magAmmo?.short ?: "",
+            fireMode = wep?.fireMode?.name ?: "",
+            reloadFrac = if (p.reloading) 1f - p.reloadLeft / p.reloadTotal else 0f,
+            healFrac = if (p.healing) 1f - p.healLeft / p.healTotal else 0f,
+            crouch = p.crouch,
+            interactLabel = w.nearestInteractable()?.label,
+            extractName = w.extractingAt?.name,
+            extractFrac = (w.extractTimer / w.extractSeconds).coerceIn(0f, 1f),
+            extracts = w.map.extracts.map { e ->
+                val state = when {
+                    w.extractActive[e.id] != true -> "closed"
+                    e.kind == ExtractKind.POWER && !w.powerOn -> "needs power"
+                    e.kind == ExtractKind.PAID && e.id !in w.extractPaid -> "${e.cost / 1000}k RUB"
+                    e.kind == ExtractKind.CHANCE -> "open"
+                    else -> "open"
+                }
+                "${e.name}: $state"
+            },
+            messages = messages.map { it.first },
+            lootOpen = w.openBox != null || w.openBody != null || invOpen,
+            status = w.status,
+        )
+    }
+
+    private fun publishLoot(open: Boolean) {
+        if (!open) { if (_loot.value != null) _loot.value = null; return }
+        val w = world
+        val p = w.player
+        val box = w.openBox
+        val body = w.openBody
+        val playerInv = PlayerInv(
+            slots = HashMap(p.equipment.slots),
+            grids = buildList {
+                p.equipment[Slot.RIG]?.grid?.let { add(uiGrid("Rig", it)) }
+                add(uiGrid("Pockets", p.equipment.pockets))
+                p.equipment[Slot.BACKPACK]?.grid?.let { add(uiGrid("Backpack", it)) }
+                add(uiGrid("Secure", p.equipment.secure))
+            },
+            weight = p.equipment.totalWeight(),
+            value = p.equipment.totalValue(),
+        )
+        lootVersion++
+        _loot.value = when {
+            box != null -> LootState(
+                version = lootVersion, title = box.kind.label, searching = !box.fullySearched,
+                containerW = box.grid.w, containerH = box.grid.h,
+                containerItems = w.visibleItems(box).map { uiItem(it.stack, it.x, it.y) },
+                player = playerInv,
+            )
+            body != null -> LootState(
+                version = lootVersion, title = body.name,
+                bodySlots = body.equipment.slots.entries.sortedBy { it.key.ordinal }.map { it.key to it.value },
+                bodyGrids = buildList {
+                    body.equipment[Slot.RIG]?.grid?.let { add(uiGrid("Rig", it)) }
+                    add(uiGrid("Pockets", body.equipment.pockets))
+                    body.equipment[Slot.BACKPACK]?.grid?.let { add(uiGrid("Backpack", it)) }
+                },
+                player = playerInv,
+            )
+            else -> LootState(version = lootVersion, title = "Inventory", player = playerInv)
+        }
+    }
+
+    private fun uiGrid(name: String, g: com.blarkov.game.core.Grid) = UiGrid(name, g.w, g.h, g.items.map { uiItem(it.stack, it.x, it.y) })
+    private fun uiItem(s: ItemStack, x: Int, y: Int) = UiItem(s, x, y, s.w, s.h, s.def.short, s.count)
+
+    private fun finish() {
+        if (ended) return
+        ended = true
+        publishHud()
+        val w = world
+        val p = w.player
+        if (!p.alive || w.status == RaidStatus.MIA) {
+            // Lose everything except the secure container.
+            p.equipment.loseAllButSecure()
+        }
+        val endValue = p.equipment.totalValue()
+        onEnd(
+            RaidResult(
+                status = w.status, seconds = w.time.toInt(), xp = w.xp, kills = w.kills.toList(),
+                killedBy = p.killedBy, killedPart = p.killedPart?.label, survivor = p,
+                lootValue = (endValue - startValue).coerceAtLeast(0),
+            )
+        )
+    }
+
+    /** Leave the raid early from the pause menu: counts as MIA. */
+    fun abandon() { send(Cmd.CloseLoot); world.status = RaidStatus.MIA }
+
+    fun interactable(): Interactable? = world.nearestInteractable()
+}
