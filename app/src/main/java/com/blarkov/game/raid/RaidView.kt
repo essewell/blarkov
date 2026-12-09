@@ -72,7 +72,7 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
                     w.fx.clear()
                     acc -= dt
                 }
-                val c = holder.lockCanvas() ?: continue
+                val c = holder.lockHardwareCanvas() ?: continue
                 try { renderer.draw(c, session.world) } finally { holder.unlockCanvasAndPost(c) }
             } catch (e: Exception) {
                 // Log and keep going: one bad frame must not kill the raid.

@@ -133,7 +133,9 @@ class RaidSession(map: GameMap, player: Actor, private val onEnd: (RaidResult) -
                 is Cmd.Secure -> w.toggleSecure(c.stack)
             }
         }
-        if (p.alive) {
+        val looting = w.openBox != null || w.openBody != null || invOpen
+        if (p.alive && looting) { p.moveX = 0f; p.moveY = 0f; p.triggerHeld = false }
+        else if (p.alive) {
             p.moveX = input.moveX; p.moveY = input.moveY
             if (input.aimX * input.aimX + input.aimY * input.aimY > 0.04f) p.aim = kotlin.math.atan2(input.aimY, input.aimX)
             else if (p.moveX * p.moveX + p.moveY * p.moveY > 0.04f && !input.buttonFire) p.aim = kotlin.math.atan2(p.moveY, p.moveX)

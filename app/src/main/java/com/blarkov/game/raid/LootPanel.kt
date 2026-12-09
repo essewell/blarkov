@@ -20,6 +20,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -41,7 +44,8 @@ private val Dim = Color(0xFF8A8270)
 fun LootPanel(loot: LootState, session: RaidSession) {
     val inventoryOnly = loot.title == "Inventory"
     var secureMode by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().background(Color(0xCC000000)).padding(10.dp)) {
+    // The pointerInput makes this overlay a touch target, so the joysticks underneath stop getting touches.
+    Box(Modifier.fillMaxSize().background(Color(0xCC000000)).pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }.padding(10.dp)) {
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // ── Left: what you're looting ──
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {

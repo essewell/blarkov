@@ -68,13 +68,13 @@ class SoundFx(context: Context) {
         return ShortArray(n) { i -> val t = i.toFloat() / rate; (sin(2 * Math.PI * freq * t).toFloat() * exp(-t * 60f) * 20000f).toInt().toShort() }
     }
 
-    private val gun = Pool(shot(0.35f, 14f, 0.8f, 0.9f), 6)
-    private val farGun = Pool(shot(0.45f, 9f, 0.5f, 0.25f), 4)
+    private val gun = Pool(shot(0.35f, 14f, 0.8f, 0.9f), 4)
+    private val farGun = Pool(shot(0.45f, 9f, 0.5f, 0.25f), 3)
     private val hit = Pool(click(900f, 0.06f), 3)
-    private val kill = Pool(click(500f, 0.12f), 2)
-    private val hurt = Pool(shot(0.15f, 25f, 1f, 0.4f), 2)
-    private val reload = Pool(click(1500f, 0.05f), 2)
-    private val dry = Pool(click(2200f, 0.03f), 2)
+    private val kill = Pool(click(500f, 0.12f), 1)
+    private val hurt = Pool(shot(0.15f, 25f, 1f, 0.4f), 1)
+    private val reload = Pool(click(1500f, 0.05f), 1)
+    private val dry = Pool(click(2200f, 0.03f), 1)
 
     fun consume(w: World) {
         val p = w.player
