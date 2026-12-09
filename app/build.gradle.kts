@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.tarkov.mobile"
+    namespace = "com.blarkov.game"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.tarkov.mobile"
+        applicationId = "com.blarkov.game"
         minSdk = 26
         targetSdk = 34
         versionCode = 1

@@ -2,6 +2,6 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="." />
-        <exclude domain="root" path="./data/data/com.tarkov.mobile/files/" />
+        <exclude domain="root" path="./data/data/com.blarkov.game/files/" />
     </cloud-backup>
 </data-extraction-rules>
