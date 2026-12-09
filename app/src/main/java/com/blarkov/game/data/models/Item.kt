@@ -59,7 +59,7 @@ object Items {
     // Quest items
     val FUEL_CANISTER = Item(
         id = "quest_fuel_can", displayName = "Fuel Canister",
-        category = ItemCategory.QUEST, rarity = ItemRarity.QUEST,
+        category = ItemCategory.QUEST, rarity = ItemRarity.UNIQUE,
         isQuestItem = true, questId = "mira_the_package",
         gridWidth = 2, gridHeight = 2, weight = 5f,
         valueRoubles = 10000,
@@ -67,7 +67,7 @@ object Items {
     )
     val MILITARY_DOCUMENT = Item(
         id = "quest_mil_doc", displayName = "Military Document",
-        category = ItemCategory.QUEST, rarity = ItemRarity.QUEST,
+        category = ItemCategory.QUEST, rarity = ItemRarity.UNIQUE,
         isQuestItem = true, questId = "broker_the_evidence",
         gridWidth = 1, gridHeight = 1, weight = 0.1f,
         valueRoubles = 0,
