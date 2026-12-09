@@ -453,3 +453,21 @@ class CodeRabbitFixTest {
         w.bullets.forEach { assertTrue(it.x < d.x + 0.01f) }
     }
 }
+
+class SecureTransferTest {
+    @Test fun failedMoveOutOfSecureRestoresEverything() {
+        val w = World(Brackwater.build(), Random(6))
+        val pl = Actor(0, "You", Faction.PLAYER, 37.5f, 20.5f)
+        w.player = pl; w.addActor(pl)
+        // Pockets only (no rig/backpack): fill them with a near-full money stack and filler.
+        val max = Catalog.MONEY.maxStack
+        pl.equipment.pockets.add(ItemStack(Catalog.MONEY, max - 10))
+        while (pl.equipment.pockets.add(ItemStack(Catalog.CIGS, 5)) == 0) {}
+        val cash = ItemStack(Catalog.MONEY, 100)
+        pl.equipment.secure.add(cash)
+        assertFalse(w.toggleSecure(cash))
+        assertTrue(pl.equipment.secure.contains(cash))
+        assertEquals(100, cash.count)
+        assertEquals(max - 10, pl.equipment.pockets.count(Catalog.MONEY))
+    }
+}

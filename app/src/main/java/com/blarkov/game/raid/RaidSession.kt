@@ -146,7 +146,6 @@ class RaidSession(
                 is Cmd.Secure -> w.toggleSecure(c.stack)
             }
         }
-        secureSignature().let { if (it != secureSig) { secureSig = it; onSecureChanged(w.player.equipment.secure.items) } }
         val looting = w.openBox != null || w.openBody != null || invOpen
         if (p.alive && looting) { p.moveX = 0f; p.moveY = 0f; p.triggerHeld = false }
         else if (p.alive) {
@@ -156,6 +155,8 @@ class RaidSession(
             p.triggerHeld = input.stickFire || input.buttonFire
         }
         w.update(dt)
+        // After update, so healing that uses a secure-container med is checkpointed too.
+        secureSignature().let { if (it != secureSig) { secureSig = it; onSecureChanged(w.player.equipment.secure.items) } }
         for (f in w.fx) if (f is Fx.Message) { messages.addLast(f.text to 2.5f); if (messages.size > 4) messages.removeFirst() }
         for (i in messages.indices) messages[i] = messages[i].first to messages[i].second - dt
         while (messages.isNotEmpty() && messages.first().second <= 0f) messages.removeFirst()

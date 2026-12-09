@@ -86,14 +86,11 @@ class MainActivity : ComponentActivity() {
 
     private fun loadProfile(): Profile {
         val text = prefs().getString("profile", null) ?: return Profile.fresh()
-        return try {
-            ProfileCodec.decode(text) ?: Profile.fresh()
-        } catch (e: Exception) {
-            // A broken save must not brick the game: keep a copy and start fresh.
-            Log.e("Blarkov", "save unreadable, starting fresh", e)
-            prefs().edit().putString("profile_broken", text).apply()
-            Profile.fresh()
-        }
+        val decoded = try { ProfileCodec.decode(text) } catch (e: Exception) { Log.e("Blarkov", "save unreadable", e); null }
+        if (decoded != null) return decoded
+        // A broken or unknown-format save must not brick the game: keep a copy and start fresh.
+        prefs().edit().putString("profile_broken", text).apply()
+        return Profile.fresh()
     }
 
     private fun saveProfile() {
