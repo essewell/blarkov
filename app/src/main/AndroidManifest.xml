@@ -7,15 +7,14 @@
     <!-- No internet permission needed - fully offline game -->
 
     <application
-        android:name=".TarkovApplication"
+        android:name=".BlarkovApplication"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.TarkovMobile"
+        android:theme="@style/Theme.Blarkov"
         tools:targetApi="34">
 
         <activity
@@ -24,7 +23,7 @@
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|keyboardHidden|navigation"
             android:immersive="true"
-            android:theme="@style/Theme.TarkovMobile.NoActionBar">
+            android:theme="@style/Theme.Blarkov.NoActionBar">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

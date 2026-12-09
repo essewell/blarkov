@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "TarkovMobile"
+rootProject.name = "Blarkov"
 include(":app")
