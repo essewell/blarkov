@@ -1,18 +1,19 @@
-# Tarkov Mobile
+# Blarkov
 
-A complete Android game — a top-down 2D pixel-art extraction shooter inspired by Escape from Tarkov.
+A top-down 2D extraction shooter for Android.
 
-## How to Open and Run
+## Install on your phone
 
-1. Open the `/mnt/agents/output/TarkovMobile` folder in **Android Studio Hedgehog (2023.1.1)** or newer
-2. Let Gradle sync (uses Gradle 8.6)
-3. Connect an Android device or start an emulator (minSdk 26, landscape orientation recommended)
-4. Click **Run** (Shift+F10)
+You don't need Android Studio. Every push to `main` builds the app and publishes it as `blarkov.apk` on the [latest release](https://github.com/essewell/blarkov/releases/tag/latest).
 
-The app compiles with:
-- Kotlin 1.9.22
-- Jetpack Compose BOM 2024.02.00
-- minSdk 26, targetSdk 34, compileSdk 34
+1. On your phone, open the [latest release](https://github.com/essewell/blarkov/releases/tag/latest) in Chrome and tap **blarkov.apk** to download it.
+2. Open the downloaded file. Android asks to allow installs from Chrome: tap **Settings**, turn on **Allow from this source**, then go back.
+3. Tap **Install**. If Play Protect warns about an unknown app, tap **More details**, then **Install anyway**.
+4. To update, download and install the new `blarkov.apk` the same way. Your stash is kept.
+
+## Building it yourself (optional)
+
+GitHub Actions builds the APK with `./gradlew assembleDebug` (JDK 17, Android SDK 34). Locally, open the folder in Android Studio and press **Run**.
 
 ## Controls (Landscape Layout)
 
