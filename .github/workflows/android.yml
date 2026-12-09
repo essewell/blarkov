@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+# A newer push cancels an older run on the same ref, so an old build can't overwrite a newer 'latest'.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -45,6 +50,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Skip stale runs (e.g. a re-run of an older push) so 'latest' never goes backwards.
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
+            echo "main has moved past $GITHUB_SHA; not publishing."; exit 0
+          fi
           cp app/build/outputs/apk/debug/app-debug.apk blarkov.apk
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest blarkov.apk --title "Blarkov (latest build)" --notes "Built from ${GITHUB_SHA::7}. Download blarkov.apk on your phone and open it to install." --latest
+          gh release create latest blarkov.apk --target "$GITHUB_SHA" --title "Blarkov (latest build)" --notes "Built from ${GITHUB_SHA::7}. Download blarkov.apk on your phone and open it to install." --latest
