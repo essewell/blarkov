@@ -489,3 +489,11 @@ class SecureTransferTest {
         assertEquals(2 * max, pl.equipment.carryGrids().sumOf { it.count(Catalog.MONEY) })
     }
 }
+
+class CodecTruncationTest {
+    @Test fun truncatedSaveIsRejected() {
+        val text = ProfileCodec.encode(Profile.fresh())
+        assertNotNull(ProfileCodec.decode(text))
+        assertEquals(null, ProfileCodec.decode(text.substringBefore("\nend")))
+    }
+}

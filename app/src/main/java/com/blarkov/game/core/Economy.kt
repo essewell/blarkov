@@ -196,10 +196,10 @@ object ProfileCodec {
         s.grid?.let { grid(sb, it, depth + 1) }
     }
 
-    /** Parses a save. Returns null if it isn't a Blarkov save at all. */
+    /** Parses a save. Returns null if it isn't a Blarkov save, or is cut short (no end marker). */
     fun decode(text: String): Profile? {
         val lines = text.lines()
-        if (lines.firstOrNull() != MAGIC) return null
+        if (lines.firstOrNull() != MAGIC || lines.none { it.trim() == "end" }) return null
         val p = Profile()
         var section: String? = null
         var slot: Slot? = null
