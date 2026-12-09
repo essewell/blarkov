@@ -37,8 +37,10 @@ import com.blarkov.game.core.Actor
 import com.blarkov.game.core.Brackwater
 import com.blarkov.game.core.Faction
 import com.blarkov.game.core.GameMap
-import com.blarkov.game.core.Equipment
-import com.blarkov.game.core.starterEquipment
+import com.blarkov.game.core.Profile
+import com.blarkov.game.core.ProfileCodec
+import com.blarkov.game.ui.BaseScreen
+import android.util.Log
 import com.blarkov.game.core.RaidStatus
 import com.blarkov.game.core.Slot
 import com.blarkov.game.raid.RaidResult
@@ -55,8 +57,7 @@ sealed class Screen {
 class MainActivity : ComponentActivity() {
     private val map: GameMap by lazy { Brackwater.build() }
     private var screen by mutableStateOf<Screen>(Screen.Menu)
-    /** Gear carried into the next raid. Kept between raids if you survive. */
-    private var kit: Equipment = starterEquipment()
+    private lateinit var profile: Profile
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,12 +66,13 @@ class MainActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
+        profile = loadProfile()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFE0B050), background = Color.Black)) {
                 when (val s = screen) {
-                    Screen.Menu -> MenuScreen(kit, onDeploy = ::deploy)
+                    Screen.Menu -> BaseScreen(profile, onChanged = ::saveProfile, onDeploy = ::deploy)
                     is Screen.Raid -> {
-                        BackHandler { /* swallow back in raid: use the menu button to leave */ }
+                        BackHandler { /* swallow back in raid so a stray swipe doesn't quit */ }
                         RaidScreen(s.session)
                     }
                     is Screen.PostRaid -> PostRaidScreen(s.result) { screen = Screen.Menu }
@@ -79,10 +81,32 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun prefs() = getSharedPreferences("blarkov", MODE_PRIVATE)
+
+    private fun loadProfile(): Profile {
+        val text = prefs().getString("profile", null) ?: return Profile.fresh()
+        return try {
+            ProfileCodec.decode(text) ?: Profile.fresh()
+        } catch (e: Exception) {
+            // A broken save must not brick the game: keep a copy and start fresh.
+            Log.e("Blarkov", "save unreadable, starting fresh", e)
+            prefs().edit().putString("profile_broken", text).apply()
+            Profile.fresh()
+        }
+    }
+
+    private fun saveProfile() {
+        prefs().edit().putString("profile", ProfileCodec.encode(profile)).apply()
+    }
+
     private fun deploy() {
         val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
-        player.equipment.moveAllFrom(kit)
+        player.equipment.moveAllFrom(profile.loadout)
         player.activeSlot = if (player.equipment[Slot.PRIMARY] != null) Slot.PRIMARY else Slot.HOLSTER
+        // Save now: if the app is killed mid-raid, the gear counts as lost (like leaving a raid).
+        profile.raids++; profile.deaths++
+        saveProfile()
+        profile.raids--; profile.deaths--
         val session = RaidSession(map, player) { result ->
             // Called on the game thread; hop to the UI thread.
             runOnUiThread { onRaidEnd(result) }
@@ -91,11 +115,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun onRaidEnd(result: RaidResult) {
-        val e = result.survivor.equipment
         val alive = result.status == RaidStatus.SURVIVED || result.status == RaidStatus.RUN_THROUGH
-        // Until the stash and traders arrive, a death re-issues the starter kit (plus your secure container).
-        kit = if (alive) Equipment().also { it.moveAllFrom(e) }
-        else starterEquipment().also { k -> e.secure.items.forEach { k.secure.add(it.stack) } }
+        profile.applyRaid(result.survivor.equipment, alive, result.xp, result.kills.size)
+        saveProfile()
         screen = Screen.PostRaid(result)
     }
 }
@@ -113,35 +135,6 @@ private fun BigButton(label: String, onTap: () -> Unit) {
 }
 
 @Composable
-fun MenuScreen(kit: Equipment, onDeploy: () -> Unit) {
-    Row(Modifier.fillMaxSize().background(Color(0xFF0C0C0A)).padding(24.dp), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("BLARKOV", color = Amber, fontSize = 44.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace, letterSpacing = 6.sp)
-            Text("Location: Brackwater", color = Tan, fontSize = 16.sp)
-            Text(
-                "A river splits the town. Cross at the road bridge, the footbridge or the rail bridge. " +
-                    "Dorms hold locked rooms, the warehouses have an office, the gas station has a back room. " +
-                    "Five exits: Old Checkpoint and Crane Gap are always open, the Culvert sometimes, " +
-                    "Rail Yard Gate needs the power station switched on, and the Smuggler's Boat takes 7,000 RUB.",
-                color = Dim, fontSize = 13.sp,
-            )
-            BigButton("DEPLOY", onDeploy)
-            Text(
-                "Controls: left stick moves, right stick aims (push it to the edge to fire). " +
-                    "FIRE on the left lets you shoot while moving. Search containers and bodies with the green button, " +
-                    "BAG opens your inventory. Die and you lose your gear except the secure container.",
-                color = Dim, fontSize = 12.sp,
-            )
-        }
-        Column(Modifier.width(260.dp).verticalScroll(rememberScrollState())) {
-            Text("YOUR KIT", color = Tan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            for (s in kit.allStacks()) Text("${s.def.name}${if (s.count > 1) " x${s.count}" else ""}", color = Dim, fontSize = 12.sp)
-            Text("Value ${kit.totalValue() / 1000}k RUB", color = Amber, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-        }
-    }
-}
-
-@Composable
 fun PostRaidScreen(r: RaidResult, onContinue: () -> Unit) {
     val (title, color) = when (r.status) {
         RaidStatus.SURVIVED -> "SURVIVED" to Color(0xFF60C070)
@@ -156,7 +149,7 @@ fun PostRaidScreen(r: RaidResult, onContinue: () -> Unit) {
         if (r.status == RaidStatus.KIA) Text("Killed by ${r.killedBy ?: "unknown"}${r.killedPart?.let { " ($it)" } ?: ""}. Your gear is lost; the secure container comes home.", color = Dim, fontSize = 13.sp)
         if (r.status == RaidStatus.MIA) Text("You didn't reach an exit in time. Your gear is lost; the secure container comes home.", color = Dim, fontSize = 13.sp)
         if (r.status == RaidStatus.RUN_THROUGH) Text("Out quickly with little XP: a run through. You keep your gear.", color = Dim, fontSize = 13.sp)
-        if (r.status == RaidStatus.SURVIVED) Text("You made it out with ${r.lootValue / 1000}k RUB of new loot.", color = Dim, fontSize = 13.sp)
+        if (r.status == RaidStatus.SURVIVED) Text("You made it out with ${r.lootValue / 1000}k RUB of new loot. Cash goes to your balance; gear stays on your loadout.", color = Dim, fontSize = 13.sp)
         Text("Kills: ${if (r.kills.isEmpty()) "none" else r.kills.joinToString()}", color = Tan, fontSize = 13.sp)
         BigButton("CONTINUE", onContinue)
     }

@@ -130,7 +130,41 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
 
     // ── modes ─────────────────────────────────────────────────────────────
 
+    /** PMC plan: loot a few containers, then head for an exit and leave the raid. */
+    private var plan: ArrayList<LootBox?>? = null
+    private var planExit: ExtractDef? = null
+
+    private fun pmcPlan(w: World, me: Actor, dt: Float): Boolean {
+        if (profile != BrainProfile.PMC) return false
+        val pl = plan ?: ArrayList<LootBox?>().also { list ->
+            val boxes = w.boxes.filter { it.kind != ContainerKind.GROUND }.shuffled(w.rng)
+            list.addAll(boxes.take(3))
+            planExit = w.map.extracts.filter { it.kind == ExtractKind.ALWAYS }.random(w.rng)
+            plan = list
+        }
+        if (wait > 0f) { wait -= dt; me.moveX = 0f; me.moveY = 0f; me.aim += dt; return true }
+        val box = pl.firstOrNull()
+        if (box != null) {
+            if (moveTo(w, me, box.x, box.y, 0.6f, dt)) {
+                pl.removeAt(0)
+                // Grab the most valuable thing that fits.
+                box.grid.items.drop(box.revealed).ifEmpty { box.grid.items }.maxByOrNull { it.stack.totalValue() }?.stack?.let { best ->
+                    if (box.notOpenByPlayer(w)) { box.grid.remove(best); if (me.equipment.pickUp(best) > 0) box.grid.add(best) }
+                }
+                wait = 3f
+            }
+            return true
+        }
+        val ex = planExit ?: return false
+        if (moveTo(w, me, ex.cx, ex.cy, 0.6f, dt) || ex.contains(me.x, me.y)) w.leaveRaid(me)
+        return true
+    }
+
+    private fun LootBox.notOpenByPlayer(w: World) = w.openBox !== this
+
     private fun patrol(w: World, me: Actor, dt: Float) {
+        // PMCs only start the plan after a couple of minutes, so they don't all rush loot at once.
+        if (w.time > 90f && pmcPlan(w, me, dt)) { reloadIfLow(w, me, 0.99f); return }
         if (route.isEmpty()) return
         if (wait > 0f) { wait -= dt; me.moveX = 0f; me.moveY = 0f; return }
         val (tx, ty) = route[routeIdx % route.size]

@@ -84,6 +84,11 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
 
     fun newId() = nextId++
 
+    private val leaving = ArrayList<Actor>()
+
+    /** A bot reached an exit: it leaves the raid with its loot. */
+    fun leaveRaid(a: Actor) { if (!a.isPlayer && a !in leaving) leaving += a }
+
     // ───────────────────────────────── setup ─────────────────────────────────
 
     fun addActor(a: Actor) { actors += a }
@@ -109,7 +114,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         noises.clear()
         for (a in actors) if (a.alive) updateActor(a, dt)
         separateActors()
-        for (a in actors) if (a.alive && !a.isPlayer) a.brain?.update(this, a, dt)
+        for (i in actors.indices) { val a = actors[i]; if (a.alive && !a.isPlayer) a.brain?.update(this, a, dt) }
+        if (leaving.isNotEmpty()) { actors.removeAll(leaving); leaving.clear() }
         updateBullets(dt)
         updateSearch(dt)
         updateExtraction(dt)

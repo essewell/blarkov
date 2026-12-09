@@ -286,3 +286,70 @@ class SecureTest {
         assertTrue(p.equipment.allStacks().any { it === watch })
     }
 }
+
+class EconomyTest {
+    @Test fun buySellAndLevelGates() {
+        val p = Profile.fresh()
+        val money0 = p.roubles
+        val bandage = Traders.MIRA.offers.first { it.def == Catalog.BANDAGE }
+        assertEquals(null, Traders.buy(p, bandage))
+        assertEquals(money0 - bandage.price, p.roubles)
+        val strelok = Traders.GRAVIK.offers.first { it.def == Catalog.STRELOK }
+        assertEquals("Needs level 5", Traders.buy(p, strelok))
+        val watch = ItemStack(Catalog.WATCH); p.stash.add(watch)
+        assertEquals("Gravik doesn't buy that", Traders.sell(p, Traders.GRAVIK, watch))
+        val before = p.roubles
+        assertEquals(null, Traders.sell(p, Traders.BROKER, watch))
+        assertEquals(before + (Catalog.WATCH.price * 0.45f).toInt(), p.roubles)
+        assertFalse(p.stash.contains(watch))
+    }
+
+    @Test fun moveBetweenStashAndLoadout() {
+        val p = Profile.fresh()
+        val rook = p.stash.items.first { it.stack.def == Catalog.ROOK }.stack
+        // Primary slot is taken by the VK-74, so the shotgun goes into a bag or stays.
+        val vk = p.loadout[Slot.PRIMARY]!!
+        assertTrue(p.loadoutToStash(vk))
+        assertTrue(p.stashToLoadout(rook))
+        assertEquals(rook, p.loadout[Slot.PRIMARY])
+        assertTrue(p.takeCash(7000))
+        assertEquals(7000, p.loadout.carryGrids(true).sumOf { it.count(Catalog.MONEY) })
+    }
+
+    @Test fun raidOutcomeAndCharity() {
+        val p = Profile.fresh()
+        val carried = Equipment()
+        carried.secure.add(ItemStack(Catalog.CRYPTO))
+        carried.pockets.add(ItemStack(Catalog.MONEY, 5000))
+        val m0 = p.roubles
+        p.applyRaid(carried, survived = false, xpGained = 900, killCount = 1)
+        assertEquals(1, p.deaths); assertEquals(2, p.level)
+        assertEquals(m0 + 5000, p.roubles)
+        assertTrue(p.loadout.secure.items.any { it.stack.def == Catalog.CRYPTO })
+        p.roubles = 0; p.stash.clear()
+        assertTrue(p.needsCharity())
+        p.giveCharity()
+        assertFalse(p.needsCharity())
+    }
+
+    @Test fun saveRoundTripKeepsNestedItemsAndState() {
+        val p = Profile.fresh()
+        p.roubles = 123_456; p.xp = 2500
+        val rig = p.loadout[Slot.RIG]!!
+        rig.grid!!.add(ItemStack(Catalog.KEY_OFFICE))
+        p.loadout[Slot.ARMOR]!!.durability = 12.5f
+        p.loadout[Slot.PRIMARY]!!.magCount = 7
+        p.loadout.secure.add(ItemStack(Catalog.GPU))
+        val text = ProfileCodec.encode(p)
+        val q = ProfileCodec.decode(text)!!
+        assertEquals(123_456L, q.roubles)
+        assertEquals(3, q.level)
+        assertEquals(7, q.loadout[Slot.PRIMARY]!!.magCount)
+        assertEquals(12.5f, q.loadout[Slot.ARMOR]!!.durability, 0.01f)
+        assertTrue(q.loadout[Slot.RIG]!!.grid!!.items.any { it.stack.def == Catalog.KEY_OFFICE })
+        assertEquals(p.stash.items.size, q.stash.items.size)
+        assertTrue(q.loadout.secure.items.any { it.stack.def == Catalog.GPU })
+        assertEquals(text, ProfileCodec.encode(q))
+        assertEquals(null, ProfileCodec.decode("garbage"))
+    }
+}
