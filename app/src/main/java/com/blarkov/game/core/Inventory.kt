@@ -1,0 +1,220 @@
+package com.blarkov.game.core
+
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * One item instance. Mutable; owned by exactly one Grid or equipment slot at a time.
+ * Thread-safety: mutate only on the game thread.
+ */
+class ItemStack(val def: ItemDef, var count: Int = 1) {
+    val uid: Long = nextUid.incrementAndGet()
+    var rotated: Boolean = false
+
+    /** Armor/helmet durability. */
+    var durability: Float = def.armor?.maxDurability ?: 0f
+
+    /** Weapon state: rounds in the magazine and which ammo they are. */
+    var magCount: Int = 0
+    var magAmmo: ItemDef? = null
+    var modeIndex: Int = 0
+
+    /** Inner storage for rigs and backpacks. */
+    val grid: Grid? = def.grid?.let { Grid(it.w, it.h) }
+
+    /** Whether this item was found in the current raid (for XP and quests). */
+    var foundInRaid: Boolean = false
+
+    val w: Int get() = if (rotated) def.h else def.w
+    val h: Int get() = if (rotated) def.w else def.h
+
+    val fireMode: FireMode get() = def.weapon?.modes?.getOrElse(modeIndex) { FireMode.SEMI } ?: FireMode.SEMI
+
+    /** Value for selling, counting stack size, contents and loaded rounds. */
+    fun totalValue(): Int {
+        var v = def.price * count
+        def.armor?.let { v = (v * (0.3f + 0.7f * durability / it.maxDurability)).toInt() }
+        magAmmo?.let { v += it.price * magCount }
+        grid?.let { g -> v += g.items.sumOf { it.stack.totalValue() } }
+        return v
+    }
+
+    companion object {
+        private val nextUid = AtomicLong(0)
+
+        /** A weapon with a full magazine of the given (or cheapest matching) ammo. */
+        fun loadedWeapon(def: ItemDef, ammo: ItemDef? = null): ItemStack {
+            val spec = requireNotNull(def.weapon) { "${def.id} is not a weapon" }
+            val a = ammo ?: Catalog.ammoFor(spec.caliber).minByOrNull { it.price }
+            return ItemStack(def).also { it.magAmmo = a; it.magCount = if (a == null) 0 else spec.magSize }
+        }
+    }
+}
+
+data class Placed(val stack: ItemStack, val x: Int, val y: Int)
+
+/**
+ * A Tetris-style grid. Small (at most a few hundred cells), so occupancy is
+ * computed by scanning items: O(n) per query, n = items in the grid.
+ */
+class Grid(val w: Int, val h: Int) {
+    private val _items = ArrayList<Placed>()
+    val items: List<Placed> get() = _items
+
+    fun isEmpty() = _items.isEmpty()
+
+    fun fits(sw: Int, sh: Int, x: Int, y: Int, ignore: ItemStack? = null): Boolean {
+        if (x < 0 || y < 0 || x + sw > w || y + sh > h) return false
+        for (p in _items) {
+            if (p.stack === ignore) continue
+            if (x < p.x + p.stack.w && x + sw > p.x && y < p.y + p.stack.h && y + sh > p.y) return false
+        }
+        return true
+    }
+
+    /** Place at an exact cell. Returns false (and changes nothing) if it does not fit. */
+    fun placeAt(stack: ItemStack, x: Int, y: Int): Boolean {
+        if (!acceptsNested(stack) || !fits(stack.w, stack.h, x, y)) return false
+        _items.add(Placed(stack, x, y)); return true
+    }
+
+    /**
+     * Merge into existing stacks first, then find the first free spot (trying
+     * rotation too). Returns the count that could NOT be stored (0 = all stored).
+     */
+    fun add(stack: ItemStack): Int {
+        if (!acceptsNested(stack)) return stack.count
+        if (stack.def.maxStack > 1) {
+            for (p in _items) {
+                val s = p.stack
+                if (s.def === stack.def && s.count < s.def.maxStack) {
+                    val moved = minOf(stack.count, s.def.maxStack - s.count)
+                    s.count += moved; stack.count -= moved
+                    if (stack.count == 0) return 0
+                }
+            }
+        }
+        for (rot in listOf(false, true)) {
+            if (rot && stack.def.w == stack.def.h) continue
+            stack.rotated = rot
+            for (y in 0 until h) for (x in 0 until w) {
+                if (fits(stack.w, stack.h, x, y)) { _items.add(Placed(stack, x, y)); return 0 }
+            }
+        }
+        stack.rotated = false
+        return stack.count
+    }
+
+    fun remove(stack: ItemStack): Boolean = _items.removeAll { it.stack === stack }
+
+    fun contains(stack: ItemStack) = _items.any { it.stack === stack }
+
+    /** Remove up to n units of an item definition; returns how many were removed. */
+    fun take(def: ItemDef, n: Int): Int {
+        var left = n
+        val it = _items.iterator()
+        while (it.hasNext() && left > 0) {
+            val s = it.next().stack
+            if (s.def !== def) continue
+            val t = minOf(left, s.count)
+            s.count -= t; left -= t
+            if (s.count == 0) it.remove()
+        }
+        return n - left
+    }
+
+    fun count(def: ItemDef): Int = _items.filter { it.stack.def === def }.sumOf { it.stack.count }
+
+    fun clear() = _items.clear()
+
+    /** Rigs/backpacks may only go inside another grid when empty (keeps nesting one level deep). */
+    private fun acceptsNested(stack: ItemStack) = stack.grid?.isEmpty() ?: true
+}
+
+enum class Slot { PRIMARY, HOLSTER, ARMOR, HELMET, RIG, BACKPACK }
+
+/** What a character wears and carries. Shared by player, AI and corpses. */
+class Equipment {
+    val slots = HashMap<Slot, ItemStack>()
+    val pockets = Grid(4, 1)
+    val secure = Grid(2, 2)
+
+    operator fun get(s: Slot): ItemStack? = slots[s]
+
+    fun accepts(slot: Slot, stack: ItemStack): Boolean = when (slot) {
+        Slot.PRIMARY -> stack.def.weapon != null && stack.def.w >= 3
+        Slot.HOLSTER -> stack.def.weapon != null && stack.def.w <= 2
+        Slot.ARMOR -> stack.def.category == Category.ARMOR
+        Slot.HELMET -> stack.def.category == Category.HELMET
+        Slot.RIG -> stack.def.category == Category.RIG
+        Slot.BACKPACK -> stack.def.category == Category.BACKPACK
+    }
+
+    fun slotFor(stack: ItemStack): Slot? = Slot.values().firstOrNull { accepts(it, stack) }
+
+    /** Equip into an empty matching slot. */
+    fun equip(stack: ItemStack): Boolean {
+        val slot = Slot.values().firstOrNull { accepts(it, stack) && slots[it] == null } ?: return false
+        slots[slot] = stack; return true
+    }
+
+    /** Grids that loose loot goes into, in preference order. Secure container last and only if asked. */
+    fun carryGrids(includeSecure: Boolean = false): List<Grid> = buildList {
+        slots[Slot.RIG]?.grid?.let { add(it) }
+        add(pockets)
+        slots[Slot.BACKPACK]?.grid?.let { add(it) }
+        if (includeSecure) add(secure)
+    }
+
+    /** Put an item on the character: equip if a slot is free, else into grids. Returns leftover count. */
+    fun pickUp(stack: ItemStack): Int {
+        if (stack.def.maxStack == 1 && equip(stack)) return 0
+        var left = stack.count
+        for (g in carryGrids()) {
+            left = g.add(stack)
+            if (left == 0) return 0
+        }
+        return left
+    }
+
+    fun countAmmo(cal: Caliber): Int = carryGrids(true).sumOf { g -> g.items.filter { it.stack.def.ammo?.caliber == cal }.sumOf { it.stack.count } }
+
+    /** Best ammo type of a caliber available in the carry grids (the most numerous). */
+    fun bestAmmo(cal: Caliber, prefer: ItemDef?): ItemDef? {
+        val counts = HashMap<ItemDef, Int>()
+        for (g in carryGrids(true)) for (p in g.items) if (p.stack.def.ammo?.caliber == cal) counts.merge(p.stack.def, p.stack.count, Int::plus)
+        if (prefer != null && (counts[prefer] ?: 0) > 0) return prefer
+        return counts.maxByOrNull { it.value }?.key
+    }
+
+    fun takeAmmo(def: ItemDef, n: Int): Int {
+        var got = 0
+        for (g in carryGrids(true)) { got += g.take(def, n - got); if (got == n) break }
+        return got
+    }
+
+    fun findMed(pred: (MedSpec) -> Boolean): Pair<Grid, ItemStack>? {
+        for (g in carryGrids(true)) for (p in g.items) { val m = p.stack.def.med; if (m != null && pred(m)) return g to p.stack }
+        return null
+    }
+
+    fun removeAnywhere(stack: ItemStack): Boolean {
+        slots.entries.firstOrNull { it.value === stack }?.let { slots.remove(it.key); return true }
+        for (g in carryGrids(true)) if (g.remove(stack)) return true
+        return false
+    }
+
+    fun totalWeight(): Float {
+        var w = 0f
+        for (s in slots.values) { w += s.def.weight * s.count; s.grid?.items?.forEach { w += it.stack.def.weight * it.stack.count } }
+        pockets.items.forEach { w += it.stack.def.weight * it.stack.count }
+        return w
+    }
+
+    fun allStacks(): List<ItemStack> = buildList {
+        addAll(slots.values)
+        for (g in carryGrids(true)) g.items.forEach { add(it.stack) }
+    }
+
+    /** Everything except the secure container is lost on death. */
+    fun valueAtRisk(): Int = slots.values.sumOf { it.totalValue() } + pockets.items.sumOf { it.stack.totalValue() }
+}

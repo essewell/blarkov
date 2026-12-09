@@ -1,0 +1,272 @@
+package com.blarkov.game.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+class GridTest {
+    @Test fun placesRotatesAndRejects() {
+        val g = Grid(4, 2)
+        assertEquals(0, g.add(ItemStack(Catalog.VK74)))           // 4x2 fills it exactly
+        assertEquals(1, g.add(ItemStack(Catalog.BANDAGE)))        // full: 1 left over
+        val g2 = Grid(1, 4)
+        assertEquals(0, g2.add(ItemStack(Catalog.INTEL)))         // 2x1 only fits rotated
+        assertTrue(g2.items[0].stack.rotated)
+    }
+
+    @Test fun stacksMergeAndOverflow() {
+        val g = Grid(1, 1)
+        assertEquals(0, g.add(ItemStack(Catalog.A545_FMJ, 50)))
+        assertEquals(40, g.add(ItemStack(Catalog.A545_FMJ, 50)))  // tops up to 60, 40 left
+        assertEquals(60, g.count(Catalog.A545_FMJ))
+        assertEquals(25, g.take(Catalog.A545_FMJ, 25))
+        assertEquals(35, g.count(Catalog.A545_FMJ))
+    }
+
+    @Test fun nonEmptyBagsDoNotNest() {
+        val bag = ItemStack(Catalog.BAG_SLING)
+        bag.grid!!.add(ItemStack(Catalog.CIGS))
+        assertEquals(1, Grid(10, 10).add(bag))
+        bag.grid!!.clear()
+        assertEquals(0, Grid(10, 10).add(bag))
+    }
+
+    @Test fun equipmentPickupPrefersSlotsThenRigThenPockets() {
+        val e = Equipment()
+        assertEquals(0, e.pickUp(ItemStack(Catalog.RIG_CHEST)))
+        assertNotNull(e[Slot.RIG])
+        assertEquals(0, e.pickUp(ItemStack(Catalog.A545_FMJ, 30)))
+        assertEquals(30, e[Slot.RIG]!!.grid!!.count(Catalog.A545_FMJ))
+        assertEquals(Catalog.A545_FMJ, e.bestAmmo(Caliber.C545, null))
+        assertEquals(20, e.takeAmmo(Catalog.A545_FMJ, 20))
+        assertEquals(10, e.countAmmo(Caliber.C545))
+    }
+}
+
+class HealthTest {
+    @Test fun blackedLimbSpreadsDamageAndVitalsKill() {
+        val h = Health()
+        assertFalse(h.damage(Part.LARM, 100f))
+        assertTrue(h.blacked(Part.LARM))
+        assertTrue(h[Part.THORAX] < Part.THORAX.max)  // overflow spread
+        assertTrue(h.damage(Part.HEAD, 40f))
+        assertTrue(h.dead)
+    }
+
+    @Test fun healUsesPoolOnMostDamagedFirst() {
+        val h = Health()
+        h.damage(Part.THORAX, 30f); h.damage(Part.RLEG, 10f)
+        val used = h.heal(25f, false)
+        assertEquals(25f, used, 0.01f)
+        assertEquals(Part.THORAX.max - 5f, h[Part.THORAX], 0.01f)
+    }
+
+    @Test fun penetrationIsMonotonic() {
+        assertTrue(Combat.penChance(50f, 3, 1f) > Combat.penChance(30f, 3, 1f))
+        assertTrue(Combat.penChance(30f, 4, 0.2f) > Combat.penChance(30f, 4, 1f))
+        assertTrue(Combat.penChance(10f, 5, 1f) < 0.05f)
+        assertTrue(Combat.penChance(46f, 2, 1f) > 0.9f)
+    }
+}
+
+class MapTest {
+    private val map = Brackwater.build()
+
+    @Test fun everyExtractIsReachableFromEverySpawn() {
+        for (s in map.playerSpawns) for (e in map.extracts) {
+            val p = map.findPath(s.first.toInt(), s.second.toInt(), e.cx.toInt(), e.cy.toInt(), openDoors = true, maxNodes = 20000)
+            assertTrue("no path ${s} -> ${e.name}", p.isNotEmpty())
+        }
+    }
+
+    @Test fun riverOnlyCrossableAtBridges() {
+        for (y in 1 until Brackwater.H - 1) {
+            val rx = Brackwater.riverX(y)
+            val crossing = (rx - 2..rx + 2).all { map[it, y].walk }
+            val isBridgeRow = y in 12..15 || y in 40..41 || y in 66..68
+            assertEquals("row $y", isBridgeRow, crossing)
+        }
+    }
+
+    @Test fun containersSitOnWalkableTiles() {
+        for (c in map.containers) assertTrue("${c.kind} at ${c.x},${c.y} is ${map[c.x.toInt(), c.y.toInt()]}", map[c.x.toInt(), c.y.toInt()].walk)
+    }
+
+    @Test fun lockedRoomsNeedKeys() {
+        val locks = map.doors.values.mapNotNull { it.lockId }.toSet()
+        assertEquals(setOf("dorm104", "dorm212", "office", "station"), locks)
+        for (l in locks) assertTrue(Catalog.all.any { it.opensLock == l })
+    }
+
+    @Test fun losBlockedByWalls() {
+        // Inside gas station vs outside north of it: wall between.
+        assertFalse(map.hasLos(20.5f, 5.5f, 20.5f, 1.5f))
+        assertTrue(map.hasLos(36.5f, 20.5f, 37.5f, 30.5f)) // along the road
+    }
+}
+
+class RaidTest {
+    private fun player(): Actor {
+        val p = Actor(0, "You", Faction.PLAYER, 0f, 0f)
+        Spawner.starterKit().forEach { p.equipment.pickUp(it) }
+        return p
+    }
+
+    private fun emptyRaid(): World {
+        val map = Brackwater.build()
+        val w = World(map, Random(1))
+        w.player = player().also { it.x = 37.5f; it.y = 20.5f }
+        w.addActor(w.player)
+        w.rollExtracts()
+        return w
+    }
+
+    @Test fun starterKitIsEquipped() {
+        val p = player()
+        assertEquals(Catalog.VK74, p.equipment[Slot.PRIMARY]!!.def)
+        assertEquals(Catalog.P9, p.equipment[Slot.HOLSTER]!!.def)
+        assertTrue(p.equipment.countAmmo(Caliber.C545) >= 90)
+    }
+
+    @Test fun shootingKillsATargetAndReloadUsesInventoryAmmo() {
+        val w = emptyRaid()
+        val p = w.player
+        val dummy = Actor(99, "Dummy", Faction.SCAV, 37.5f, 26.5f)
+        w.addActor(dummy)
+        p.aim = (Math.PI / 2).toFloat()
+        p.triggerHeld = true
+        val wep = p.weapon!!
+        val ammoBefore = p.equipment.countAmmo(Caliber.C545)
+        repeat(60 * 6) { if (dummy.alive) w.update(1f / 60f) }
+        assertFalse("dummy should die", dummy.alive)
+        assertTrue(w.fx.any { it is Fx.HitMarker })
+        p.triggerHeld = false
+        assertTrue(wep.magCount < 30)
+        assertTrue(w.startReload(p))
+        repeat(60 * 4) { w.update(1f / 60f) }
+        assertEquals(30, wep.magCount)
+        assertTrue(p.equipment.countAmmo(Caliber.C545) < ammoBefore)
+        assertTrue(w.kills.isNotEmpty())
+    }
+
+    @Test fun recoilBloomGrowsAndRecovers() {
+        val w = emptyRaid()
+        val p = w.player
+        val base = w.spreadDeg(p)
+        p.triggerHeld = true
+        repeat(20) { w.update(1f / 60f) }
+        val hot = w.spreadDeg(p)
+        assertTrue("$hot > $base", hot > base + 3f)
+        p.triggerHeld = false
+        repeat(120) { w.update(1f / 60f) }
+        assertTrue(w.spreadDeg(p) < hot)
+    }
+
+    @Test fun searchingRevealsItemsThenTakeMovesThem() {
+        val w = emptyRaid()
+        val box = LootBox(w.newId(), ContainerKind.DUFFLE, w.player.x + 1f, w.player.y)
+        box.grid.add(ItemStack(Catalog.WATCH)); box.grid.add(ItemStack(Catalog.CIGS))
+        w.boxes += box
+        w.interact()
+        assertEquals(box, w.openBox)
+        assertEquals(0, w.visibleItems(box).size)
+        repeat(90) { w.update(1f / 60f) }
+        assertTrue(box.fullySearched)
+        val watch = box.grid.items.first { it.stack.def == Catalog.WATCH }.stack
+        assertTrue(w.takeFromOpen(watch))
+        assertTrue(w.player.equipment.allStacks().any { it === watch })
+        assertTrue(w.putFromPlayer(watch))
+        assertTrue(box.grid.contains(watch))
+    }
+
+    @Test fun lootingABodyTakesItsGun() {
+        val w = emptyRaid()
+        val body = Spawner.spawnScav(w, listOf(w.player.x + 1f to w.player.y))
+        w.kill(body, w.player, Part.HEAD)
+        w.interact()
+        assertEquals(body, w.openBody)
+        val gun = body.weapon!!
+        // Make room: drop our weapons first.
+        w.closeLoot()
+        w.putFromPlayer(w.player.equipment[Slot.PRIMARY]!!)
+        w.putFromPlayer(w.player.equipment[Slot.HOLSTER]!!)
+        w.openBody = body
+        assertTrue(w.takeFromOpen(gun))
+        assertTrue(w.player.equipment.slots.containsValue(gun))
+    }
+
+    @Test fun lockedDoorNeedsKey() {
+        val w = emptyRaid()
+        val d = w.map.doors.values.first { it.lockId == "office" }
+        assertFalse(w.toggleDoor(w.player, d))
+        w.player.equipment.pickUp(ItemStack(Catalog.KEY_OFFICE))
+        assertTrue(w.toggleDoor(w.player, d))
+        assertTrue(d.open)
+    }
+
+    @Test fun extractingAndConditionalExtracts() {
+        val w = emptyRaid()
+        val rail = w.map.extracts.first { it.kind == ExtractKind.POWER }
+        w.player.x = rail.cx; w.player.y = rail.cy
+        repeat(60 * 8) { w.update(1f / 60f) }
+        assertEquals(RaidStatus.IN_PROGRESS, w.status)  // no power yet
+        w.powerOn = true
+        repeat(60 * 8) { w.update(1f / 60f) }
+        assertTrue(w.status == RaidStatus.RUN_THROUGH || w.status == RaidStatus.SURVIVED)
+    }
+
+    @Test fun paidExtractTakesMoney() {
+        val w = emptyRaid()
+        val boat = w.map.extracts.first { it.kind == ExtractKind.PAID }
+        w.player.x = boat.cx; w.player.y = boat.cy
+        w.player.equipment.pickUp(ItemStack(Catalog.MONEY, 10_000))
+        assertTrue(w.nearestInteractable() is Interactable.PayI)
+        w.interact()
+        assertEquals(3_000, w.player.equipment.carryGrids(true).sumOf { it.count(Catalog.MONEY) })
+        repeat(60 * 8) { w.update(1f / 60f) }
+        assertTrue(w.status != RaidStatus.IN_PROGRESS)
+    }
+
+    @Test fun bleedingAndHealing() {
+        val w = emptyRaid()
+        val p = w.player
+        p.health.bleeding = true
+        p.health.damage(Part.THORAX, 40f)
+        assertTrue(w.startHeal(p))
+        repeat(60 * 5) { w.update(1f / 60f) }
+        assertFalse(p.health.bleeding)
+    }
+
+    @Test fun fullRaidSimulationRunsAndBotsFight() {
+        // Headless: the player hides in a corner; bots patrol, hear and fight each other.
+        repeat(3) { seed ->
+            val map = Brackwater.build()
+            val p = player()
+            val w = Spawner.newRaid(map, p, Random(seed))
+            p.health = Health(1000f) // invulnerable-ish observer
+            var shots = 0
+            for (i in 0 until 60 * 240) {
+                w.update(1f / 60f)
+                shots += w.fx.count { it is Fx.Shot }
+                w.fx.clear()
+                if (w.status != RaidStatus.IN_PROGRESS) break
+            }
+            println("seed $seed: shots=$shots alive=${w.actors.count { it.alive }}/${w.actors.size} " +
+                w.actors.filter { !it.isPlayer }.joinToString { "${it.name}:${it.brain?.debugState()}" })
+            assertTrue("bots should fight within 4 minutes (seed $seed)", shots > 0)
+        }
+    }
+
+    @Test fun botsChaseAndShootThePlayer() {
+        val w = emptyRaid()
+        val bot = Spawner.spawnPmc(w, w.player.x to w.player.y + 12f)
+        bot.aim = (-Math.PI / 2).toFloat()
+        val hp0 = w.player.health.total
+        repeat(60 * 10) { w.update(1f / 60f); w.fx.clear() }
+        assertTrue("PMC should engage", bot.brain!!.mode == Mode.COMBAT || !w.player.alive)
+        assertTrue("player should take damage", w.player.health.total < hp0 || !w.player.alive)
+    }
+}
