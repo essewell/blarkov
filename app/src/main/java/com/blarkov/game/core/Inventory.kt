@@ -139,6 +139,15 @@ class Grid(val w: Int, val h: Int) {
     private fun acceptsNested(stack: ItemStack) = stack.grid?.isEmpty() ?: true
 }
 
+/** All-or-nothing add that may split [stack] across [grids]; on failure every grid and the stack are put back. */
+fun tryAddAcross(grids: List<Grid>, stack: ItemStack): Boolean {
+    val before = grids.flatMap { g -> g.items.map { it.stack to it.stack.count } }
+    val count = stack.count; val rot = stack.rotated
+    if (grids.fold(stack.count) { left, g -> if (left == 0) 0 else g.add(stack) } == 0) return true
+    grids.forEach { it.remove(stack) }; before.forEach { (s, c) -> s.count = c }; stack.count = count; stack.rotated = rot
+    return false
+}
+
 enum class Slot { PRIMARY, HOLSTER, ARMOR, HELMET, RIG, BACKPACK }
 
 /** What a character wears and carries. Shared by player, AI and corpses. */

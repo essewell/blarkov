@@ -526,7 +526,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         if (player.healItem === stack) return false
         if (e.secure.contains(stack)) {
             val undo = e.detach(stack)!!
-            if (e.carryGrids().none { it.tryAdd(stack) }) { undo(); fx += Fx.Message("No room in your bags"); return false }
+            if (!tryAddAcross(e.carryGrids(), stack)) { undo(); fx += Fx.Message("No room in your bags"); return false }
             return true
         }
         val undo = if (stack.grid == null) e.detach(stack) else null

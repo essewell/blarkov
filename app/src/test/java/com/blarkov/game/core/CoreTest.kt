@@ -470,4 +470,22 @@ class SecureTransferTest {
         assertEquals(100, cash.count)
         assertEquals(max - 10, pl.equipment.pockets.count(Catalog.MONEY))
     }
+
+    @Test fun moveOutOfSecureCanSplitAcrossBags() {
+        val w = World(Brackwater.build(), Random(7))
+        val pl = Actor(0, "You", Faction.PLAYER, 37.5f, 20.5f)
+        w.player = pl; w.addActor(pl)
+        assertTrue(pl.equipment.equip(ItemStack(Catalog.all.first { it.category == Category.RIG })))
+        val max = Catalog.MONEY.maxStack
+        // Each bag has 50 RUB of headroom in an existing stack and no free cells.
+        for (g in pl.equipment.carryGrids()) {
+            g.add(ItemStack(Catalog.MONEY, max - 50))
+            while (g.add(ItemStack(Catalog.CIGS, 5)) == 0) {}
+        }
+        val cash = ItemStack(Catalog.MONEY, 100)
+        pl.equipment.secure.add(cash)
+        assertTrue(w.toggleSecure(cash))
+        assertFalse(pl.equipment.secure.contains(cash))
+        assertEquals(2 * max, pl.equipment.carryGrids().sumOf { it.count(Catalog.MONEY) })
+    }
 }
