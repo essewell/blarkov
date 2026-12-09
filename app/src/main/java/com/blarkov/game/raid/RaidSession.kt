@@ -32,6 +32,7 @@ data class HudState(
     val healFrac: Float = 0f,
     val crouch: Boolean = false,
     val interactLabel: String? = null,
+    val interactKey: String? = null,
     val extractName: String? = null,
     val extractFrac: Float = 0f,
     val extracts: List<String> = emptyList(),
@@ -69,8 +70,8 @@ class InputState {
 
 sealed class Cmd {
     object Reload : Cmd(); object Swap : Cmd(); object Mode : Cmd(); object Crouch : Cmd(); object Heal : Cmd()
-    /** Carries the prompt the player saw, so a stale tap can't trigger a different action (e.g. paying). */
-    class Interact(val label: String) : Cmd()
+    /** Carries the target the player saw ([Interactable.key]), so a stale tap can't act on something else (e.g. pay). */
+    class Interact(val key: String) : Cmd()
     object CloseLoot : Cmd(); object OpenInventory : Cmd()
     class Take(val stack: ItemStack) : Cmd()
     class Put(val stack: ItemStack) : Cmd()
@@ -136,7 +137,7 @@ class RaidSession(
                 Cmd.Mode -> w.toggleFireMode(p)
                 Cmd.Crouch -> p.crouch = !p.crouch
                 Cmd.Heal -> w.startHeal(p)
-                is Cmd.Interact -> if (w.nearestInteractable()?.label == c.label) w.interact()
+                is Cmd.Interact -> if (w.nearestInteractable()?.key == c.key) w.interact()
                 Cmd.CloseLoot -> { w.closeLoot(); invOpen = false }
                 Cmd.OpenInventory -> { invOpen = true; w.closeLoot() }
                 is Cmd.Take -> w.takeFromOpen(c.stack)
@@ -174,6 +175,7 @@ class RaidSession(
         val w = world; val p = w.player
         val wep = p.weapon
         val spec = wep?.def?.weapon
+        val near = w.nearestInteractable()
         _hud.value = HudState(
             timeLeft = w.timeLeft.toInt(),
             area = w.map.areaAt(p.x, p.y) ?: "Brackwater",
@@ -188,7 +190,8 @@ class RaidSession(
             reloadFrac = if (p.reloading) 1f - p.reloadLeft / p.reloadTotal else 0f,
             healFrac = if (p.healing) 1f - p.healLeft / p.healTotal else 0f,
             crouch = p.crouch,
-            interactLabel = w.nearestInteractable()?.label,
+            interactLabel = near?.label,
+            interactKey = near?.key,
             extractName = w.extractingAt?.name,
             extractFrac = (w.extractTimer / w.extractSeconds).coerceIn(0f, 1f),
             extracts = w.map.extracts.map { e ->

@@ -41,12 +41,13 @@ class LootBox(val id: Int, val kind: ContainerKind, val x: Float, val y: Float) 
 enum class RaidStatus { IN_PROGRESS, SURVIVED, RUN_THROUGH, KIA, MIA }
 
 /** Something the USE button would act on right now. */
-sealed class Interactable(val label: String) {
-    class DoorI(val door: Door, label: String) : Interactable(label)
-    class BoxI(val box: LootBox) : Interactable("Search ${box.kind.label}")
-    class BodyI(val body: Actor) : Interactable("Loot ${body.name}")
-    class PowerI : Interactable("Turn on power")
-    class PayI(val extract: ExtractDef) : Interactable("Pay ${extract.cost} RUB: ${extract.name}")
+/** [key] names the target and action, so a tap can be checked against what the player saw. */
+sealed class Interactable(val label: String, val key: String) {
+    class DoorI(val door: Door, label: String) : Interactable(label, "door:${door.x},${door.y}:$label")
+    class BoxI(val box: LootBox) : Interactable("Search ${box.kind.label}", "box:${box.id}")
+    class BodyI(val body: Actor) : Interactable("Loot ${body.name}", "body:${body.id}")
+    class PowerI : Interactable("Turn on power", "power")
+    class PayI(val extract: ExtractDef) : Interactable("Pay ${extract.cost} RUB: ${extract.name}", "pay:${extract.id}")
 }
 
 /**

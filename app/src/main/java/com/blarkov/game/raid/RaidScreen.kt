@@ -105,10 +105,11 @@ fun RaidScreen(session: RaidSession) {
         }
         Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TapButton("BAG", Tan, 52) { session.send(Cmd.OpenInventory) }
-            hud.interactLabel?.let { label ->
+            val key = hud.interactKey
+            if (key != null) hud.interactLabel?.let { label ->
                 Box(
                     Modifier.height(52.dp).background(Color(0xCC2A3A2A), RoundedCornerShape(8.dp)).border(1.dp, Good, RoundedCornerShape(8.dp))
-                        .pointerInput(label) { awaitEachGesture { awaitFirstDown(); session.send(Cmd.Interact(label)) } }.padding(horizontal = 14.dp),
+                        .pointerInput(key) { awaitEachGesture { awaitFirstDown(); session.send(Cmd.Interact(key)) } }.padding(horizontal = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
             }
