@@ -9,7 +9,7 @@ You don't need Android Studio. Every push to `main` builds the app and publishes
 1. On your phone, open the [latest release](https://github.com/essewell/blarkov/releases/tag/latest) in Chrome and tap **blarkov.apk** to download it.
 2. Open the downloaded file. Android asks to allow installs from Chrome: tap **Settings**, turn on **Allow from this source**, then go back.
 3. Tap **Install**. If Play Protect warns about an unknown app, tap **More details**, then **Install anyway**.
-4. To update, download and install the new `blarkov.apk` the same way. Your stash is kept.
+4. To update, download and install the new `blarkov.apk` the same way; it installs over the old version.
 
 ## Building it yourself (optional)
 
