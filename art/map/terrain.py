@@ -222,7 +222,7 @@ class Ground:
                                        g.noise(g.p, 30, 3) * 0.012, 0.1), moss * 0.7)
             # decals, painted over the whole mix
             litter = node('litter', 0.5) * g.step(g.noise(g.p, 16, 4), 0.3, 0.62)
-            s.color = g.mix(s.color, g.mix(shade(PAL['rust_dark'], 0.9), shade(PAL['sedge_dry'], 0.55), g.noise(g.p, 25, 3)), litter * 0.75)
+            s.color = g.mix(s.color, g.mix(shade(PAL['rust_dark'], 0.6), shade(PAL['sedge'], 0.55), g.noise(g.p, 25, 3)), litter * 0.8)
             s.color = g.mix(s.color, shade(PAL['soot'], 0.8), node('rut') * 0.5)
             s.gloss = g.mix(s.gloss, 0.5, node('rut') * 0.6)
             s.color = g.mix(s.color, shade(PAL['soot'], 0.55), node('oil') * 0.85)

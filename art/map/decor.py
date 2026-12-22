@@ -20,8 +20,8 @@ import props
 from fieldset import smooth
 
 CHANDLERY = (14, 2, 31, 14)         # game tile box of the dressed building and its forecourt
-CREEK = [(4.5, 5.2), (8.0, 6.9), (10.6, 8.4), (12.0, 10.0), (12.4, 11.6)]
-DINGHY = (10.0, 7.7, -24)           # game x, y, heading in degrees (blender)
+CREEK = [(8.2, 4.6), (10.4, 6.0), (12.0, 7.6), (12.7, 9.4), (12.5, 11.5)]
+DINGHY = (11.9, 6.0, -18)           # game x, y, heading in degrees (blender)
 BOLLARD = (14.5, 10.5)
 
 
@@ -42,12 +42,12 @@ def near(win, box, pad=0.0):
 
 def dress(m, G, win):
     F = G.F
-    if near(win, (3, 3, 15, 13)):
-        d = np.hypot((F.X - 9.0) / 5.2, (F.Y - 8.0) / 3.4)
+    if near(win, (7, 3, 15, 13)):
+        d = np.hypot((F.X - 11.8) / 3.2, (F.Y - 7.0) / 3.3)
         d = d + (G.F.noise(F.X, F.Y, 0.8, 3, 61) - 0.5) * 0.5
-        G.boost('mud', smooth(d, 1.0, 0.5) * 3.0)                                # tidal flat behind the Chandlery
+        G.boost('mud', smooth(d, 1.05, 0.45) * 14.0)                                # tidal flat behind the Chandlery
         F.line('puddle', CREEK, 0.9, 1.0, 0.5, 0.9, 62)                           # the creek, standing water
-        F.line('puddle', [(9.2, 7.3), (11.4, 8.2)], 1.6, 0.9, 0.6, 0.6, 63)
+        F.line('puddle', [(11.0, 7.0), (12.2, 8.2)], 1.6, 0.9, 0.6, 0.6, 63)
         F.line('tracks', [(10.5, 9.6), (13.0, 10.2), (14.0, 10.6)], 0.5, 0.5, 0.5, 0.8, 64)   # mud dragged onto the concrete
     if near(win, CHANDLERY):
         for x in (17.5, 21.5, 25.5):                                              # fuel and oil round the pumps
@@ -138,8 +138,8 @@ def _rug(at, rot, size=(1.9, 1.2)):
         u, v = g.local.x / size[0] + 0.5, g.local.y / size[1] + 0.5
         edge = g.step(g.vec(u - 0.5, v - 0.5, 0).abs().max(0) if False else (u - 0.5).abs().max((v - 0.5).abs()), 0.38, 0.4)
         band = g.step(((u * 5.0).frac() - 0.5).abs(), 0.22, 0.34)
-        c = g.mix(shade(PAL['oxide'], 0.45), shade(PAL['wool'], 0.7), band * 0.7)
-        c = g.mix(c, shade(PAL['eel'], 0.9), edge * 0.45)
+        c = g.mix(shade(PAL['silt'], 0.62), shade(PAL['oxide'], 0.34), band * 0.6)
+        c = g.mix(c, shade(PAL['eel'], 0.8), edge * 0.4)
         c = g.mix(c, shade(PAL['silt'], 0.7), g.step(g.noise(g.p, 9, 4), 0.45, 0.85) * 0.5)
         return Surf(c, g.noise(g.p, 150, 2) * 0.004, 0.08)
     rug = mats.custom('rug', build, wear=0.2, grime=0.7, space='object', seed=2)
@@ -171,25 +171,39 @@ def _jerrycan(at, rot):
 
 
 def _dinghy(at, heading):
-    """An overturned clinker dinghy: planked hull, keel up, thwart and oar beside it, painter running to the bollard."""
-    hull_m = mats.planks(board=0.12, axis='x', color='bottle', wear=0.75, grime=0.7, wet=0.4, space='object', seed=4)
-    keel_m = mats.worn_wood(wear=0.8, grime=0.7, space='object')
-    xs = np.linspace(-1.55, 1.55, 9)
-    side = 0.62 * np.sin(np.linspace(0.12, math.pi - 0.12, 9)) ** 0.6 + 0.04
-    up = 0.30 * np.sin(np.linspace(0.12, math.pi - 0.12, 9)) ** 0.5 + 0.03
-    path = [(x, 0, 0.3 * u) for x, u in zip(xs, up)]
-    hull = model.loft(path, np.column_stack([up * 0.95, side]), hull_m, 22)
-    keel = model.tube([(x, 0, 0.3 * u * 2 + 0.01) for x, u in zip(xs, up)], 0.025, keel_m, per=0)
-    gunwale = model.tube([(x, s * 0.95, 0.04) for x, s in zip(xs[1:-1], side[1:-1])], 0.02, keel_m, per=0)
-    gunwale2 = model.tube([(x, -s * 0.95, 0.04) for x, s in zip(xs[1:-1], side[1:-1])], 0.02, keel_m, per=0)
-    oar = model.group([model.tube([(-0.6, 0, 0.02), (1.4, 0, 0.02)], 0.018, keel_m, per=0),
-                       model.box((0.5, 0.13, 0.015), keel_m, (1.3, 0, 0.0), bevel=0.004)], bp(at[0] + 0.5, at[1] + 1.15), heading + 8)
-    hull_g = model.group([hull, keel, gunwale, gunwale2], bp(*at), heading)
-    c, s = math.cos(math.radians(heading)), math.sin(math.radians(heading))
-    stern = (at[0] - 1.5 * c, at[1] + 1.5 * s)
-    rope = model.tube([(stern[0], -stern[1], 0.04), (stern[0] - 0.8, -stern[1] - 0.5, 0.025), (stern[0] + 1.2, -stern[1] - 1.1, 0.02),
-                       (BOLLARD[0] - 0.9, -BOLLARD[1] + 0.6, 0.02), (BOLLARD[0], -BOLLARD[1], 0.12)], 0.016, mats.rope(wear=0.7, grime=0.9, wet=0.6),
-                      per=8, sides=6)
+    """A clinker dinghy aground on the mud, a little over on its side: planked bowl, gunwale, three thwarts, an oar, a bailer,
+    and a painter running over the mud to the bollard on the forecourt."""
+    hull_m = mats.planks(board=0.1, axis='x', color='bottle', wear=0.7, grime=0.8, wet=0.35, space='object', seed=4)
+    inner_m = mats.worn_wood(wear=0.7, grime=0.9, wet=0.4, seed=6, space='object')
+    trim = mats.worn_wood(wear=0.8, grime=0.8, seed=5, space='object')
+    L = 1.65
+
+    def half(x):
+        u = np.clip(x / L, -1, 1)
+        return 0.66 * np.maximum(1 - u ** 2, 0) ** 0.6 * (1 - 0.45 * np.maximum(u, 0)) + 0.02
+
+    def bowl(x, y):
+        q = np.clip(np.abs(y) / half(x), 0, 1)
+        sheer = 0.34 - 0.1 * np.abs(np.clip(x / L, -1, 1)) ** 2 + 0.07 * np.maximum(x / L, 0)       # the bow lifts
+        return 0.1 + (sheer - 0.1) * smooth(q, 0.35, 1.0)
+
+    hull = model.grid((2 * L + 0.1, 1.5), bowl, hull_m, 44, (0, 0, 0), smooth=70, inside=lambda x, y: np.abs(y) < half(x))
+    parts = [hull]
+    xs = np.linspace(-L + 0.02, L - 0.02, 26)
+    for sgn in (-1, 1):
+        parts.append(model.tube([(x, sgn * half(x), bowl(x, sgn * half(x) * 0.999) + 0.01) for x in xs], 0.022, trim, per=0, sides=6))
+    for x in (-0.75, 0.0, 0.7):
+        parts.append(model.box((0.2, 2 * half(x) - 0.04, 0.035), inner_m, (x, 0, float(bowl(x, 0.0)) + 0.1), bevel=0.008))
+    parts.append(model.cylinder(0.07, 0.08, mats.enamel(color='chalk', wear=0.8, grime=0.9), (-1.05, 0.1, 0.1), segments=12))
+    hull_g = model.group(parts, bp(*at), heading)
+    hull_g.rotation_euler = (math.radians(6), math.radians(-5), math.radians(heading))
+    oar = model.group([model.tube([(-0.7, 0, 0.02), (1.3, 0, 0.02)], 0.017, trim, per=0),
+                       model.box((0.55, 0.13, 0.015), trim, (1.25, 0, 0.0), bevel=0.004)], bp(at[0] + 0.3, at[1] + 1.35), heading + 14)
+    c, s_ = math.cos(math.radians(heading)), math.sin(math.radians(heading))
+    stern = (at[0] - L * c, at[1] + L * s_)
+    rope = model.tube([(stern[0], -stern[1], 0.2), (stern[0] - 0.9, -stern[1] - 0.6, 0.03), (stern[0] + 1.6, -stern[1] - 1.3, 0.02),
+                       (BOLLARD[0] - 1.0, -BOLLARD[1] + 0.7, 0.02), (BOLLARD[0], -BOLLARD[1], 0.12)], 0.016,
+                      mats.rope(wear=0.7, grime=0.9, wet=0.6, space='object'), per=8, sides=6)
     return [hull_g, oar, rope]
 
 
@@ -239,7 +253,7 @@ def solid(m, G, win, cx, cy):
         if not near(win, (p['x'] - 0.5, p['y'] - 0.5, p['x'] + 0.5, p['y'] + 0.5), 2.2 + max(p['w'], p['h']) / 2):
             continue
         _prop(m, p, md.seed_at(p['x'] * 2, p['y'] * 2, 3))
-    if near(win, (3, 3, 15, 13), 1.0):
+    if near(win, (7, 3, 15, 13), 1.0):
         _dinghy((DINGHY[0], DINGHY[1]), DINGHY[2])
         pts = []
         r2 = np.random.default_rng(5)
