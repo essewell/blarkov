@@ -84,7 +84,7 @@ def oil_drum_side():
 
 
 def crate():
-    w, d, h = 0.92, 0.70, 0.62
+    w, d, h = 0.92, 0.70, 1.0
     text = fields.label('RA 14', 0.14)
     mark = fields.label('BRACKWATER', 0.07)
 

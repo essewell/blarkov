@@ -1,7 +1,7 @@
 {
   "pages": [{"albedo": "p0_a.webp", "surface": "p0_s.webp", "w": 1024, "h": 128}],
   "sprites": {
-    "prop/crate": {"page": 0, "x": 174, "y": 2, "w": 136, "h": 108, "px": 68.0, "py": 54.0, "ppt": 128, "height": 0.62, "anchors": {}},
+    "prop/crate": {"page": 0, "x": 174, "y": 2, "w": 136, "h": 108, "px": 68.0, "py": 54.0, "ppt": 128, "height": 1.0, "anchors": {}},
     "prop/oil_drum": {"page": 0, "x": 314, "y": 2, "w": 92, "h": 92, "px": 46.0, "py": 46.0, "ppt": 128, "height": 0.88, "anchors": {}},
     "prop/oil_drum_side": {"page": 0, "x": 410, "y": 2, "w": 126, "h": 90, "px": 63.0, "py": 45.0, "ppt": 128, "height": 0.6, "anchors": {}},
     "prop/rope_pallet": {"page": 0, "x": 2, "y": 2, "w": 168, "h": 116, "px": 84.0, "py": 58.0, "ppt": 128, "height": 0.24, "anchors": {}}
