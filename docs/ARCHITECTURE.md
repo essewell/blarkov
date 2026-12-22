@@ -47,6 +47,10 @@ Names: `legs/*`, `torso/<faction>/<anim>#NN`, `gear/<itemId>`, `wpn/<itemId>`, `
 
 Item icons for Compose: `assets/icons/<itemId>.webp`, 128 px per grid cell, unrotated.
 
+**Sources.** Blender writes `art/sprites/<name>.a.png` (albedo), `<name>.s.png` (surface) and `<name>.json`, and `art/icons/<itemId>.png`. They are committed. The sidecar holds `name, w, h, px, py, ppt, height, anchors`, plus `fps` and `loop` on animation frames. `tools/pack-sprites.py` builds the atlas from them and its output depends on nothing else: never edit the atlas, and after a merge conflict in it run the packer again. Commands: `art/README.md`.
+
+Sprites that stand on the ground carry a soft dark skirt, up to 0.045 tiles wide, as partly transparent dark pixels outside their outline. The renderer adds only the cast shadow. In the skirt gloss and emissive are scaled down with the sprite's share of the pixel, and the normal is flat. Blend the surface target with the **albedo's** alpha.
+
 ## Map bake format
 
 `tools/export-map` writes `art/map/brackwater.json` from the Kotlin map (tiles, doors, containers, areas, props, lights, roofs), so the simulation is the single source of truth. Blender reads it and bakes:
