@@ -87,19 +87,19 @@ object Catalog {
     val all: Collection<ItemDef> get() = defs.values
 
     // ── Weapons ────────────────────────────────────────────────────────────
-    val P9 = add(ItemDef("w_p9", "Vektor P9 pistol", "P9", Category.WEAPON, 2, 1, 9_000, weight = 0.8f,
+    val P9 = add(ItemDef("w_p9", "Tern 9 pistol", "Tern", Category.WEAPON, 2, 1, 9_000, weight = 0.8f,
         weapon = WeaponSpec(Caliber.C9, 8, 420, listOf(FireMode.SEMI), 2.2f, 2.5f, 14f, 9f, 1.6f, 0.4f, 16f)))
-    val KORD = add(ItemDef("w_kord", "Kord-9 SMG", "Kord", Category.WEAPON, 3, 2, 26_000, rarity = 2, weight = 2.6f,
+    val KORD = add(ItemDef("w_kord", "Adder 9 SMG", "Adder", Category.WEAPON, 3, 2, 26_000, rarity = 2, weight = 2.6f,
         weapon = WeaponSpec(Caliber.C9, 30, 780, listOf(FireMode.AUTO, FireMode.SEMI), 2.6f, 1.15f, 13f, 9f, 2.3f, 0.5f, 18f)))
     val ROOK = add(ItemDef("w_rook", "Rook-12 pump shotgun", "Rook", Category.WEAPON, 4, 1, 16_000, weight = 3.3f,
         weapon = WeaponSpec(Caliber.C12, 6, 70, listOf(FireMode.SEMI), 5.5f, 4f, 10f, 8f, 3.4f, 0.6f, 24f, pellets = 8, pump = true)))
-    val VK74 = add(ItemDef("w_vk74", "VK-74 carbine", "VK-74", Category.WEAPON, 4, 2, 38_000, rarity = 2, weight = 3.2f,
+    val VK74 = add(ItemDef("w_vk74", "Harrier carbine", "Harrier", Category.WEAPON, 4, 2, 38_000, rarity = 2, weight = 3.2f,
         weapon = WeaponSpec(Caliber.C545, 30, 650, listOf(FireMode.AUTO, FireMode.SEMI), 1.6f, 1.35f, 11f, 11f, 2.6f, 0.6f, 24f)))
     val KESTREL = add(ItemDef("w_kestrel", "Kestrel AR", "Kestrel", Category.WEAPON, 4, 2, 62_000, rarity = 3, weight = 3.0f,
         weapon = WeaponSpec(Caliber.C556, 30, 800, listOf(FireMode.AUTO, FireMode.SEMI), 1.2f, 1.1f, 13f, 9f, 2.4f, 0.5f, 24f)))
-    val BOAR = add(ItemDef("w_boar", "Boar-47 rifle", "Boar", Category.WEAPON, 4, 2, 45_000, rarity = 2, weight = 3.6f,
+    val BOAR = add(ItemDef("w_boar", "Boar rifle", "Boar", Category.WEAPON, 4, 2, 45_000, rarity = 2, weight = 3.6f,
         weapon = WeaponSpec(Caliber.C762, 30, 600, listOf(FireMode.AUTO, FireMode.SEMI), 1.8f, 2.0f, 10f, 14f, 2.8f, 0.6f, 26f, damageMult = 1.0f)))
-    val STRELOK = add(ItemDef("w_strelok", "Strelok DMR", "Strelok", Category.WEAPON, 5, 2, 70_000, rarity = 3, weight = 4.3f,
+    val STRELOK = add(ItemDef("w_strelok", "Heron DMR", "Heron", Category.WEAPON, 5, 2, 70_000, rarity = 3, weight = 4.3f,
         weapon = WeaponSpec(Caliber.C762R, 10, 260, listOf(FireMode.SEMI), 0.5f, 3.4f, 9f, 9f, 2.9f, 0.7f, 30f)))
 
     // ── Ammo ───────────────────────────────────────────────────────────────
@@ -155,14 +155,14 @@ object Catalog {
     val SURGERY = add(ItemDef("m_surgery", "Surgical kit", "Surgery", Category.MEDS, 2, 1, 22_000, rarity = 3, weight = 0.6f,
         med = MedSpec(60, true, 7f, fixesBlacked = true)))
 
-    // ── Keys (lock ids match doors in BrackwaterMap) ───────────────────────
-    val KEY_DORM_104 = add(ItemDef("k_dorm104", "Dorm room 104 key", "104", Category.KEY, 1, 1, 18_000, rarity = 3, opensLock = "dorm104"))
-    val KEY_DORM_212 = add(ItemDef("k_dorm212", "Dorm room 212 key", "212", Category.KEY, 1, 1, 30_000, rarity = 3, opensLock = "dorm212"))
-    val KEY_OFFICE = add(ItemDef("k_office", "Warehouse office key", "Office", Category.KEY, 1, 1, 12_000, rarity = 2, opensLock = "office"))
-    val KEY_STATION = add(ItemDef("k_station", "Gas station back room key", "Station", Category.KEY, 1, 1, 9_000, rarity = 2, opensLock = "station"))
+    // ── Keys (lock ids match doors in Brackwater; ids and lock ids never change, only names) ───────────────────────
+    val KEY_DORM_104 = add(ItemDef("k_dorm104", "Purser's key", "Purser", Category.KEY, 1, 1, 18_000, rarity = 3, opensLock = "dorm104"))
+    val KEY_DORM_212 = add(ItemDef("k_dorm212", "Matron's key", "Matron", Category.KEY, 1, 1, 30_000, rarity = 3, opensLock = "dorm212"))
+    val KEY_OFFICE = add(ItemDef("k_office", "Tally Office key", "Tally", Category.KEY, 1, 1, 12_000, rarity = 2, opensLock = "office"))
+    val KEY_STATION = add(ItemDef("k_station", "Chandlery back room key", "Back room", Category.KEY, 1, 1, 9_000, rarity = 2, opensLock = "station"))
 
     // ── Loot ───────────────────────────────────────────────────────────────
-    val MONEY = add(ItemDef("money", "Roubles", "RUB", Category.MONEY, 1, 1, 1, maxStack = 500_000, weight = 0f))
+    val MONEY = add(ItemDef("money", "Marks", "mk", Category.MONEY, 1, 1, 1, maxStack = 500_000, weight = 0f))
     val CIGS = add(ItemDef("v_cigs", "Pack of cigarettes", "Cigs", Category.BARTER, 1, 1, 3_500, maxStack = 5))
     val BOLTS = add(ItemDef("v_bolts", "Box of bolts", "Bolts", Category.BARTER, 1, 1, 2_800, maxStack = 5))
     val WIRES = add(ItemDef("v_wires", "Bundle of wires", "Wires", Category.BARTER, 1, 1, 5_500, maxStack = 5))

@@ -1,6 +1,7 @@
 package com.blarkov.game.core
 
-enum class Faction { PLAYER, SCAV, PMC }
+/** [label] is the name players read: Waders are the scavengers, Runners the armed raiders (the player is one too). */
+enum class Faction(val label: String) { PLAYER("Runner"), SCAV("Wader"), PMC("Runner") }
 
 enum class Part(val label: String, val max: Float, val hitWeight: Float) {
     HEAD("Head", 35f, 7f), THORAX("Thorax", 85f, 30f), STOMACH("Stomach", 70f, 18f),
@@ -71,7 +72,7 @@ class Health(maxMult: Float = 1f) {
  * Thread-safety: mutate only on the game thread.
  */
 class Actor(val id: Int, val name: String, val faction: Faction, var x: Float, var y: Float) {
-    val radius = 0.35f
+    val radius = Tuning.ACTOR_RADIUS
     val equipment = Equipment()
     var health = Health()
     var alive = true
@@ -98,6 +99,27 @@ class Actor(val id: Int, val name: String, val faction: Faction, var x: Float, v
     var healTotal = 0f
     var healItem: ItemStack? = null
 
+    /** Reload beats still to come, as (fraction of the reload, step), in order. Presentation reads progress from [reloadFrac]. */
+    var reloadPlan: List<Pair<Float, ReloadStep>> = emptyList()
+    var reloadPlanIdx = 0
+
+    // Presentation state, all derived from the simulation each tick. Nothing here changes gameplay.
+    /** Surface under the feet and whether a roof is overhead. */
+    var surface = Surface.GRASS
+    var indoors = false
+    /** Direction the legs point: the last direction of movement. */
+    var moveAngle = 0f
+    /** Total distance walked, so a walk cycle can be matched to ground speed. */
+    var walkDist = 0f
+    /** Distance left before the next footstep. */
+    var strideLeft = 0f
+    var leftFoot = false
+    /** Seconds left of the hit reaction, and where the hit came from (direction of travel). */
+    var flinch = 0f
+    var flinchAngle = 0f
+    var deathFall: DeathFall? = null
+    var deathAngle = 0f
+
     var lastDamagedBy: Actor? = null
     var lastDamageTime = -100f
     var killedBy: String? = null
@@ -110,8 +132,14 @@ class Actor(val id: Int, val name: String, val faction: Faction, var x: Float, v
 
     val weapon: ItemStack? get() = equipment[activeSlot] ?: equipment[Slot.PRIMARY] ?: equipment[Slot.HOLSTER]
     val reloading get() = reloadLeft > 0f
+    val reloadFrac get() = if (reloadLeft > 0f && reloadTotal > 0f) 1f - reloadLeft / reloadTotal else 0f
+    val healFrac get() = if (healLeft > 0f && healTotal > 0f) 1f - healLeft / healTotal else 0f
+    val gait get() = when { crouch -> Gait.CREEP; speedNow > Tuning.SPRINT_SPEED -> Gait.SPRINT; else -> Gait.WALK }
     val healing get() = healLeft > 0f
     val isPlayer get() = faction == Faction.PLAYER
+
+    /** Drops any reload in progress along with its planned beats. */
+    fun clearReload() { reloadLeft = 0f; reloadPlan = emptyList(); reloadPlanIdx = 0 }
 
     fun hostileTo(o: Actor): Boolean = when {
         o === this -> false
@@ -120,12 +148,12 @@ class Actor(val id: Int, val name: String, val faction: Faction, var x: Float, v
     }
 
     fun maxSpeed(): Float {
-        var s = if (crouch) 2.2f else 4.4f
-        val overweight = equipment.totalWeight() - 22f
-        if (overweight > 0f) s *= (1f - overweight * 0.012f).coerceAtLeast(0.6f)
+        var s = if (crouch) Tuning.CREEP_SPEED else Tuning.WALK_SPEED
+        val overweight = equipment.totalWeight() - Tuning.LOAD_FREE_KG
+        if (overweight > 0f) s *= (1f - overweight * Tuning.LOAD_SLOWDOWN_PER_KG).coerceAtLeast(Tuning.LOAD_MIN_SPEED_MULT)
         for (sl in listOf(Slot.ARMOR, Slot.HELMET)) equipment[sl]?.def?.armor?.let { s *= 1f - it.speedPenalty }
-        if (health.blacked(Part.LLEG) || health.blacked(Part.RLEG)) s *= 0.6f
-        if (healing) s *= 0.5f
+        if (health.blacked(Part.LLEG) || health.blacked(Part.RLEG)) s *= Tuning.BLACKED_LEG_SPEED_MULT
+        if (healing) s *= Tuning.HEALING_SPEED_MULT
         return s
     }
 }

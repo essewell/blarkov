@@ -1,5 +1,6 @@
 package com.blarkov.game
 
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -35,6 +36,11 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.Brackwater
+import com.blarkov.game.core.Catalog
+import com.blarkov.game.core.DebugScene
+import com.blarkov.game.core.DebugSetup
+import com.blarkov.game.core.SceneName
+import com.blarkov.game.core.Words
 import com.blarkov.game.core.Faction
 import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Placed
@@ -59,6 +65,9 @@ class MainActivity : ComponentActivity() {
     private val map: GameMap by lazy { Brackwater.build() }
     private var screen by mutableStateOf<Screen>(Screen.Menu)
     private lateinit var profile: Profile
+    /** False for debug launches: they run on a throwaway profile and never touch the real save. */
+    private var persist = true
+    private var debugScene: DebugScene? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,7 +76,10 @@ class MainActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         }
-        profile = loadProfile()
+        debugScene = readDebugScene()
+        persist = debugScene == null
+        profile = if (persist) loadProfile() else Profile.fresh()
+        debugScene?.let(::openDebugScene)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFE0B050), background = Color.Black)) {
                 when (val s = screen) {
@@ -84,6 +96,33 @@ class MainActivity : ComponentActivity() {
 
     private fun prefs() = getSharedPreferences("blarkov", MODE_PRIVATE)
 
+    /** Debug launches (`--es scene raid ...`) are honoured only by debuggable builds, so a release build ignores them. */
+    private fun readDebugScene(): DebugScene? {
+        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return null
+        val extras = intent.extras ?: return null
+        return try {
+            DebugScene.parse(extras.keySet().associateWith { extras.get(it) })?.also { Log.i("Blarkov", "debug scene: $it") }
+        } catch (e: IllegalArgumentException) {
+            Log.e("Blarkov", "bad debug launch, opening normally: ${e.message}")
+            null
+        }
+    }
+
+    /** Menu scenes show the menu until their screens exist; raid scenes build a staged raid; result shows a sample result. */
+    private fun openDebugScene(scene: DebugScene) {
+        when {
+            scene.scene.inRaid -> deploy(scene)
+            scene.scene == SceneName.RESULT -> screen = Screen.PostRaid(sampleResult())
+            else -> {}
+        }
+    }
+
+    private fun sampleResult(): RaidResult {
+        val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
+        player.equipment.moveAllFrom(profile.loadout)
+        return RaidResult(RaidStatus.SURVIVED, 8 * 60 + 14, 640, listOf("Grisha (Wader) (Thorax)"), null, null, player, 54_000)
+    }
+
     private fun loadProfile(): Profile {
         val text = prefs().getString("profile", null) ?: return Profile.fresh()
         val decoded = try { ProfileCodec.decode(text) } catch (e: Exception) { Log.e("Blarkov", "save unreadable", e); null }
@@ -94,6 +133,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveProfile() {
+        if (!persist) return
         prefs().edit().putString("profile", ProfileCodec.encode(profile)).apply()
     }
 
@@ -102,6 +142,7 @@ class MainActivity : ComponentActivity() {
      * Called on the game thread during a raid; the UI thread leaves [profile] alone until the raid ends.
      */
     private fun saveLostRaid(secure: List<Placed>) {
+        if (!persist) return
         secure.forEach { profile.loadout.secure.placeAt(it.stack, it.x, it.y) }
         profile.raids++; profile.deaths++
         saveProfile()
@@ -109,16 +150,18 @@ class MainActivity : ComponentActivity() {
         profile.loadout.secure.clear()
     }
 
-    private fun deploy() {
+    private fun deploy(scene: DebugScene? = null) {
         val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
         val secure = profile.loadout.secure.items.toList()
         player.equipment.moveAllFrom(profile.loadout)
         player.activeSlot = if (player.equipment[Slot.PRIMARY] != null) Slot.PRIMARY else Slot.HOLSTER
         saveLostRaid(secure)
-        val session = RaidSession(map, player, onSecureChanged = ::saveLostRaid) { result ->
+        val world = scene?.let { DebugSetup.raidWorld(it, map, player) }
+        val onEnd: (RaidResult) -> Unit = { result ->
             // Called on the game thread; hop to the UI thread.
             runOnUiThread { onRaidEnd(result) }
         }
+        val session = if (world != null) RaidSession(map, player, ::saveLostRaid, world, onEnd) else RaidSession(map, player, ::saveLostRaid, onEnd = onEnd)
         screen = Screen.Raid(session)
     }
 
@@ -145,19 +188,19 @@ private fun BigButton(label: String, onTap: () -> Unit) {
 @Composable
 fun PostRaidScreen(r: RaidResult, onContinue: () -> Unit) {
     val (title, color) = when (r.status) {
-        RaidStatus.SURVIVED -> "SURVIVED" to Color(0xFF60C070)
-        RaidStatus.RUN_THROUGH -> "RUN THROUGH" to Amber
-        RaidStatus.KIA -> "KILLED IN ACTION" to Color(0xFFD04040)
-        RaidStatus.MIA -> "MISSING IN ACTION" to Color(0xFFD04040)
+        RaidStatus.SURVIVED -> r.status.label.uppercase() to Color(0xFF60C070)
+        RaidStatus.RUN_THROUGH -> r.status.label.uppercase() to Amber
+        RaidStatus.KIA -> r.status.label.uppercase() to Color(0xFFD04040)
+        RaidStatus.MIA -> r.status.label.uppercase() to Color(0xFFD04040)
         RaidStatus.IN_PROGRESS -> "RAID OVER" to Tan
     }
     Column(Modifier.fillMaxSize().background(Color(0xFF0C0C0A)).padding(28.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, color = color, fontSize = 36.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
         Text("Time in raid ${r.seconds / 60}:${"%02d".format(r.seconds % 60)}    XP +${r.xp}", color = Tan, fontSize = 15.sp)
-        if (r.status == RaidStatus.KIA) Text("Killed by ${r.killedBy ?: "unknown"}${r.killedPart?.let { " ($it)" } ?: ""}. Your gear is lost; the secure container comes home.", color = Dim, fontSize = 13.sp)
-        if (r.status == RaidStatus.MIA) Text("You didn't reach an exit in time. Your gear is lost; the secure container comes home.", color = Dim, fontSize = 13.sp)
-        if (r.status == RaidStatus.RUN_THROUGH) Text("Out quickly with little XP: a run through. You keep your gear.", color = Dim, fontSize = 13.sp)
-        if (r.status == RaidStatus.SURVIVED) Text("You made it out with ${r.lootValue / 1000}k RUB of new loot. Cash goes to your balance; gear stays on your loadout.", color = Dim, fontSize = 13.sp)
+        if (r.status == RaidStatus.KIA) Text("Killed by ${r.killedBy ?: "unknown"}${r.killedPart?.let { " ($it)" } ?: ""}. Your gear is gone; the lockbox comes home.", color = Dim, fontSize = 13.sp)
+        if (r.status == RaidStatus.MIA) Text("You didn't reach an exit in time. Your gear is gone; the lockbox comes home.", color = Dim, fontSize = 13.sp)
+        if (r.status == RaidStatus.RUN_THROUGH) Text("Out quickly with little XP. You keep your gear.", color = Dim, fontSize = 13.sp)
+        if (r.status == RaidStatus.SURVIVED) Text("You got out with ${Words.marksShort(r.lootValue)} of new loot. Cash goes to your balance; gear stays on your loadout.", color = Dim, fontSize = 13.sp)
         Text("Kills: ${if (r.kills.isEmpty()) "none" else r.kills.joinToString()}", color = Tan, fontSize = 13.sp)
         BigButton("CONTINUE", onContinue)
     }

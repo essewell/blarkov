@@ -100,9 +100,10 @@ class RaidSession(
     player: Actor,
     /** Called on the game thread whenever the secure container's contents change, so the app can checkpoint them. */
     private val onSecureChanged: (List<Placed>) -> Unit = {},
+    /** A prebuilt world, for debug scenes that need a seeded or staged raid. */
+    val world: World = Spawner.newRaid(map, player),
     private val onEnd: (RaidResult) -> Unit,
 ) {
-    val world: World = Spawner.newRaid(map, player)
     val input = InputState()
     private val cmds = ConcurrentLinkedQueue<Cmd>()
     private val _hud = MutableStateFlow(HudState())

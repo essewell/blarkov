@@ -4,6 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// ./gradlew assembleDebug -PappSuffix=.yourname installs beside the real game as "Blarkov yourname", with its own save.
+val appSuffix = (project.findProperty("appSuffix") as String?).orEmpty()
+require(appSuffix.isEmpty() || Regex("\\.[A-Za-z][A-Za-z0-9_]*").matches(appSuffix)) { "appSuffix must look like .name" }
+
 android {
     namespace = "com.blarkov.game"
     compileSdk = 36
@@ -14,6 +18,8 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0"
+        applicationIdSuffix = appSuffix.ifEmpty { null }
+        resValue("string", "app_name", if (appSuffix.isEmpty()) "Blarkov" else "Blarkov " + appSuffix.drop(1))
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -49,6 +55,18 @@ android {
 
     buildFeatures {
         compose = true
+        resValues = true
+    }
+
+    testOptions {
+        unitTests.all { test ->
+            // -Pblarkov.exportMap=true makes MapExportTest rewrite art/map/brackwater.json instead of comparing with it.
+            if (project.hasProperty("blarkov.exportMap")) {
+                test.systemProperty("blarkov.exportMap", "true")
+                test.outputs.upToDateWhen { false }
+            }
+            test.systemProperty("blarkov.repoRoot", rootProject.projectDir.absolutePath)
+        }
     }
 
 }

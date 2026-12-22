@@ -87,7 +87,7 @@ object Spawner {
 
     fun spawnScav(w: World, route: List<Pair<Float, Float>>): Actor {
         val rng = w.rng
-        val a = Actor(w.newId(), scavNames[rng.nextInt(scavNames.size)] + " (scav)", Faction.SCAV, route[0].first, route[0].second)
+        val a = Actor(w.newId(), scavNames[rng.nextInt(scavNames.size)] + " (${Faction.SCAV.label})", Faction.SCAV, route[0].first, route[0].second)
         a.health = Health(0.85f)
         val e = a.equipment
         val gun = listOf(Catalog.P9 to 3f, Catalog.ROOK to 3f, Catalog.KORD to 2f, Catalog.VK74 to 1.5f, Catalog.BOAR to 0.8f).let { weighted(rng, it) }
@@ -109,7 +109,7 @@ object Spawner {
 
     fun spawnPmc(w: World, at: Pair<Float, Float>): Actor {
         val rng = w.rng
-        val a = Actor(w.newId(), pmcNames[rng.nextInt(pmcNames.size)] + " (PMC)", Faction.PMC, at.first, at.second)
+        val a = Actor(w.newId(), pmcNames[rng.nextInt(pmcNames.size)] + " (${Faction.PMC.label})", Faction.PMC, at.first, at.second)
         val e = a.equipment
         val gun = weighted(rng, listOf(Catalog.VK74 to 2f, Catalog.BOAR to 2f, Catalog.KESTREL to 1.5f, Catalog.STRELOK to 0.7f, Catalog.KORD to 1f))
         val cal = gun.weapon!!.caliber

@@ -1,0 +1,14 @@
+BLARKOV1
+money 60000
+stats 0 1 0 1 0
+stash
+item 0 0 0 w_rook 1 0 0.0 6 a_12_buck 0
+item 0 4 0 a_12_buck 20 0 0.0 0 - 0
+item 0 5 0 a_545_fmj 60 0 0.0 0 - 0
+item 0 6 0 m_bandage 1 0 0.0 0 - 0
+item 0 7 0 m_bandage 1 0 0.0 0 - 0
+item 0 8 0 m_kit 1 0 0.0 0 - 0
+item 0 0 1 ar_soft 1 0 45.0 0 - 0
+pockets
+secure
+end

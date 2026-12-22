@@ -8,13 +8,25 @@ import kotlin.math.max
 import kotlin.math.sin
 import kotlin.random.Random
 
-enum class Tile(val walk: Boolean, val stopsBullets: Boolean, val stopsSight: Boolean) {
+/** Heights in tiles (metres) for shadows, from the art bible. */
+object Heights {
+    const val PERSON = 1.7f
+    const val CROUCHED = 1.0f
+    const val CRATE = 1.0f
+    const val FENCE = 1.8f
+    const val WALL = 3.0f
+    const val FREIGHT = 2.6f
+    const val TREE = 5.0f
+}
+
+/** [height] is how tall it stands for shadows; 0 means it casts none (open ground, windows, doors). */
+enum class Tile(val walk: Boolean, val stopsBullets: Boolean, val stopsSight: Boolean, val height: Float = 0f) {
     GRASS(true, false, false), DIRT(true, false, false), ROAD(true, false, false), GRAVEL(true, false, false),
     CONCRETE(true, false, false), WOOD_FLOOR(true, false, false), BRIDGE(true, false, false),
     BUSH(true, false, true),
-    WATER(false, false, false), WINDOW(false, false, false), FENCE(false, false, false),
-    WALL(false, true, true), WALL_WOOD(false, true, true), TREE(false, true, true),
-    CRATE(false, true, false), CONTAINER(false, true, true),
+    WATER(false, false, false), WINDOW(false, false, false), FENCE(false, false, false, Heights.FENCE),
+    WALL(false, true, true, Heights.WALL), WALL_WOOD(false, true, true, Heights.WALL), TREE(false, true, true, Heights.TREE),
+    CRATE(false, true, false, Heights.CRATE), CONTAINER(false, true, true, Heights.FREIGHT),
     DOOR(true, false, false); // real state lives in Door
 }
 
@@ -46,6 +58,30 @@ data class ContainerSpot(val x: Float, val y: Float, val kind: ContainerKind, va
 
 data class Area(val name: String, val x: Int, val y: Int, val w: Int, val h: Int)
 
+/** A roofed building, in tiles (walls included). Roofs fade when someone is inside; [name] is the area it belongs to. */
+data class Roof(val x: Int, val y: Int, val w: Int, val h: Int, val name: String? = null) {
+    fun contains(tx: Int, ty: Int) = tx >= x && tx < x + w && ty >= y && ty < y + h
+}
+
+/**
+ * Fixed scenery baked into the ground layer. [x], [y] is the centre in tiles, [w] x [h] the footprint before rotation [rot]
+ * (radians, 0 faces east). [solid] means it sits on tiles that already block movement; false means floor clutter you walk over.
+ */
+data class Prop(
+    val kind: String, val x: Float, val y: Float, val rot: Float = 0f,
+    val w: Float = 1f, val h: Float = 1f, val height: Float = Heights.CRATE,
+    val variant: Int = 0, val solid: Boolean = true,
+)
+
+/** A lamp, fire or screen. [needsPower] lights only come on once the sluice wheel has been turned. */
+data class PointLight(
+    val x: Float, val y: Float, val radius: Float, val color: Int, val intensity: Float,
+    val flicker: Float = 0f, val needsPower: Boolean = false,
+)
+
+/** One straight wall edge that stops light, [kind] is the tile it comes from. Runs of identical tiles are merged. */
+data class Occluder(val x0: Float, val y0: Float, val x1: Float, val y1: Float, val height: Float, val kind: String)
+
 /**
  * The tile map. Static layout, plus mutable door state for the current raid.
  * All queries are O(1) except LOS/raycasts (O(distance)) and A* (O(N log N), N = tiles).
@@ -59,11 +95,80 @@ class GameMap(val w: Int, val h: Int) {
     val scavRoutes = ArrayList<List<Pair<Float, Float>>>()
     val pmcSpawns = ArrayList<Pair<Float, Float>>()
     val areas = ArrayList<Area>()
+    val roofs = ArrayList<Roof>()
+    val props = ArrayList<Prop>()
+    val lights = ArrayList<PointLight>()
+    /** Per-tile surface where it differs from what the tile implies (a grating in a floor, a puddle). */
+    val surfaceOverrides = HashMap<Int, Surface>()
+    private var occluderCache: List<Occluder>? = null
+    private var indoorCache: BooleanArray? = null
+    private var indoorRoofCount = -1
     var powerSwitch: Pair<Float, Float> = 0f to 0f
 
     fun inBounds(x: Int, y: Int) = x in 0 until w && y in 0 until h
     operator fun get(x: Int, y: Int): Tile = if (inBounds(x, y)) tiles[y * w + x] else Tile.WALL
-    operator fun set(x: Int, y: Int, t: Tile) { if (inBounds(x, y)) tiles[y * w + x] = t }
+    operator fun set(x: Int, y: Int, t: Tile) {
+        if (inBounds(x, y)) tiles[y * w + x] = t
+        occluderCache = null
+    }
+
+    /** What is underfoot at a point, or the material of a wall tile at a point (for impacts). */
+    fun surfaceAt(x: Float, y: Float): Surface {
+        val tx = floor(x).toInt(); val ty = floor(y).toInt()
+        if (!inBounds(tx, ty)) return Surface.CONCRETE
+        return surfaceOverrides[ty * w + tx] ?: Surface.ofTile(this[tx, ty])
+    }
+
+    /** True under a roof. Roofs are fixed after the map is built; the lookup is a cached grid. */
+    fun indoors(x: Float, y: Float): Boolean {
+        val tx = floor(x).toInt(); val ty = floor(y).toInt()
+        if (!inBounds(tx, ty)) return false
+        val grid = indoorCache?.takeIf { indoorRoofCount == roofs.size } ?: BooleanArray(w * h).also { g ->
+            for (r in roofs) for (yy in r.y until r.y + r.h) for (xx in r.x until r.x + r.w) if (inBounds(xx, yy)) g[yy * w + xx] = true
+            indoorCache = g; indoorRoofCount = roofs.size
+        }
+        return grid[ty * w + tx]
+    }
+
+    fun roofAt(x: Float, y: Float): Roof? {
+        val tx = floor(x).toInt(); val ty = floor(y).toInt()
+        return roofs.firstOrNull { it.contains(tx, ty) }
+    }
+
+    /** Wall edges for shadow casting: every tile side that faces something lower, with collinear neighbours merged. */
+    val occluders: List<Occluder>
+        get() = occluderCache ?: buildOccluders().also { occluderCache = it }
+
+    private fun buildOccluders(): List<Occluder> {
+        fun heightAt(x: Int, y: Int) = if (inBounds(x, y)) this[x, y].height else Float.MAX_VALUE
+        // Edges keyed by (line coordinate, tile kind, height); each holds the sorted start cells along the line.
+        class Key(val axis: Char, val line: Int, val kind: Tile) : Comparable<Key> {
+            override fun compareTo(other: Key) = compareValuesBy(this, other, { it.axis }, { it.line }, { it.kind.ordinal })
+        }
+        val runs = java.util.TreeMap<Key, java.util.TreeSet<Int>>()
+        fun edge(axis: Char, line: Int, cell: Int, kind: Tile) { runs.getOrPut(Key(axis, line, kind)) { java.util.TreeSet() }.add(cell) }
+        for (y in 0 until h) for (x in 0 until w) {
+            val t = this[x, y]
+            if (t.height <= 0f) continue
+            if (heightAt(x, y - 1) < t.height) edge('h', y, x, t)
+            if (heightAt(x, y + 1) < t.height) edge('h', y + 1, x, t)
+            if (heightAt(x - 1, y) < t.height) edge('v', x, y, t)
+            if (heightAt(x + 1, y) < t.height) edge('v', x + 1, y, t)
+        }
+        val out = ArrayList<Occluder>()
+        for ((k, cells) in runs) {
+            var start = -1; var prev = -2
+            fun flush() {
+                if (start < 0) return
+                val end = prev + 1
+                out += if (k.axis == 'h') Occluder(start.toFloat(), k.line.toFloat(), end.toFloat(), k.line.toFloat(), k.kind.height, k.kind.name.lowercase())
+                else Occluder(k.line.toFloat(), start.toFloat(), k.line.toFloat(), end.toFloat(), k.kind.height, k.kind.name.lowercase())
+            }
+            for (c in cells) { if (c != prev + 1) { flush(); start = c }; prev = c }
+            flush()
+        }
+        return out
+    }
     fun door(x: Int, y: Int): Door? = doors[y * w + x]
 
     fun walkable(x: Int, y: Int): Boolean {
@@ -201,8 +306,8 @@ fun dist(x0: Float, y0: Float, x1: Float, y1: Float) = hypot(x1 - x0, y1 - y0)
 /**
  * Brackwater: an original map. A river runs north to south and splits it in two,
  * crossed only by a road bridge, a footbridge and a rail bridge.
- * West bank: gas station, two dorm blocks with locked rooms, sheds.
- * East bank: warehouses with an office, a container yard, the power station.
+ * West bank: the Chandlery, the Seamen's Hostel (two houses with locked rooms), the Eel Huts.
+ * East bank: the Cannery and the Cold Store (with the Tally Office), the Freight Quay, the Pump House.
  */
 object Brackwater {
     const val W = 110
@@ -219,6 +324,7 @@ object Brackwater {
         fun door(x: Int, y: Int, lock: String? = null) { m[x, y] = Tile.DOOR; m.doors[y * W + x] = Door(x, y, lock) }
         /** Building: walls on the border, floor inside. */
         fun building(x0: Int, y0: Int, x1: Int, y1: Int, floor: Tile = Tile.CONCRETE, wall: Tile = Tile.WALL) {
+            m.roofs += Roof(x0, y0, x1 - x0 + 1, y1 - y0 + 1)
             fill(x0, y0, x1, y1, floor)
             hline(x0, x1, y0, wall); hline(x0, x1, y1, wall); vline(x0, y0, y1, wall); vline(x1, y0, y1, wall)
         }
@@ -244,81 +350,84 @@ object Brackwater {
         // Bridge railings make them proper chokepoints.
         for (yy in listOf(11, 16, 39, 42, 65, 69)) { val rx = riverX(yy); for (x in rx - 3..rx + 3) if (m[x, yy] == Tile.WATER || m[x, yy] == Tile.DIRT) m[x, yy] = Tile.FENCE }
 
-        // ── Gas station (north-west, on the main road) ─────────────────────
+        // ── Chandlery (north-west, on the main road)
         building(15, 3, 29, 9)
         vline(24, 4, 8, Tile.WALL)              // back room wall
-        door(24, 6, "station")                   // locked back room
+        door(24, 6, "station")                   // locked back room; lock id stays "station" so old keys work
         door(19, 9)                              // front door
         m[16, 9] = Tile.WINDOW; m[17, 9] = Tile.WINDOW; m[21, 9] = Tile.WINDOW; m[22, 9] = Tile.WINDOW
         fill(14, 10, 30, 11, Tile.CONCRETE)      // forecourt
         m[17, 11] = Tile.CRATE; m[21, 11] = Tile.CRATE; m[25, 11] = Tile.CRATE // pumps
-        m.areas += Area("Gas station", 14, 3, 17, 9)
+        m.areas += Area("Chandlery", 14, 3, 17, 9)
         m.containers += listOf(
             ContainerSpot(16.5f, 4.5f, ContainerKind.FILE_CABINET), ContainerSpot(22.5f, 4.5f, ContainerKind.LOOSE, 0.7f),
             ContainerSpot(18.5f, 7.5f, ContainerKind.PC), ContainerSpot(27.5f, 4.5f, ContainerKind.SAFE, rich = true),
             ContainerSpot(27.5f, 7.5f, ContainerKind.WEAPON_BOX), ContainerSpot(29.5f, 10.5f, ContainerKind.TOOLBOX),
         )
 
-        // ── Dorm A (west, middle): corridor with rooms both sides ─────────
-        dorm(m, ::building, ::door, x0 = 6, y0 = 22, rooms = 5, lockedRoom = 1, lockId = "dorm104", name = "Dorm A")
-        // ── Dorm B (west, south) ──────────────────────────────────────────
-        dorm(m, ::building, ::door, x0 = 8, y0 = 44, rooms = 5, lockedRoom = 3, lockId = "dorm212", name = "Dorm B")
+        // ── Seamen's Hostel, north house (west, middle): corridor with rooms both sides
+        dorm(m, ::building, ::door, x0 = 6, y0 = 22, rooms = 5, lockedRoom = 1, lockId = "dorm104", name = "Seamen's Hostel, north house")
+        // ── Seamen's Hostel, south house (west, south)
+        dorm(m, ::building, ::door, x0 = 8, y0 = 44, rooms = 5, lockedRoom = 3, lockId = "dorm212", name = "Seamen's Hostel, south house")
 
-        // Dorm courtyard cover
+        // Hostel courtyard cover
         for ((x, y) in listOf(14 to 39, 18 to 40, 25 to 39, 29 to 41)) m[x, y] = Tile.CRATE
         m.containers += ContainerSpot(20.5f, 40.5f, ContainerKind.DUFFLE, 0.6f)
 
-        // ── Sheds near the south-west road ─────────────────────────────────
+        // ── Eel Huts near the south-west road
         for ((sx, sy) in listOf(40 to 52, 40 to 58, 28 to 61, 20 to 70)) {
             building(sx, sy, sx + 4, sy + 3, Tile.WOOD_FLOOR, Tile.WALL_WOOD)
             door(sx + 2, sy + 3)
             m.containers += ContainerSpot(sx + 1.5f, sy + 1.5f, if (rng.nextBoolean()) ContainerKind.TOOLBOX else ContainerKind.JACKET)
         }
-        m.areas += Area("Sheds", 18, 50, 28, 24)
+        m.areas += Area("Eel Huts", 18, 50, 28, 24)
 
-        // ── Warehouse 1 (east): open hall with crate stacks ───────────────
+        // ── Cannery (east): open hall with crate stacks
         building(64, 21, 81, 34)
         door(72, 34); door(73, 34); door(64, 27); door(81, 28)
         for ((x, y) in listOf(67 to 24, 68 to 24, 67 to 25, 72 to 24, 72 to 25, 76 to 23, 77 to 23, 69 to 29, 70 to 29, 75 to 30, 76 to 30, 76 to 31))
             m[x, y] = Tile.CRATE
-        m.areas += Area("Warehouse 1", 64, 21, 18, 14)
+        m.areas += Area("Cannery", 64, 21, 18, 14)
         m.containers += listOf(
             ContainerSpot(66.5f, 22.5f, ContainerKind.CRATE), ContainerSpot(79.5f, 22.5f, ContainerKind.CRATE),
             ContainerSpot(66.5f, 32.5f, ContainerKind.WEAPON_BOX, 0.7f), ContainerSpot(73.5f, 27.5f, ContainerKind.LOOSE, 0.6f),
             ContainerSpot(79.5f, 32.5f, ContainerKind.TOOLBOX),
         )
 
-        // ── Warehouse 2 + locked office annex ─────────────────────────────
+        // ── Cold Store + locked Tally Office annex
         building(88, 21, 105, 34)
         vline(98, 22, 27, Tile.WALL); hline(98, 104, 27, Tile.WALL)
         door(98, 25, "office")
         m[101, 21] = Tile.WINDOW; m[102, 21] = Tile.WINDOW
         door(92, 34); door(93, 34); door(88, 30)
         for ((x, y) in listOf(91 to 24, 92 to 24, 91 to 25, 95 to 29, 96 to 29, 101 to 31, 102 to 31)) m[x, y] = Tile.CRATE
-        m.areas += Area("Warehouse 2", 88, 21, 18, 14)
+        m.areas += Area("Tally Office", 98, 22, 7, 6) // listed first so it wins over the Cold Store around it
+        m.areas += Area("Cold Store", 88, 21, 18, 14)
         m.containers += listOf(
             ContainerSpot(103.5f, 22.5f, ContainerKind.SAFE, rich = true), ContainerSpot(100.5f, 22.5f, ContainerKind.PC),
             ContainerSpot(103.5f, 25.5f, ContainerKind.FILE_CABINET), ContainerSpot(89.5f, 22.5f, ContainerKind.CRATE),
             ContainerSpot(96.5f, 32.5f, ContainerKind.MED_CASE), ContainerSpot(103.5f, 32.5f, ContainerKind.WEAPON_BOX, 0.6f),
         )
 
-        // ── Container yard ────────────────────────────────────────────────
-        for ((cx, cy) in listOf(64 to 40, 64 to 46, 71 to 41, 71 to 50, 78 to 39, 78 to 45, 90 to 40, 90 to 47, 97 to 42, 97 to 50, 104 to 40))
+        // ── Freight Quay
+        for ((cx, cy) in listOf(64 to 40, 64 to 46, 71 to 41, 71 to 50, 78 to 39, 78 to 45, 90 to 40, 90 to 47, 97 to 42, 97 to 50, 104 to 40)) {
             fill(cx, cy, cx + 4, cy + 1, Tile.CONTAINER)
-        m.areas += Area("Container yard", 62, 37, 46, 18)
+            m.props += Prop("freight_box", cx + 2.5f, cy + 1f, w = 5f, h = 2f, height = Heights.FREIGHT, variant = scatter(cx, cy))
+        }
+        m.areas += Area("Freight Quay", 62, 37, 46, 18)
         m.containers += listOf(
             ContainerSpot(69.5f, 43.5f, ContainerKind.DUFFLE, 0.7f), ContainerSpot(83.5f, 48.5f, ContainerKind.CRATE),
             ContainerSpot(95.5f, 45.5f, ContainerKind.LOOSE, 0.6f), ContainerSpot(102.5f, 52.5f, ContainerKind.JACKET),
         )
 
-        // ── Power station (south-east) with the switch ────────────────────
+        // ── Pump House (south-east) with the sluice wheel
         building(90, 57, 101, 64)
         door(95, 57); door(90, 61)
         fill(98, 59, 100, 60, Tile.CRATE) // transformers
         m.powerSwitch = 93.5f to 59.5f
-        m.areas += Area("Power station", 90, 57, 12, 8)
+        m.areas += Area("Pump House", 90, 57, 12, 8)
         m.containers += listOf(ContainerSpot(99.5f, 62.5f, ContainerKind.TOOLBOX), ContainerSpot(91.5f, 63.5f, ContainerKind.MED_CASE, 0.6f))
-        // Chain-link fence around the rail yard gate.
+        // Chain-link fence around the sluice gate.
         hline(102, W - 2, 57, Tile.FENCE)
 
         // ── Scatter trees and bushes on open ground ───────────────────────
@@ -338,11 +447,11 @@ object Brackwater {
         for (y in 0 until H) { m[0, y] = Tile.TREE; m[W - 1, y] = Tile.TREE }
 
         // ── Extracts ──────────────────────────────────────────────────────
-        m.extracts += ExtractDef("checkpoint", "Old Checkpoint", 1f, 60f, 3f, 6f, ExtractKind.ALWAYS)
-        m.extracts += ExtractDef("culvert", "Culvert", 40f, 1f, 5f, 3f, ExtractKind.CHANCE, chance = 0.6f)
-        m.extracts += ExtractDef("crane", "Crane Gap", 99f, 1f, 6f, 3f, ExtractKind.ALWAYS)
-        m.extracts += ExtractDef("railgate", "Rail Yard Gate", 104f, 60f, 5f, 6f, ExtractKind.POWER)
-        m.extracts += ExtractDef("boat", "Smuggler's Boat", 44f, 74f, 5f, 4f, ExtractKind.PAID, cost = 7_000)
+        m.extracts += ExtractDef("checkpoint", "Toll Arch", 1f, 60f, 3f, 6f, ExtractKind.ALWAYS)
+        m.extracts += ExtractDef("culvert", "Storm Drain", 40f, 1f, 5f, 3f, ExtractKind.CHANCE, chance = 0.6f)
+        m.extracts += ExtractDef("crane", "Gantry Stair", 99f, 1f, 6f, 3f, ExtractKind.ALWAYS)
+        m.extracts += ExtractDef("railgate", "Sluice Gate", 104f, 60f, 5f, 6f, ExtractKind.POWER)
+        m.extracts += ExtractDef("boat", "Eelman's Punt", 44f, 74f, 5f, 4f, ExtractKind.PAID, cost = 7_000)
         for (e in m.extracts) for (y in e.y.toInt() until (e.y + e.h).toInt()) for (x in e.x.toInt() until (e.x + e.w).toInt()) {
             if (!m[x, y].walk || m[x, y] == Tile.BUSH) m[x, y] = Tile.DIRT
         }
@@ -365,7 +474,65 @@ object Brackwater {
         for (i in m.scavRoutes.indices) m.scavRoutes[i] = m.scavRoutes[i].map { m.nearestWalkable(it.first, it.second) }
         m.playerSpawns.replaceAll { m.nearestWalkable(it.first, it.second) }
         m.pmcSpawns.replaceAll { m.nearestWalkable(it.first, it.second) }
+        decorate(m)
         return m
+    }
+
+    private const val LAMP = 0xFFB765
+    private const val HALF_PI = (Math.PI / 2).toFloat()
+
+    /** Stable pseudo-random number from a tile position, so scenery varies but never changes between builds. */
+    private fun scatter(x: Int, y: Int): Int = ((x * 73856093) xor (y * 19349663)) and 0x7fffffff
+
+    /**
+     * Roofs get their area names, solid scenery goes on blocking tiles, and light comes from lamps.
+     * The Chandlery is dressed by hand; every other building gets generic dressing until its turn.
+     */
+    private fun decorate(m: GameMap) {
+        m.roofs.replaceAll { it.copy(name = m.areaAt(it.x + it.w / 2f, it.y + it.h / 2f)) }
+
+        // Fuel hand pumps stand on the three forecourt crate tiles; every other crate tile is a crate.
+        val pumpTiles = listOf(17 to 11, 21 to 11, 25 to 11)
+        for ((x, y) in pumpTiles) m.props += Prop("hand_pump", x + 0.5f, y + 0.5f, rot = HALF_PI, height = 1.2f, variant = scatter(x, y))
+        for (y in 0 until m.h) for (x in 0 until m.w) {
+            if (m[x, y] != Tile.CRATE || (x to y) in pumpTiles) continue
+            val turn = (scatter(x, y) % 9 - 4) * 0.05f
+            m.props += Prop("crate", x + 0.5f, y + 0.5f, rot = turn, height = Heights.CRATE, variant = scatter(x, y) % 4)
+        }
+
+        // Chandlery shelving fills the wall band of each interior wall, facing into the room.
+        m.props += Prop("shelving", 19.5f, 3.5f, rot = HALF_PI, w = 8f, h = 1f, height = 2.2f)
+        m.props += Prop("shelving", 15.5f, 6.5f, rot = 0f, w = 1f, h = 5f, height = 2.2f)
+        m.props += Prop("shelving", 24.5f, 7.0f, rot = 0f, w = 1f, h = 3f, height = 2.0f, variant = 1)
+        m.props += Prop("shelving", 29.5f, 6.5f, rot = 2 * HALF_PI, w = 1f, h = 5f, height = 2.2f)
+        // Floor clutter you can walk over.
+        for (c in listOf(
+            Prop("rope_coil", 16.6f, 7.5f, rot = 0.4f, w = 0.8f, h = 0.8f, height = 0.2f, solid = false),
+            Prop("net_pile", 16.7f, 5.9f, rot = -0.3f, w = 0.9f, h = 0.7f, height = 0.25f, solid = false),
+            Prop("barrel", 23.4f, 8.4f, w = 0.6f, h = 0.6f, height = 0.9f, solid = false),
+            Prop("sack_stack", 25.6f, 8.4f, rot = 0.2f, w = 0.9f, h = 0.7f, height = 0.5f, solid = false),
+            Prop("barrel", 28.4f, 8.4f, w = 0.6f, h = 0.6f, height = 0.9f, variant = 1, solid = false),
+            Prop("lamp_post", 16.5f, 10.3f, w = 0.3f, h = 0.3f, height = 4f, solid = false),
+            Prop("lamp_post", 26.5f, 10.3f, w = 0.3f, h = 0.3f, height = 4f, solid = false),
+            Prop("bollard", 14.5f, 10.5f, w = 0.35f, h = 0.35f, height = 0.6f, solid = false),
+            Prop("bollard", 29.5f, 11.5f, w = 0.35f, h = 0.35f, height = 0.6f, variant = 1, solid = false),
+        )) m.props += c
+
+        // Lamps. Oil lanterns burn without power; the forecourt posts run off the pump house.
+        for (l in listOf(
+            PointLight(20.5f, 6.0f, 5.5f, LAMP, 0.9f, flicker = 0.12f),
+            PointLight(26.5f, 6.0f, 4.0f, LAMP, 0.8f, flicker = 0.2f),
+            PointLight(19.5f, 9.8f, 3.0f, LAMP, 0.6f, flicker = 0.15f),
+            PointLight(16.5f, 10.3f, 6.5f, LAMP, 1.0f, flicker = 0.05f, needsPower = true),
+            PointLight(26.5f, 10.3f, 6.5f, LAMP, 1.0f, flicker = 0.05f, needsPower = true),
+        )) m.lights += l
+        for (r in m.roofs) {
+            if (r.name == "Chandlery") continue
+            val spots = if (r.w > 20) listOf(0.25f, 0.75f) else listOf(0.5f)
+            val radius = (minOf(r.w, r.h) * 0.8f).coerceIn(3.5f, 7f)
+            val powered = r.name == "Cannery" || r.name == "Cold Store"
+            for (f in spots) m.lights += PointLight(r.x + r.w * f, r.y + r.h / 2f, radius, LAMP, 0.7f, flicker = 0.15f, needsPower = powered)
+        }
     }
 
     /** A dorm block: corridor down the middle, [rooms] rooms on each side, one locked rich room. */
