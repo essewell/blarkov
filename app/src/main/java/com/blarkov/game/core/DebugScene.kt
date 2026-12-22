@@ -30,6 +30,8 @@ data class DebugScene(
     val god: Boolean = false,
     val auto: Boolean = false,
     val perf: Boolean = false,
+    /** Loot scene only: how many of the box's items are already found; the rest are still being searched for. */
+    val revealed: Int? = null,
 ) {
     companion object {
         const val DEFAULT_SEED = 7
@@ -37,7 +39,7 @@ data class DebugScene(
         const val MAX_RSCALE = 2f
 
         /**
-         * Reads intent extras (`scene`, `mood`, `seed`, `x`, `y`, `rscale`, `god`, `auto`, `perf`). Returns null when there is
+         * Reads intent extras (`scene`, `mood`, `seed`, `x`, `y`, `rscale`, `god`, `auto`, `perf`, `revealed`). Returns null when there is
          * no `scene` extra (a normal launch). Throws [IllegalArgumentException] with a readable message for a bad value, so
          * a typo in a test script is caught instead of silently opening the wrong thing.
          */
@@ -53,9 +55,11 @@ data class DebugScene(
             require((x == null) == (y == null)) { "give both x and y, or neither" }
             val rscale = number(extras, "rscale")?.toFloat() ?: 1f
             require(rscale in MIN_RSCALE..MAX_RSCALE) { "rscale $rscale is outside $MIN_RSCALE..$MAX_RSCALE" }
+            val revealed = number(extras, "revealed")?.toInt()
+            require(revealed == null || revealed >= 0) { "revealed $revealed is below 0" }
             return DebugScene(
                 scene, mood, number(extras, "seed")?.toInt() ?: DEFAULT_SEED, x, y, rscale,
-                flag(extras, "god"), flag(extras, "auto"), flag(extras, "perf"),
+                flag(extras, "god"), flag(extras, "auto"), flag(extras, "perf"), revealed,
             )
         }
 
@@ -110,7 +114,7 @@ object DebugSetup {
 
         val wader = ensureChandleryWader(w, map)
         when (scene.scene) {
-            SceneName.LOOT -> openChandleryCabinet(w)
+            SceneName.LOOT -> openChandleryCabinet(w, scene.revealed)
             SceneName.DEATH -> if (wader != null) {
                 wader.x = px + DEATH_RANGE; wader.y = py
                 w.kill(player, wader, Part.THORAX, shotAngle = PI.toFloat())
@@ -131,7 +135,7 @@ object DebugSetup {
     }
 
     /** The loot scene's box: the filing cabinet holds a loaded Harrier and a few small things, fully searched. */
-    private fun openChandleryCabinet(w: World) {
+    private fun openChandleryCabinet(w: World, revealed: Int?) {
         val box = w.boxes.firstOrNull { it.kind == ContainerKind.FILE_CABINET && dist(it.x, it.y, LOOT_X, LOOT_Y) < 2f }
             ?: LootBox(w.newId(), ContainerKind.FILE_CABINET, LOOT_X - 1f, LOOT_Y - 1f).also { w.boxes += it }
         box.grid.clear()
@@ -141,7 +145,8 @@ object DebugSetup {
             ItemStack(Catalog.MONEY, 4_200), ItemStack(Catalog.WATCH),
         )
         for (s in stacks) { s.foundInRaid = true; box.grid.add(s) }
-        box.revealed = box.grid.items.size
+        box.revealed = (revealed ?: box.grid.items.size).coerceAtMost(box.grid.items.size)
+        box.searchProgress = 0f
         w.openBox = box
     }
 }
