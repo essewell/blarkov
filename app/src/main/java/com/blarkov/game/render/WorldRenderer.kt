@@ -71,8 +71,9 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     private val bushCrowns = variants("canopy/bush")
     private val boxClosed = Array(ContainerKind.values().size) { atlas.sprite("box/${ContainerKind.values()[it]}") }
     private val boxOpen = Array(ContainerKind.values().size) { atlas.find("box/${ContainerKind.values()[it]}_open") ?: boxClosed[it] }
-    private val doorPlain = atlas.sprite("door/timber")
-    private val doorLocked = atlas.find("door/steel") ?: doorPlain
+    private val doorWood = atlas.sprite("door/wood_closed")
+    private val doorSteel = atlas.sprite("door/steel_closed")
+    private val doorLocked = atlas.sprite("door/steel_locked")
     private val wheel = atlas.sprite("prop/sluice_wheel")
     /** Openings in the outer wall of a roofed area that daylight can come in at: x, y, outward normal x, y, door index or -1, roof index. */
     private val openings = findOpenings()
@@ -280,7 +281,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         sprites.lift = 0f
         val wheelX = map.powerSwitch.first; val wheelY = map.powerSwitch.second
         if (inView(wheelX, wheelY, 1f)) { val a = if (world.powerOn) 0.8f else 0f; sprites.draw(wheel, wheelX, wheelY, cos(a), sin(a)) }
-        for (d in scene.doors) if (inView(d.hingeX, d.hingeY, 1.5f)) sprites.draw(if (d.door.lockId != null) doorLocked else doorPlain, d.hingeX, d.hingeY, cos(d.angle), sin(d.angle))
+        for (d in scene.doors) if (inView(d.hingeX, d.hingeY, 1.5f)) sprites.draw(if (d.door.locked) doorLocked else if (d.door.lockId != null) doorSteel else doorWood, d.hingeX, d.hingeY, cos(d.angle), sin(d.angle))
         for (i in 0 until world.actors.size) {
             val v = scene.actors.of(world.actors[i])
             if (!v.actor.alive && inView(v.x, v.y, 2f) && v.seen > 0f) { sprites.opacity = v.seen; people.drawBody(v, sprites) }

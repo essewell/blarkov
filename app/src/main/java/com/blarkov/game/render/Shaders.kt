@@ -171,12 +171,13 @@ void main() {
     // Thrown along +x: a wet core, then droplets that thin out.
     float along = vP2.x * 0.5 + 0.5;
     float body = 1.0 - length(vec2((along - 0.28) * 2.6, vP2.y * (1.5 + along)));
-    float core = smoothstep(0.02, 0.10, body * 0.55 + broad.a - 0.62);
+    vec4 drops = texture(uNoise, local * 2.3 + vA1.w * vec2(0.71, 0.29));
+    float core = smoothstep(0.0, 0.07, body * 0.5 + (fine.a - 0.5) * 0.35 + (drops.a - 0.5) * 0.55 - 0.22);
     float fan = smoothstep(0.85, 0.2, abs(vP2.y) / (0.25 + along)) * smoothstep(1.0, 0.55, along);
-    float spots = smoothstep(0.66, 0.70, fine.a + fan * 0.16 - along * 0.07) * fan;
+    float spots = smoothstep(0.70, 0.75, drops.a + fan * 0.16 - along * 0.06) * step(0.05, fan);
     cover = max(core, spots);
     n = (fine.rg - 0.5) * 0.35;
-    color *= 0.75 + 0.5 * fine.a;
+    color *= 0.55 + 0.6 * drops.a;
   } else if (kind == 1) {
     float grow = vA2.y;
     float edge = r / max(grow, 0.05) + (broad.a - 0.5) * 0.9 + (fine.a - 0.5) * 0.15;
@@ -461,7 +462,8 @@ void main() {
 
   vec3 lamp = texture(uLight, vUv).rgb * uInvScale;
   vec4 dd = texture(uDir, vUv);
-  vec3 to = dd.w > 0.0001 ? normalize(dd.xyz / dd.w * 2.0 - 1.0 + vec3(0.0, 0.0, 0.05)) : vec3(0.0, 0.0, 1.0);
+  // Where light is faint eight bits cannot hold its direction, so it fades to straight down.
+  vec3 to = normalize(mix(vec3(0.0, 0.0, 1.0), dd.xyz / max(dd.w, 0.004) * 2.0 - 1.0 + vec3(0.0, 0.0, 0.05), smoothstep(0.012, 0.06, dd.w)));
   float reach = 1.0 - 0.9 * smoothstep(2.6, 3.4, height);           // lamps stand below the roofs
   float lndl = max(dot(n, to) * 0.92 + 0.08, 0.0);
   lit += lamp * lndl * reach;

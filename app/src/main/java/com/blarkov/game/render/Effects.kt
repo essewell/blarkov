@@ -131,7 +131,7 @@ class Effects(private val grid: RayGrid) {
         repeat(4) { val a = f.angle + r(-0.4f, 0.4f); val v = r(1f, 4f); puff(f.x, f.y, 1.2f, cos(a) * v, sin(a) * v, 0f, r(0.18f, 0.4f), r(0.05f, 0.11f), 0.5f, 0.17f, 0.014f, 0.016f, 0.55f) }
     }
 
-    private fun setBlood(d: FloatArray, i: Int) { d[i] = 0.115f; d[i + 1] = 0.009f; d[i + 2] = 0.010f }
+    private fun setBlood(d: FloatArray, i: Int) { d[i] = 0.070f; d[i + 1] = 0.006f; d[i + 2] = 0.007f }
 
     /** A pool that spreads from under a body. */
     fun pool(x: Float, y: Float) {

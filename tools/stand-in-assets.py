@@ -261,14 +261,9 @@ def sprites():
             real = SRC / 'torso' / look / (anim + '.json')
             if real.exists() or real.with_name(anim + '#00.json').exists():
                 continue
-            if anim == 'aim' or not (SRC / 'torso' / look / 'aim.json').exists():
-                body(look, -0.45 if anim != 'heal' else 0).save(f'torso/{look}/{anim}', 1.4, grip)
-            else:                                       # reuse the one real pose there is
-                for layer in ('torso', 'hands'):
-                    for e in ('.a.png', '.s.png', '.json'):
-                        src = SRC / layer / look / ('aim' + e)
-                        if src.exists():
-                            shutil.copy(src, src.with_name(anim + e))
+            body(look, -0.45 if anim != 'heal' else 0).save(f'torso/{look}/{anim}', 1.4, grip)
+            for layer in ('arms', 'hands', 'head'):     # this torso has them on it already
+                Pic(0.05, 0.05, 0.02, 0.02).oval(0, 0, 0.004, 0.004, '2b3033').save(f'{layer}/{look}/{anim}', 1.4)
         for gait, n, cyc in (('idle', 1, 0.0), ('walk', 16, 1.6), ('sprint', 12, 2.3), ('crouch', 16, 1.1)):
             if (SRC / 'legs' / look / (gait + ('#00' if n > 1 else '') + '.json')).exists():
                 continue
@@ -290,8 +285,8 @@ def sprites():
                 p.oval(s * 0.2, side * 0.34, 0.24, 0.06, coat, 0, 0.2, 0.05, side * s * (0.9 if fall == 'back' else -0.4))
             p.oval(s * 0.12, 0, 0.30, 0.23, coat, 0.02, 0.2, 0.14)
             p.oval(s * 0.48, 0.03, 0.105, 0.1, 'b58a6c' if fall == 'back' else hat, 0.05, 0.25, 0.09)
-            if not (SRC / 'death' / look / f'{fall}#00.json').exists():
-                p.save(f'death/{look}/{fall}', 0.3)
+            if not (SRC / 'death' / f'{look}_{fall}#00.json').exists() and not (SRC / 'death' / f'{look}_{fall}.json').exists():
+                p.save(f'death/{look}_{fall}', 0.3)
     ids = re.findall(r'ItemDef\("([a-z]+_[a-z0-9_]+)".*?Category\.(\w+)', (ROOT / 'app/src/main/java/com/blarkov/game/core/Items.kt').read_text())
     for i, cat in ids:
         if cat == 'ARMOR':
@@ -321,9 +316,10 @@ def sprites():
                 p.box(0, 0, w * 0.9, 0.03, '2e302e', 0.03, 0.3, 0.01)
             p.save(f'box/{k}' + ('_open' if opened else ''), 0.6)
     p = Pic(1.1, 0.24, 0.05, 0.12).box(0.47, 0, 0.94, 0.085, '66523d', 0, 0.25, 0.02, 0.01).box(0.86, 0, 0.05, 0.16, '8b9293', 0.02, 0.7, 0.02)
-    p.save('door/timber', 2.1)
+    p.save('door/wood_closed', 2.1)
     p = Pic(1.1, 0.24, 0.05, 0.12).box(0.47, 0, 0.94, 0.1, '4e5a58', 0, 0.45, 0.02, 0.01).box(0.86, 0, 0.05, 0.16, '8b9293', 0.02, 0.7, 0.02)
-    p.save('door/steel', 2.1)
+    p.save('door/steel_closed', 2.1)
+    p.box(0.7, 0, 0.12, 0.2, '8a4b35', 0.04, 0.4, 0.02).save('door/steel_locked', 2.1)
     p = Pic(1, 1, .5, .5).oval(0, 0, 0.36, 0.36, '8a4b35', 0, 0.45, 0.05).oval(0, 0, 0.28, 0.28, '2a2d2c', -0.08, 0.2, 0.03)
     for i in range(3):
         p.box(0, 0, 0.62, 0.05, '8a4b35', 0.0, 0.45, 0.02, 0.01, i * math.pi / 3)

@@ -39,6 +39,9 @@ class ActorView(val actor: Actor) {
     val kick = Spring(520f, 30f)
     val twist = Spring(380f, 26f)
     var deadFor = -1f; private set
+    /** A body lies longer than the person stood. This moves the picture off walls it would lie across. */
+    var fallX = 0f; private set
+    var fallY = 0f; private set
     var time = actor.id * 1.7f; private set
     /** World position of the muzzle and the ejection port, from the last frame drawn. */
     var muzzleX = actor.x; var muzzleY = actor.y
@@ -73,10 +76,22 @@ class ActorView(val actor: Actor) {
         val canSee = a.isPlayer || a === p || (hypotF(a.x - p.x, a.y - p.y) < sightRange && grid.sees(p.x, p.y, a.x, a.y))
         seen = (seen + (if (canSee) dt else -dt) * SEEN_RATE).coerceIn(0f, 1f)
         if (!a.alive) {
-            if (deadFor < 0f) { deadFor = 0f }
-            else if (deadFor < POOL_AT && deadFor + dt >= POOL_AT) effects.pool(a.x + cos(a.aim) * 0.15f, a.y + sin(a.aim) * 0.15f)
+            if (deadFor < 0f) { deadFor = 0f; findRoom(grid) }
+            else if (deadFor < POOL_AT && deadFor + dt >= POOL_AT) effects.pool(a.x + fallX + cos(a.aim) * 0.15f, a.y + fallY + sin(a.aim) * 0.15f)
             deadFor += dt
         }
+    }
+
+    private fun findRoom(grid: RayGrid) {
+        val along = push(grid, actor.aim, BODY_LONG); val across = push(grid, actor.aim + PI_F / 2f, BODY_WIDE)
+        val c = cos(actor.aim); val s = sin(actor.aim)
+        fallX = c * along - s * across; fallY = s * along + c * across
+    }
+
+    /** How far to move along [angle] so that [half] is free on both sides, or the middle when it is too tight. */
+    private fun push(grid: RayGrid, angle: Float, half: Float): Float {
+        val ahead = grid.free(actor.x, actor.y, angle, half); val behind = grid.free(actor.x, actor.y, angle + PI_F, half)
+        return if (ahead < half && behind < half) (ahead - behind) / 2f else ahead - behind
     }
 
     /** The sound of a footstep and the foot landing are the same moment: pull the cycle toward it. */
@@ -101,6 +116,8 @@ class ActorView(val actor: Actor) {
     }
 
     companion object {
+        private const val BODY_LONG = 1.3f
+        private const val BODY_WIDE = 0.65f
         /** Tiles walked in one full cycle, two footsteps. */
         fun cycleLength(g: Gait) = 2f * when (g) { Gait.CREEP -> Tuning.STRIDE_CREEP; Gait.WALK -> Tuning.STRIDE_WALK; Gait.SPRINT -> Tuning.STRIDE_SPRINT }
         private const val RAISED_SEC = 1.6f
@@ -141,14 +158,16 @@ class ActorRenderer(private val atlas: Atlas) {
         val pistolReady = Layers(look, "pistol_ready", "ready"); val pistolAim = Layers(look, "pistol_aim", "aim")
         val reload = Layers(look, "reload", "reload"); val reloadShell = Layers(look, "reload_shell", "reload"); val reloadPistol = Layers(look, "reload_pistol", "reload")
         val heal = Layers(look, "heal", "heal"); val loot = Layers(look, "loot", "loot"); val hit = Layers(look, "hit", "hit")
-        val deaths = Array(DeathFall.values().size) { atlas.anim("death/$look/${DeathFall.values()[it].name.lowercase()}") }
+        val deaths = Array(DeathFall.values().size) { atlas.anim("death/${look}_${DeathFall.values()[it].name.lowercase()}") }
     }
 
     private inner class Layers(look: String, name: String, fallback: String) {
         private val use = if (atlas.findAnim("torso/$look/$name") != null || atlas.find("torso/$look/$name") != null) name else fallback
         val torso = atlas.anim("torso/$look/$use")
-        /** Hands lie over the gun. They are optional: a torso may be drawn with its hands on. */
-        val hands = atlas.findAnim("hands/$look/$use") ?: atlas.find("hands/$look/$use")?.let { atlas.anim("hands/$look/$use") }
+        val arms = atlas.anim("arms/$look/$use")
+        /** Hands lie over the gun, the head over both. */
+        val hands = atlas.anim("hands/$look/$use")
+        val head = atlas.anim("head/$look/$use")
     }
 
     private val looks = arrayOfNulls<Look>(Faction.values().size)
@@ -161,7 +180,8 @@ class ActorRenderer(private val atlas: Atlas) {
         val a = v.actor
         val anim = look(a.faction).deaths[(a.deathFall ?: DeathFall.SIDE).ordinal]
         val s = anim.at((v.deadFor * DEATH_FPS / DEATH_FRAMES).coerceIn(0f, 0.999f))
-        b.draw(s, v.x, v.y, cos(v.aim), sin(v.aim), PERSON_SCALE, lerp(1.4f, 0.3f, (v.deadFor * 2f).coerceIn(0f, 1f)))
+        val slide = (v.deadFor * 3f).coerceIn(0f, 1f)
+        b.draw(s, v.x + v.fallX * slide, v.y + v.fallY * slide, cos(v.aim), sin(v.aim), PERSON_SCALE, lerp(1.4f, 0.3f, (v.deadFor * 2f).coerceIn(0f, 1f)))
     }
 
     /** [looting] is true while the player's hands are in a container. */
@@ -203,6 +223,7 @@ class ActorRenderer(private val atlas: Atlas) {
         worn(a, Slot.BACKPACK, b, x, y, c, s, h)
         worn(a, Slot.ARMOR, b, x, y, c, s, h + 0.02f)
         worn(a, Slot.RIG, b, x, y, c, s, h + 0.03f)
+        b.draw(layers.arms.at(phase), x, y, c, s, PERSON_SCALE, h)
 
         if (gun != null && spec != null) {
             val grip = torso.anchor("grip") ?: torso.anchor("hand") ?: DEFAULT_GRIP
@@ -218,7 +239,8 @@ class ActorRenderer(private val atlas: Atlas) {
             v.ejectX = wx + (e[0] * gc - e[1] * gs) * PERSON_SCALE; v.ejectY = wy + (e[0] * gs + e[1] * gc) * PERSON_SCALE
             v.muzzleDist = hypotF(v.muzzleX - v.x, v.muzzleY - v.y)
         }
-        layers.hands?.let { b.draw(it.at(phase), x, y, c, s, PERSON_SCALE, h) }
+        b.draw(layers.hands.at(phase), x, y, c, s, PERSON_SCALE, h)
+        b.draw(layers.head.at(phase), x, y, c, s, PERSON_SCALE, h + 0.2f)
         val hat = a.equipment[Slot.HELMET]
         if (hat != null) {
             val at = torso.anchor("head") ?: NO_OFFSET
