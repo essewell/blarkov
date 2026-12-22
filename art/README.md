@@ -1,0 +1,67 @@
+# Art pipeline
+
+Every picture in the game is built and rendered by a committed script. Blender models it and renders two flat images, a packer puts them in the atlas, and the game lights them. What it should look like: `docs/ART_BIBLE.md`. Exact file formats: `docs/ARCHITECTURE.md`.
+
+## Commands
+
+Git Bash, from the repo root. `PY` is the project's private Python, which lives in the main checkout.
+
+```bash
+PY=C:/dev/active/blarkov-turbocharge/.venv/Scripts/python.exe
+
+bash art/blender.sh art/props/yard.py                # render every prop in the file into art/sprites
+bash art/blender.sh art/props/yard.py crate          # or just one
+$PY art/preview.py prop/crate                        # light it: 3 moods, 4 turns, in-game size and 2.5x
+$PY tools/pack-sprites.py                            # art/sprites -> assets/sprites, art/icons -> assets/icons
+$PY tools/pack-sprites.py --test                     # check the packer
+
+bash art/blender.sh art/samples/ground.py            # 4 x 4 tiles of grass over broken concrete
+bash art/blender.sh art/samples/building.py          # walls, roofs, reeds, tree
+bash art/blender.sh art/samples/figure.py            # cloth, limbs, animation, icon
+bash art/blender.sh art/samples/swatches.py 64       # every material at 64 px per tile
+$PY art/preview.py --ground art-build/ground/sample prop/crate@1,3.3,-8 prop/oil_drum@3.2,2.9 --mood deadwater --light 0.6,-0.9,1
+```
+
+Previews go to `art-build/preview.png` unless you pass `-o`. `$PY art/preview.py -h` lists the rest. Set `BLENDER` if Blender is not in `C:/dev/tools`. The first render on a machine takes about 2 minutes to compile OptiX kernels, later ones a few seconds.
+
+**Always look at the preview before you commit.** Judge the top rows: that is the size on the phone.
+
+## A new prop
+
+```python
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lib import mats, model, render
+
+render.reset()
+model.box((0.6, 0.4, 0.5), mats.painted_steel('bottle', rust=0.4, wear=0.5), bevel=0.015)
+render.floor()                                  # darkens the foot as if it stood on the ground
+render.sprite('prop/locker', height=0.5)
+```
+
+- 1 unit is 1 tile is 1 m. The camera looks straight down, +y is north (up in the picture). Things that turn face east (+x).
+- Anchors are the exception: `anchors={'muzzle': (x, y)}` uses the game's axes, so +y is **down**.
+- `at` for boxes, cylinders and boards is the middle of the base.
+- Held, worn or flying things: no `render.floor()`, and `contact=0`.
+- Commit `art/sprites/**` and `art/icons/**` together with the script. If the atlas conflicts in a merge, take either side and run the packer again.
+
+## Library
+
+| File | What is in it |
+|---|---|
+| `lib/render.py` | `reset`, `clear`, `floor`, `sprite`, `anim` (writes `name#00`, `name#01`...), `ground` (64 px per tile), `icon` (lit, 128 px per cell) |
+| `lib/mats.py` | 30 materials, all with `wear`, `grime`, `wet`, `seed`, `space`, `edge`. `PAL` is the palette. `custom(name, build)` makes a new one, `blend` lays one `.surf` over another |
+| `lib/model.py` | Shapes: `box slab lathe cylinder loft tube rope grid`. Cloth: `drape wrinkle crumple`. Building: `board nails wall roof corrugated`. Rubble: `shatter roughen pebble`. Many: `points_in scatter join group` |
+| `lib/foliage.py` | `grass`, `reeds`, `canopy`, `blades` |
+| `lib/fields.py` | `noise`, `smooth`, `Mask` (one function shared by mesh, scatter and shader), `label` (stencil text) |
+| `lib/nodes.py` | Shader graphs as Python arithmetic, only needed for new materials |
+
+Things that will bite you:
+
+- `edge` must be smaller than the thickness of the part, or the whole face counts as an edge and wears off.
+- `space='world'` for ground and buildings (no seams between chunks), the default `'object'` for sprites (the pattern moves with the thing).
+- `join` puts everything into one object space. Give rib and grain materials their `axis` for that space.
+- Build ground past the edge you render, or occlusion shows a seam.
+- Albedo is held to the art bible's limits (12 to 80% bright, low saturation). Pass `reserved=True` for Signal, Arterial and Lamp colors.
+- Python inside Blender has numpy but no scipy or Pillow.
