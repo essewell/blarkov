@@ -1,0 +1,274 @@
+package com.blarkov.game.render
+
+import com.blarkov.game.core.GameMap
+import com.blarkov.game.core.Heights
+import com.blarkov.game.core.Mood
+import com.blarkov.game.core.Tile
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/** How far things stand from the sun: metres of height lost per tile of shadow. Low numbers are long shadows. */
+fun sunSlope(m: Mood): Float = when (m) {
+    Mood.LOW_TIDE -> 0.55f
+    Mood.EBB_RAIN -> 1.0f
+    Mood.FRET -> 1.0f
+    Mood.LAST_LIGHT -> 0.34f
+    Mood.DEAD_WATER -> 0.6f
+}
+
+/**
+ * The static map as the light sees it, worked out once from the tiles: wall strips as they are drawn (0.45 m, not a full
+ * tile), a texture of heights, and edges that cast sun shadows. Pure, no GL.
+ */
+class MapField(val map: GameMap) {
+    /** Solid boxes that cast shadows: x0, y0, x1, y1, height. */
+    class Box(val x0: Float, val y0: Float, val x1: Float, val y1: Float, val height: Float)
+
+    val walls = ArrayList<Box>()
+    /** Shadow edges, 5 floats each: x0, y0, x1, y1, height. [indoorFrom] is the first edge that is under a roof. */
+    val edges: FloatArray
+    val indoorFrom: Int
+    val texW = map.w * PX
+    val texH = map.h * PX
+    /** RGBA bytes, row by row: height (metres x 32), under a roof, closeness to walls, water. */
+    val texture: ByteArray
+
+    private fun wallish(x: Int, y: Int) = when (map[x, y]) { Tile.WALL, Tile.WALL_WOOD, Tile.WINDOW, Tile.DOOR -> true; else -> false }
+
+    init {
+        buildWalls()
+        val out = FloatList()
+        val inside = FloatList()
+        fun put(b: Box) {
+            val list = if (map.indoors(b.x0 - EDGE_PROBE, b.y0 - EDGE_PROBE) && map.indoors(b.x1 + EDGE_PROBE, b.y1 + EDGE_PROBE)) inside else out
+            list.edge(b.x0, b.y0, b.x1, b.y0, b.height); list.edge(b.x1, b.y0, b.x1, b.y1, b.height)
+            list.edge(b.x1, b.y1, b.x0, b.y1, b.height); list.edge(b.x0, b.y1, b.x0, b.y0, b.height)
+        }
+        walls.forEach(::put)
+        for (p in map.props) {
+            val list = if (map.indoors(p.x, p.y)) inside else out
+            val round = p.kind in ROUND_PROPS
+            val sides = if (round) 8 else 4
+            var px = 0f; var py = 0f
+            for (i in 0..sides) {
+                // A rotated rectangle, or an octagon for barrels and posts.
+                val a = (i + 0.5f) * 2f * PI_F / sides
+                val lx: Float; val ly: Float
+                if (round) { lx = cos(a) * p.w / 2f; ly = sin(a) * p.h / 2f }
+                else { lx = (if (cos(a) > 0) 0.5f else -0.5f) * p.w * PROP_FILL; ly = (if (sin(a) > 0) 0.5f else -0.5f) * p.h * PROP_FILL }
+                val x = p.x + lx * cos(p.rot) - ly * sin(p.rot); val y = p.y + lx * sin(p.rot) + ly * cos(p.rot)
+                if (i > 0) list.edge(px, py, x, y, p.height)
+                px = x; py = y
+            }
+        }
+        for (y in 0 until map.h) for (x in 0 until map.w) when (map[x, y]) {
+            Tile.TREE -> put(Box(x + 0.5f - TRUNK, y + 0.5f - TRUNK, x + 0.5f + TRUNK, y + 0.5f + TRUNK, TRUNK_HEIGHT))
+            Tile.FENCE -> put(Box(x + 0.5f - POST, y + 0.5f - POST, x + 0.5f + POST, y + 0.5f + POST, Heights.FENCE))
+            else -> {}
+        }
+        indoorFrom = out.size / 5
+        edges = out.array() + inside.array()
+        texture = buildTexture()
+    }
+
+    /** Runs of wall tiles become one strip each way; a strip reaches a neighbouring door or window so there is no gap. */
+    private fun buildWalls() {
+        val pad = (1f - WALL_THICK) / 2f
+        fun solid(x: Int, y: Int) = map[x, y] == Tile.WALL || map[x, y] == Tile.WALL_WOOD
+        for (y in 0 until map.h) for (x in 0 until map.w) {
+            if (map[x, y] == Tile.WINDOW) {
+                val ew = wallish(x - 1, y) && wallish(x + 1, y)
+                walls += if (ew) Box(x.toFloat(), y + pad, x + 1f, y + 1 - pad, SILL) else Box(x + pad, y.toFloat(), x + 1 - pad, y + 1f, SILL)
+            }
+            if (!solid(x, y)) continue
+            val alone = !wallish(x - 1, y) && !wallish(x + 1, y) && !wallish(x, y - 1) && !wallish(x, y + 1)
+            if (alone) { walls += Box(x + pad, y + pad, x + 1 - pad, y + 1 - pad, Heights.WALL); continue }
+            if (!solid(x - 1, y) && (wallish(x - 1, y) || wallish(x + 1, y))) {
+                var e = x; while (solid(e + 1, y)) e++
+                walls += Box(if (wallish(x - 1, y)) x.toFloat() else x + pad, y + pad, if (wallish(e + 1, y)) e + 1f else e + 1 - pad, y + 1 - pad, Heights.WALL)
+            }
+            if (!solid(x, y - 1) && (wallish(x, y - 1) || wallish(x, y + 1))) {
+                var e = y; while (solid(x, e + 1)) e++
+                walls += Box(x + pad, if (wallish(x, y - 1)) y.toFloat() else y + pad, x + 1 - pad, if (wallish(x, e + 1)) e + 1f else e + 1 - pad, Heights.WALL)
+            }
+        }
+    }
+
+    private fun buildTexture(): ByteArray {
+        val height = FloatArray(texW * texH)
+        fun raise(b: Box) {
+            for (py in max(0, (b.y0 * PX).toInt()) until min(texH, (b.y1 * PX + 0.5f).toInt())) for (px in max(0, (b.x0 * PX).toInt()) until min(texW, (b.x1 * PX + 0.5f).toInt()))
+                height[py * texW + px] = max(height[py * texW + px], b.height)
+        }
+        walls.forEach(::raise)
+        val near = height.copyOf()
+        for (p in map.props) {
+            if (!p.solid) continue
+            val c = cos(p.rot); val s = sin(p.rot); val r = max(p.w, p.h)
+            for (py in max(0, ((p.y - r) * PX).toInt()) until min(texH, ((p.y + r) * PX).toInt())) for (px in max(0, ((p.x - r) * PX).toInt()) until min(texW, ((p.x + r) * PX).toInt())) {
+                val dx = (px + 0.5f) / PX - p.x; val dy = (py + 0.5f) / PX - p.y
+                if (abs(dx * c + dy * s) < p.w * PROP_FILL / 2 && abs(-dx * s + dy * c) < p.h * PROP_FILL / 2) height[py * texW + px] = max(height[py * texW + px], p.height)
+            }
+        }
+        val occ = blur(FloatArray(near.size) { if (near[it] > 1.5f) 1f else 0f }, AO_RADIUS)
+        val water = blur(FloatArray(texW * texH) { if (map[it % texW / PX, it / texW / PX] == Tile.WATER) 1f else 0f }, WATER_FEATHER)
+        val out = ByteArray(texW * texH * 4)
+        for (i in 0 until texW * texH) {
+            val x = i % texW; val y = i / texW
+            out[i * 4] = (height[i] * HEIGHT_SCALE).toInt().coerceIn(0, 255).toByte()
+            out[i * 4 + 1] = if (map.indoors((x + 0.5f) / PX, (y + 0.5f) / PX)) -1 else 0
+            out[i * 4 + 2] = (occ[i] * 255f).toInt().coerceIn(0, 255).toByte()
+            out[i * 4 + 3] = (water[i] * 255f).toInt().coerceIn(0, 255).toByte()
+        }
+        return out
+    }
+
+    /** Two box blurs, which is close enough to a Gaussian. */
+    private fun blur(src: FloatArray, r: Int): FloatArray {
+        var a = src
+        repeat(2) {
+            val b = FloatArray(a.size)
+            for (y in 0 until texH) {
+                var sum = 0f
+                for (x in -r..r) sum += a[y * texW + x.coerceIn(0, texW - 1)]
+                for (x in 0 until texW) { b[y * texW + x] = sum / (2 * r + 1); sum += a[y * texW + min(x + r + 1, texW - 1)] - a[y * texW + max(x - r, 0)] }
+            }
+            val c = FloatArray(a.size)
+            for (x in 0 until texW) {
+                var sum = 0f
+                for (y in -r..r) sum += b[y.coerceIn(0, texH - 1) * texW + x]
+                for (y in 0 until texH) { c[y * texW + x] = sum / (2 * r + 1); sum += b[min(y + r + 1, texH - 1) * texW + x] - b[max(y - r, 0) * texW + x] }
+            }
+            a = c
+        }
+        return a
+    }
+
+    private class FloatList {
+        private var a = FloatArray(1024)
+        var size = 0
+        fun edge(x0: Float, y0: Float, x1: Float, y1: Float, h: Float) {
+            if (size + 5 > a.size) a = a.copyOf(a.size * 2)
+            a[size++] = x0; a[size++] = y0; a[size++] = x1; a[size++] = y1; a[size++] = h
+        }
+        fun array() = a.copyOf(size)
+    }
+
+    companion object {
+        /** Texels per tile of [texture]. */
+        const val PX = 16
+        const val HEIGHT_SCALE = 32f
+        const val WALL_THICK = 0.45f
+        private const val SILL = 1.0f
+        private const val TRUNK = 0.16f
+        private const val TRUNK_HEIGHT = 3.2f
+        private const val POST = 0.05f
+        private const val AO_RADIUS = 7
+        private const val WATER_FEATHER = 5
+        /** Things are a little smaller than the footprint they block. */
+        private const val PROP_FILL = 0.9f
+        /** Walls whose outside is open air count as outdoor edges. */
+        private const val EDGE_PROBE = 0.6f
+        private val ROUND_PROPS = setOf("barrel", "lamp_post", "bollard", "rope_coil", "hand_pump")
+    }
+}
+
+const val PI_F = Math.PI.toFloat()
+
+/**
+ * Rays over the tile grid for sight and lamps. Three kinds of thing are in the way: hard ones end the ray, thin ones
+ * (trees, bushes) and low ones (crates) only dim what is behind them. Reads door state live. No allocation.
+ */
+class RayGrid(private val map: GameMap) {
+    private val w = map.w
+    private val h = map.h
+    private val cell = ByteArray(w * h)
+    private val doors = map.doors.values.toTypedArray()
+    /** Set by [cast]: distance to the first thin (or low, if asked) thing, or [FAR]. */
+    var thin = FAR
+        private set
+
+    init {
+        for (i in cell.indices) cell[i] = when (map.tiles[i]) {
+            Tile.WALL, Tile.WALL_WOOD, Tile.CONTAINER -> HARD
+            Tile.TREE -> TREE
+            Tile.BUSH -> BUSH
+            Tile.CRATE -> LOW
+            else -> OPEN
+        }
+        refresh()
+    }
+
+    /** Copies door states in. Call once per frame. */
+    fun refresh() { for (d in doors) cell[d.y * w + d.x] = if (d.open) OPEN else HARD }
+
+    private fun at(x: Int, y: Int): Byte = if (x < 0 || y < 0 || x >= w || y >= h) HARD else cell[y * w + x]
+
+    /** Distance along a unit direction to the first hard tile, at most [range]. [sink] lets the ray run on into it. */
+    fun cast(ox: Float, oy: Float, dx: Float, dy: Float, range: Float, sink: Float, lowThings: Boolean): Float {
+        thin = FAR
+        var tx = floor(ox).toInt(); var ty = floor(oy).toInt()
+        val sx = if (dx > 0) 1 else -1; val sy = if (dy > 0) 1 else -1
+        val stepX = if (abs(dx) > 1e-6f) abs(1f / dx) else FAR
+        val stepY = if (abs(dy) > 1e-6f) abs(1f / dy) else FAR
+        var nextX = if (stepX < FAR) (if (dx > 0) tx + 1 - ox else ox - tx) * stepX else FAR
+        var nextY = if (stepY < FAR) (if (dy > 0) ty + 1 - oy else oy - ty) * stepY else FAR
+        while (true) {
+            val t: Float
+            if (nextX < nextY) { t = nextX; nextX += stepX; tx += sx } else { t = nextY; nextY += stepY; ty += sy }
+            if (t >= range) return range
+            val c = at(tx, ty)
+            if (c == HARD) return min(range, t + sink)
+            if (c != OPEN && thin == FAR) {
+                val r = when (c) { TREE -> TREE_R; BUSH -> BUSH_R; else -> if (lowThings) LOW_R else 0f }
+                if (r > 0f) {
+                    // Round things: where the ray enters a circle in the middle of the tile, if it does.
+                    val cx = tx + 0.5f - ox; val cy = ty + 0.5f - oy
+                    val along = cx * dx + cy * dy
+                    val off2 = cx * cx + cy * cy - along * along
+                    if (off2 < r * r) thin = along + sqrt(r * r - off2)
+                }
+            }
+        }
+    }
+
+    /** True when nothing hard, and no bush, stands between the points. Trees do not hide a person: they are thinner than one. */
+    fun sees(x0: Float, y0: Float, x1: Float, y1: Float): Boolean {
+        val dx = x1 - x0; val dy = y1 - y0
+        val d = sqrt(dx * dx + dy * dy)
+        if (d < 0.01f) return true
+        val ex = floor(x1).toInt(); val ey = floor(y1).toInt()
+        if (at(ex, ey) == BUSH && d > BUSH_SEE_IN) return false
+        var i = 0f
+        while (i < d) {
+            val tx = floor(x0 + dx * i / d).toInt(); val ty = floor(y0 + dy * i / d).toInt()
+            val c = at(tx, ty)
+            if (c == HARD && !(tx == ex && ty == ey)) return false
+            if (c == BUSH && i > BUSH_SEE_IN) return false
+            i += 0.1f
+        }
+        return true
+    }
+
+    /** Free length in a direction, up to [range]. */
+    fun free(x: Float, y: Float, angle: Float, range: Float) = cast(x, y, cos(angle), sin(angle), range, 0f, true)
+
+    companion object {
+        const val FAR = 1e6f
+        private const val OPEN: Byte = 0
+        private const val HARD: Byte = 1
+        private const val TREE: Byte = 2
+        private const val BUSH: Byte = 3
+        private const val LOW: Byte = 4
+        private const val TREE_R = 0.22f
+        private const val BUSH_R = 0.45f
+        private const val LOW_R = 0.42f
+        /** You can see into a bush you are standing next to. */
+        private const val BUSH_SEE_IN = 1.6f
+    }
+}

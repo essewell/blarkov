@@ -40,6 +40,7 @@ import com.blarkov.game.core.Catalog
 import com.blarkov.game.core.DebugScene
 import com.blarkov.game.core.DebugSetup
 import com.blarkov.game.core.SceneName
+import com.blarkov.game.render.RenderConfig
 import com.blarkov.game.core.Words
 import com.blarkov.game.core.Faction
 import com.blarkov.game.core.GameMap
@@ -110,6 +111,8 @@ class MainActivity : ComponentActivity() {
 
     /** Menu scenes show the menu until their screens exist; raid scenes build a staged raid; result shows a sample result. */
     private fun openDebugScene(scene: DebugScene) {
+        RenderConfig.renderScale = scene.rscale
+        RenderConfig.perf = scene.perf
         when {
             scene.scene.inRaid -> deploy(scene)
             scene.scene == SceneName.RESULT -> screen = Screen.PostRaid(sampleResult())
