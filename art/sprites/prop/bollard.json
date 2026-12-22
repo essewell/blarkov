@@ -1,0 +1,15 @@
+{
+ "name": "prop/bollard",
+ "w": 52,
+ "h": 52,
+ "px": 26.0,
+ "py": 26.0,
+ "ppt": 128,
+ "height": 0.67,
+ "anchors": {
+  "center": [
+   0.0,
+   0.0
+  ]
+ }
+}

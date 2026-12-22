@@ -1,0 +1,15 @@
+{
+ "name": "box/FILE_CABINET_open",
+ "w": 92,
+ "h": 120,
+ "px": 46.0,
+ "py": 83.0,
+ "ppt": 128,
+ "height": 1.3,
+ "anchors": {
+  "center": [
+   0.0,
+   0.0
+  ]
+ }
+}

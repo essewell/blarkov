@@ -1,0 +1,15 @@
+{
+ "name": "prop/lamp_post",
+ "w": 38,
+ "h": 116,
+ "px": 19.0,
+ "py": 97.0,
+ "ppt": 128,
+ "height": 3.8,
+ "anchors": {
+  "center": [
+   0.0,
+   0.0
+  ]
+ }
+}

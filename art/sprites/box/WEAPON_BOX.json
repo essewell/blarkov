@@ -1,0 +1,15 @@
+{
+ "name": "box/WEAPON_BOX",
+ "w": 144,
+ "h": 66,
+ "px": 72.0,
+ "py": 32.0,
+ "ppt": 128,
+ "height": 0.25,
+ "anchors": {
+  "center": [
+   0.0,
+   0.0
+  ]
+ }
+}
