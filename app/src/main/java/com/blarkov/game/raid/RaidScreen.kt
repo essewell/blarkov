@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -164,8 +166,9 @@ private fun TimePlate(hud: HudState) {
 /** Exits as marks on a bearing strip centred on where you face. Open: solid diamond. Closed: hollow diamond with a bar. */
 @Composable
 private fun CompassStrip(hud: HudState) {
-    val density = LocalDensity.current.density
-    Plate(Modifier.width(300.dp).height(46.dp), fixings = false, deep = true, contentPadding = PaddingValues(0.dp)) {
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val small = Type.Small
+    Plate(Modifier.width(300.dp).height(40.dp), fixings = false, deep = true, contentPadding = PaddingValues(0.dp)) {
         Canvas(Modifier.fillMaxSize()) {
             val half = (PI / 2.4).toFloat() // visible half-width in radians, about 75 degrees
             val cx = size.width / 2f
@@ -184,6 +187,14 @@ private fun CompassStrip(hud: HudState) {
                 val len = if (deg % 90 == 0) 9.dp.toPx() else if (deg % 45 == 0) 6.dp.toPx() else 3.dp.toPx()
                 drawLine(Ink.Pewter, Offset(x, size.height - 3.dp.toPx()), Offset(x, size.height - 3.dp.toPx() - len), 1.dp.toPx())
             }
+            for ((deg, name) in listOf(0 to "E", 90 to "S", 180 to "W", 270 to "N")) {
+                val b = Math.toRadians(deg.toDouble()).toFloat()
+                var d = b - hud.aim
+                while (d > PI) d -= 2 * PI.toFloat(); while (d < -PI) d += 2 * PI.toFloat()
+                if (abs(d) > half) continue
+                val t = measurer.measure(name, small)
+                drawText(t, topLeft = Offset(xOf(b) - t.size.width / 2f, size.height - 3.dp.toPx() - 11.dp.toPx() - t.size.height))
+            }
             // your own heading
             drawLine(Ink.Chalk, Offset(cx, size.height), Offset(cx, size.height - 7.dp.toPx()), 2.dp.toPx())
             for (e in hud.exits) {
@@ -191,8 +202,12 @@ private fun CompassStrip(hud: HudState) {
                 while (d > PI) d -= 2 * PI.toFloat(); while (d < -PI) d += 2 * PI.toFloat()
                 val off = abs(d) > half
                 val x = if (off) (if (d > 0) size.width - 8.dp.toPx() else 8.dp.toPx()) else xOf(e.bearing)
-                val y = 14.dp.toPx(); val r = 6.dp.toPx()
+                val y = 11.dp.toPx(); val r = 6.dp.toPx()
                 val p = Path().apply { moveTo(x, y - r); lineTo(x + r, y); lineTo(x, y + r); lineTo(x - r, y); close() }
+                if (!off) {
+                    val t = measurer.measure("${e.tiles.roundToInt()}", small)
+                    drawText(t, topLeft = Offset(x + r + 2.dp.toPx(), y - t.size.height / 2f))
+                }
                 if (e.open) drawPath(p, if (off) Ink.Pewter else Ink.Signal) else {
                     drawPath(p, Ink.Pewter, style = Stroke(1.5.dp.toPx()))
                     drawLine(Ink.Pewter, Offset(x - r, y), Offset(x + r, y), 1.5.dp.toPx())
@@ -293,13 +308,13 @@ private fun Key(label: String, sizeDp: Int, wide: Boolean = false, active: Boole
     val fb = LocalFeedback.current
     var down by remember { mutableStateOf(false) }
     Plate(
-        Modifier.then(if (wide) Modifier.height(sizeDp.dp) else Modifier.size(sizeDp.dp))
+        Modifier.defaultMinSize(minWidth = sizeDp.dp, minHeight = sizeDp.dp)
             .padding(top = if (down) 2.dp else 0.dp)
             .semantics { role = Role.Button; contentDescription = label; onClick { cb(); true } }
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); down = true; fb.tick(); cb(); waitForUpOrCancellation(); down = false } },
-        deep = active, fixings = false, pressed = down, contentPadding = PaddingValues(horizontal = if (wide) 14.dp else 2.dp),
+        deep = active, fixings = false, pressed = down, contentPadding = PaddingValues(horizontal = if (wide) 14.dp else 6.dp, vertical = 4.dp),
     ) {
-        Text(label, style = Type.Label.copy(color = if (active) Ink.Signal else Ink.Chalk), textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.align(Alignment.Center))
+        Text(label, style = Type.Label.copy(color = if (active) Ink.Signal else Ink.Chalk), textAlign = TextAlign.Center, softWrap = false, modifier = Modifier.align(Alignment.Center))
     }
 }
 
@@ -308,7 +323,7 @@ private fun HoldKey(label: String, sizeDp: Int, onChange: (Boolean) -> Unit) {
     val fb = LocalFeedback.current
     var down by remember { mutableStateOf(false) }
     Plate(
-        Modifier.size(sizeDp.dp).padding(top = if (down) 2.dp else 0.dp)
+        Modifier.defaultMinSize(minWidth = sizeDp.dp, minHeight = sizeDp.dp).padding(top = if (down) 2.dp else 0.dp)
             .semantics { role = Role.Button; contentDescription = "$label, hold" }
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); down = true; fb.tick(); onChange(true); waitForUpOrCancellation(); down = false; onChange(false) } },
         texture = com.blarkov.game.ui.theme.Tex.Oxide, fixings = false, pressed = down, contentPadding = PaddingValues(2.dp),

@@ -52,7 +52,7 @@ object Type {
     val Body = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 18.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
     val Label = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 16.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
     /** Smallest size anywhere in the raid: 12 sp. */
-    val Small = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 14.sp, color = Ink.Pewter, fontFeatureSettings = TNUM)
+    val Small = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 14.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
     val Tag = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 12.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
 }
 

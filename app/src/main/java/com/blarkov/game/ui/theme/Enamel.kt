@@ -69,7 +69,12 @@ private fun tile(res: Int): ShaderBrush {
     return remember(bmp) { ShaderBrush(ImageShader(bmp, TileMode.Repeated, TileMode.Repeated)) }
 }
 
-object Tex { const val Enamel = R.drawable.ui_enamel; const val Steel = R.drawable.ui_steel; const val Brass = R.drawable.ui_brass; const val Oxide = R.drawable.ui_oxide }
+object Tex {
+    val Enamel get() = R.drawable.ui_enamel
+    val Steel get() = R.drawable.ui_steel
+    val Brass get() = R.drawable.ui_brass
+    val Oxide get() = R.drawable.ui_oxide
+}
 
 /** Chips to dark steel at the corners, as irregular little polygons (enamel flakes where the plate is bolted). */
 private fun DrawScope.chips(steel: Brush, d: Float) {
@@ -160,7 +165,7 @@ fun EnamelButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.offset(y = dy).matchParent()
+            Modifier.offset(y = dy).matchParentSize()
                 .drawBehind {
                     val r = CornerRadius(Corner.toPx())
                     if (primary) {
@@ -178,8 +183,6 @@ fun EnamelButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
         )
     }
 }
-
-private fun Modifier.matchParent() = this.then(Modifier.fillMaxSize())
 
 /**
  * The tide line. Water rises left to right (or bottom to top) and the waterline is a gentle wave.
@@ -239,7 +242,7 @@ fun GridTray(w: Int, h: Int, cell: Dp, modifier: Modifier = Modifier, content: @
         modifier.size(cell * w + 4.dp, cell * h + 4.dp).drawBehind {
             val r = CornerRadius(Corner.toPx())
             drawRoundRect(steel, cornerRadius = r)
-            drawRoundRect(Color.Black.copy(alpha = 0.55f), cornerRadius = r)
+            drawRoundRect(Color.Black.copy(alpha = 0.3f), cornerRadius = r)
             val c = cell.toPx(); val o = 2.dp.toPx()
             for (i in 0..w) { val x = o + i * c; drawLine(Color.Black.copy(alpha = 0.85f), Offset(x, o), Offset(x, o + h * c), 1.dp.toPx()); drawLine(Ink.Pewter.copy(alpha = 0.22f), Offset(x + 1.dp.toPx(), o), Offset(x + 1.dp.toPx(), o + h * c), 1.dp.toPx()) }
             for (j in 0..h) { val y = o + j * c; drawLine(Color.Black.copy(alpha = 0.85f), Offset(o, y), Offset(o + w * c, y), 1.dp.toPx()); drawLine(Ink.Pewter.copy(alpha = 0.22f), Offset(o, y + 1.dp.toPx()), Offset(o + w * c, y + 1.dp.toPx()), 1.dp.toPx()) }

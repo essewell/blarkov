@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -85,12 +86,12 @@ private sealed class Src {
 }
 
 /** A tray the drop logic can find: where it is on screen and what is already in it. */
-private class TrayInfo(val name: String, val mine: Boolean, var grid: UiGrid, var origin: Offset = Offset.Zero, var cellPx: Float = 1f)
+private class TrayInfo(val name: String, val mine: Boolean, var grid: UiGrid, var origin: Offset = Offset.Zero, var cellPx: Float = 1f, var cellDp: Float = 36f)
 
 private class Drag(val stack: ItemStack, val src: Src, val grab: Offset, var pos: Offset, var rotated: Boolean)
 
-private val CellSize = 32.dp
-private val SlotSize = 56.dp
+private const val MaxCellDp = 44f
+private const val MinCellDp = 28f
 
 /**
  * Loot screen over the raid (the raid keeps running underneath). Two plates, two trays side by side: what you are
@@ -113,8 +114,6 @@ private fun LootContent(loot: LootState, session: RaidSession) {
     var drag by remember { mutableStateOf<Drag?>(null) }
     var panelOrigin by remember { mutableStateOf(Offset.Zero) }
     val trays = remember { HashMap<String, TrayInfo>() }
-    val cell = CellSize
-    val density = LocalDensity.current
 
     // The overlay takes every touch so the raid's sticks underneath stop reacting.
     Box(
@@ -122,12 +121,16 @@ private fun LootContent(loot: LootState, session: RaidSession) {
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }
             .onGloballyPositioned { panelOrigin = it.positionInRoot() },
     ) {
-        Row(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
+        // One cell size for every tray, so an item keeps its size when it crosses over: as large as the width allows.
+        val rigW = loot.player.grids.firstOrNull { it.name == "Rig" }?.w ?: 0
+        val bagW = loot.player.grids.firstOrNull { it.name == "Backpack" }?.w ?: 0
+        val rightW = (maxWidth - 8.dp).value * 1.7f / 2.45f - 28f
+        val cell = ((rightW - 40f) / (4.5f + maxOf(rigW, 2) + bagW)).coerceIn(MinCellDp, MaxCellDp).dp
+        val slotSize = cell * 1.5f
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // ── Left: what you are looting ─────────────────────────────────
-            Plate(Modifier.weight(0.9f).fillMaxHeight(), contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
+            Plate(Modifier.weight(0.75f).fillMaxHeight(), contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(loot.title, style = Type.Heading)
                     when {
@@ -137,7 +140,7 @@ private fun LootContent(loot: LootState, session: RaidSession) {
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 for (chunk in loot.bodySlots.chunked(3)) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     for ((slot, st) in chunk) SlotTile(
-                                        slot.label(), st, SlotSize,
+                                        slot.label(), st, slotSize,
                                         onTap = { fb.rustle(); session.send(Cmd.Take(st)) }, onHold = { sheet = st to Src.Body },
                                     )
                                 }
@@ -154,7 +157,7 @@ private fun LootContent(loot: LootState, session: RaidSession) {
                                 loot.containerItems.isEmpty() -> "Nothing here"
                                 else -> "Tap to take. Drag to place. Hold for details."
                             }
-                            Text(state, style = Type.Small.copy(color = if (loot.searching) Ink.Chalk else Ink.Pewter))
+                            Text(state, style = Type.Small)
                             if (loot.searching) TideGauge(
                                 if (loot.searchTotal == 0) 0f else loot.searchDone / loot.searchTotal.toFloat(),
                                 Modifier.fillMaxWidth().height(14.dp),
@@ -168,7 +171,7 @@ private fun LootContent(loot: LootState, session: RaidSession) {
             }
 
             // ── Right: your kit ────────────────────────────────────────────
-            Plate(Modifier.weight(1.5f).fillMaxHeight(), contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
+            Plate(Modifier.weight(1.7f).fillMaxHeight(), contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text("You", style = Type.Heading)
@@ -187,24 +190,31 @@ private fun LootContent(loot: LootState, session: RaidSession) {
                         }
                     }
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        fun mine(name: String) = loot.player.grids.firstOrNull { it.name == name }
+                        // Three tall columns, so nothing needs scrolling at 16:9 and the thumb reaches all of it.
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             for (chunk in listOf(listOf(Slot.PRIMARY, Slot.HOLSTER, Slot.ARMOR), listOf(Slot.HELMET, Slot.RIG, Slot.BACKPACK))) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    for (s in chunk) SlotTile(s.label(), loot.player.slots[s], SlotSize, onTap = onMine, onHold = { st -> sheet = st to Src.Mine(null) })
+                                    for (s in chunk) SlotTile(s.label(), loot.player.slots[s], slotSize, onTap = onMine, onHold = { st -> sheet = st to Src.Mine(null) })
                                 }
                             }
-                            for (g in loot.player.grids.filter { it.name != "Backpack" }) MyTray(g, trays, cell, drag, panelOrigin, session, fb, onMine, { drag = it }, { drag = null }) { sheet = it }
+                            mine("Pockets")?.let { MyTray(it, trays, cell, drag, panelOrigin, session, fb, onMine, { d -> drag = d }, { drag = null }) { sheet = it } }
                         }
-                        loot.player.grids.firstOrNull { it.name == "Backpack" }?.let { g ->
-                            Column(Modifier.verticalScroll(rememberScrollState())) { MyTray(g, trays, cell, drag, panelOrigin, session, fb, onMine, { drag = it }, { drag = null }) { sheet = it } }
+                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            mine("Rig")?.let { MyTray(it, trays, cell, drag, panelOrigin, session, fb, onMine, { d -> drag = d }, { drag = null }) { sheet = it } }
+                            mine("Secure")?.let { MyTray(it, trays, cell, drag, panelOrigin, session, fb, onMine, { d -> drag = d }, { drag = null }) { sheet = it } }
+                        }
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            mine("Backpack")?.let { MyTray(it, trays, cell, drag, panelOrigin, session, fb, onMine, { d -> drag = d }, { drag = null }) { sheet = it } }
                         }
                     }
                 }
             }
         }
+        }
 
         // ── The dragged item and where it would land ───────────────────────
-        drag?.let { d -> DragLayer(d, trays, cell, panelOrigin) }
+        drag?.let { d -> DragLayer(d, trays, cellForDrag(d, trays), panelOrigin) }
 
         // ── Item sheet ─────────────────────────────────────────────────────
         sheet?.let { (st, src) ->
@@ -265,6 +275,7 @@ private fun LootTray(
     val fb = LocalFeedback.current
     val info = remember(key) { TrayInfo(grid.name, mine, grid).also { registry[key] = it } }
     info.grid = grid
+    info.cellDp = cell.value
     DisposableEffect(key) { onDispose { registry.remove(key) } }
     val items by rememberUpdatedState(grid.items)
     val tap by rememberUpdatedState(onTap)
@@ -314,7 +325,7 @@ private fun LootTray(
                             val ev = awaitPointerEvent(PointerEventPass.Main)
                             if (ev.changes.any { it.id != down.id && it.changedToDown() }) { d.rotated = !d.rotated; fb.tick(); ev.changes.forEach { it.consume() }; startL(Drag(d.stack, d.src, d.grab, d.pos, d.rotated)); continue }
                             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!ch.pressed) { ch.consume(); break }
+                            if (!ch.pressed) { d.pos = info.origin - origin + ch.position; startL(Drag(d.stack, d.src, d.grab, d.pos, d.rotated)); ch.consume(); break }
                             val moved = Drag(d.stack, d.src, d.grab, info.origin - origin + ch.position, d.rotated)
                             d.pos = moved.pos
                             startL(moved)
@@ -358,6 +369,9 @@ private fun finishDrag(d: Drag, trays: Map<String, TrayInfo>, session: RaidSessi
         !t.mine && d.src is Src.Mine -> { fb.thunk(); session.send(Cmd.Put(d.stack)) }
     }
 }
+
+/** The dragged item is drawn at the size of the tray it was lifted from. */
+private fun cellForDrag(d: Drag, trays: Map<String, TrayInfo>): androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(trays.values.firstOrNull { t -> t.grid.items.any { it.stack === d.stack } }?.cellDp ?: 36f)
 
 @Composable
 private fun DragLayer(d: Drag, trays: Map<String, TrayInfo>, cell: Dp, panelOrigin: Offset) {
