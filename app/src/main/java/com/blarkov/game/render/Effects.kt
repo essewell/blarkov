@@ -1,0 +1,251 @@
+package com.blarkov.game.render
+
+import com.blarkov.game.core.Caliber
+import com.blarkov.game.core.Fx
+import com.blarkov.game.core.Surface
+import com.blarkov.game.core.Weather
+import com.blarkov.game.core.World
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.sin
+import kotlin.random.Random
+
+/** A fixed number of things with [fields] floats each. A full pool replaces its oldest. No allocation after construction. */
+class Pool(val capacity: Int, private val fields: Int) {
+    val data = FloatArray(capacity * fields)
+    private var next = 0
+    var used = 0
+        private set
+
+    /** Index in [data] of a free or the oldest entry, cleared. */
+    fun take(): Int {
+        val i = next * fields
+        next = (next + 1) % capacity
+        used = maxOf(used, if (next == 0) capacity else next)
+        data.fill(0f, i, i + fields)
+        return i
+    }
+
+    inline fun each(f: (Int) -> Unit) { for (n in 0 until used) f(at(n)) }
+    fun at(n: Int) = n * fields
+}
+
+/**
+ * Everything short-lived: smoke, dust, sparks, chips, spent cases, tracers, flashes, and the marks they leave.
+ * Fed by simulation events, holds no GL objects, so it survives a lost context.
+ */
+class Effects(private val grid: RayGrid) {
+    /** life, total, x, y, z, vx, vy, vz, size, growth, r, g, b, opacity, kind, seed */
+    val particles = Pool(420, 16)
+    /** life, x0, y0, x1, y1 */
+    val tracers = Pool(48, 5)
+    /** life, x, y, angle, strength, seed */
+    val flashes = Pool(10, 6)
+    /** kind, x, y, angle, half length, half width, r, g, b, seed, strength, age */
+    val marks = Pool(360, 12)
+    /** delay, x, y, z, vx, vy, vz, angle, spin, kind (0 brass, 1 shell), age */
+    val cases = Pool(140, 11)
+    /** life, x, y, strength: a sound heard from something out of sight */
+    val pings = Pool(12, 4)
+    var hitMarker = 0f; private set
+    var hitKill = false; private set
+    var hitArmor = false; private set
+    var hurt = 0f; private set
+    var hurtAngle = 0f; private set
+    private val rng = Random(3)
+
+    private fun r(a: Float, b: Float) = a + rng.nextFloat() * (b - a)
+
+    fun consume(w: World, actors: ActorViews, camera: Camera, dt: Float) {
+        for (i in 0 until w.fx.size) when (val f = w.fx[i]) {
+            is Fx.Shot -> shot(f, w, actors, camera)
+            is Fx.Tracer -> tracer(f, actors)
+            is Fx.Impact -> impact(f)
+            is Fx.Blood -> blood(f)
+            is Fx.Eject -> eject(f, actors)
+            is Fx.Footstep -> { actors.byId(f.actorId)?.footstep(f.leftFoot); step(f, w) }
+            is Fx.BodyFall -> { dust(f.x, f.y, f.surface, 9, 0.9f); if (f.actorId == w.player.id) camera.addTrauma(0.6f) }
+            is Fx.DoorEvent -> dust(f.x + 0.5f, f.y + 0.5f, Surface.TIMBER, 3, 0.4f)
+            is Fx.HitMarker -> { hitMarker = HIT_SEC; hitKill = f.kill; hitArmor = f.armor }
+            is Fx.PlayerHurt -> { hurt = minOf(1f, hurt + 0.35f + f.amount / 60f); hurtAngle = f.fromAngle; camera.addTrauma(0.3f + f.amount / 120f) }
+            is Fx.NearMiss -> camera.addTrauma(0.12f)
+            else -> {}
+        }
+        step(dt)
+    }
+
+    private fun shot(f: Fx.Shot, w: World, actors: ActorViews, camera: Camera) {
+        val v = actors.byId(f.shooterId)
+        v?.fired()
+        val x = v?.muzzleX ?: f.x; val y = v?.muzzleY ?: f.y
+        val strength = (f.loud / 45f).coerceIn(0.35f, 1.3f)
+        val i = flashes.take(); val d = flashes.data
+        d[i] = FLASH_SEC; d[i + 1] = x; d[i + 2] = y; d[i + 3] = f.angle; d[i + 4] = strength; d[i + 5] = rng.nextFloat()
+        repeat(5) {
+            val s = r(0.4f, 2.6f)
+            puff(x, y, 1.2f, cos(f.angle) * s + r(-0.3f, 0.3f), sin(f.angle) * s + r(-0.3f, 0.3f), 0.25f, r(0.5f, 1.3f), r(0.10f, 0.2f), 0.75f, 0.42f, 0.43f, 0.42f, 0.17f)
+        }
+        repeat(3) { spark(x, y, f.angle + r(-0.35f, 0.35f), r(6f, 13f), r(0.05f, 0.11f), 1f, 0.72f, 0.35f) }
+        if (f.byPlayer) { camera.addTrauma(0.16f + strength * 0.13f); camera.kick(f.angle + PI_F, 0.05f + 0.06f * strength) }
+        else if (!grid.sees(w.player.x, w.player.y, f.x, f.y)) ping(f.x, f.y, 1f)
+    }
+
+    private fun tracer(f: Fx.Tracer, actors: ActorViews) {
+        var x0 = f.x0; var y0 = f.y0
+        val v = actors.byId(f.shooterId)
+        if (v != null) {
+            // The bullet starts inside the drawn gun; show it from the muzzle on.
+            val dx = f.x1 - f.x0; val dy = f.y1 - f.y0; val len = hypotF(dx, dy)
+            val from = hypotF(f.x0 - v.x, f.y0 - v.y)
+            val cut = v.muzzleDist - from
+            if (cut >= len) return
+            if (cut > 0f) { x0 += dx / len * cut; y0 += dy / len * cut }
+        }
+        val i = tracers.take(); val d = tracers.data
+        d[i] = TRACER_SEC; d[i + 1] = x0; d[i + 2] = y0; d[i + 3] = f.x1; d[i + 4] = f.y1
+    }
+
+    private fun impact(f: Fx.Impact) {
+        // Bullets stop at the tile edge, but walls are drawn thinner than a tile: carry the hit to what is seen.
+        val x = f.x + cos(f.angle) * WALL_INSET; val y = f.y + sin(f.angle) * WALL_INSET
+        val back = f.angle + PI_F
+        val metal = f.surface == Surface.METAL
+        val c = dustColor(f.surface)
+        val i = marks.take(); val d = marks.data
+        d[i] = MARK_HOLE; d[i + 1] = x; d[i + 2] = y; d[i + 3] = f.angle; val s = r(0.06f, 0.1f); d[i + 4] = s; d[i + 5] = s
+        d[i + 6] = c * 0.5f; d[i + 7] = c * 0.49f; d[i + 8] = c * 0.46f; d[i + 9] = rng.nextFloat() * 50f; d[i + 10] = 0.9f
+        repeat(if (metal) 9 else 3) { spark(x, y, back + r(-1.1f, 1.1f), r(3f, 11f), r(0.08f, 0.22f), 1f, 0.75f, 0.4f) }
+        if (!metal) repeat(5) {
+            val a = back + r(-0.9f, 0.9f); val v = r(0.6f, 3f)
+            puff(x, y, 1.1f, cos(a) * v, sin(a) * v, 0.2f, r(0.4f, 1.1f), r(0.08f, 0.17f), 0.8f, c, c * 0.97f, c * 0.9f, 0.45f)
+        }
+        repeat(if (f.surface == Surface.TIMBER) 6 else 4) { chip(x, y, back + r(-1f, 1f), f.surface) }
+    }
+
+    private fun blood(f: Fx.Blood) {
+        if (f.blocked) { repeat(4) { spark(f.x, f.y, f.angle + PI_F + r(-1f, 1f), r(3f, 8f), r(0.06f, 0.14f), 1f, 0.8f, 0.5f) }; return }
+        val len = r(0.35f, 0.75f)
+        val i = marks.take(); val d = marks.data
+        d[i] = MARK_BLOOD; d[i + 1] = f.x + cos(f.angle) * (0.35f + len * 0.6f); d[i + 2] = f.y + sin(f.angle) * (0.35f + len * 0.6f); d[i + 3] = f.angle + r(-0.2f, 0.2f)
+        d[i + 4] = len; d[i + 5] = len * 0.55f; setBlood(d, i + 6); d[i + 9] = rng.nextFloat() * 50f; d[i + 10] = 0.95f
+        repeat(4) { val a = f.angle + r(-0.4f, 0.4f); val v = r(1f, 4f); puff(f.x, f.y, 1.2f, cos(a) * v, sin(a) * v, 0f, r(0.18f, 0.4f), r(0.05f, 0.11f), 0.5f, 0.17f, 0.014f, 0.016f, 0.55f) }
+    }
+
+    private fun setBlood(d: FloatArray, i: Int) { d[i] = 0.115f; d[i + 1] = 0.009f; d[i + 2] = 0.010f }
+
+    /** A pool that spreads from under a body. */
+    fun pool(x: Float, y: Float) {
+        val i = marks.take(); val d = marks.data
+        d[i] = MARK_POOL; d[i + 1] = x; d[i + 2] = y; d[i + 3] = r(0f, 6f); val s = r(0.75f, 1.05f); d[i + 4] = s; d[i + 5] = s * r(0.75f, 1f)
+        setBlood(d, i + 6); d[i + 9] = rng.nextFloat() * 50f; d[i + 10] = 0.96f
+    }
+
+    private fun eject(f: Fx.Eject, actors: ActorViews) {
+        val v = actors.byId(f.shooterId)
+        val i = cases.take(); val d = cases.data
+        val s = r(1.6f, 2.7f)
+        d[i] = f.delaySec; d[i + 1] = v?.ejectX ?: f.x; d[i + 2] = v?.ejectY ?: f.y; d[i + 3] = 1.25f
+        d[i + 4] = cos(f.angle + r(-0.25f, 0.25f)) * s; d[i + 5] = sin(f.angle + r(-0.25f, 0.25f)) * s; d[i + 6] = r(0.8f, 2f)
+        d[i + 7] = r(0f, 6f); d[i + 8] = r(-26f, 26f); d[i + 9] = if (f.caliber == Caliber.C12) 1f else 0f
+    }
+
+    private fun step(f: Fx.Footstep, w: World) {
+        val wet = w.mood.weather == Weather.RAIN && !f.indoors
+        val a = w.actors.firstOrNullById(f.actorId)
+        val angle = a?.moveAngle ?: 0f
+        if (f.surface == Surface.MUD || f.surface == Surface.GRASS && wet) {
+            val i = marks.take(); val d = marks.data
+            val side = if (f.leftFoot) -FOOT_SIDE else FOOT_SIDE
+            d[i] = MARK_FOOT; d[i + 1] = f.x - sin(angle) * side; d[i + 2] = f.y + cos(angle) * side; d[i + 3] = angle; d[i + 4] = 0.19f; d[i + 5] = 0.07f
+            d[i + 6] = 0.035f; d[i + 7] = 0.030f; d[i + 8] = 0.022f; d[i + 9] = rng.nextFloat() * 50f; d[i + 10] = if (f.surface == Surface.MUD) 0.55f else 0.3f
+        }
+        if (f.surface == Surface.SHALLOW_WATER || wet) ripple(f.x, f.y, if (wet) 0.22f else 0.5f) else dust(f.x, f.y, f.surface, 1, 0.25f)
+        if (!f.byPlayer && !grid.sees(w.player.x, w.player.y, f.x, f.y) && hypotF(f.x - w.player.x, f.y - w.player.y) < STEP_HEARD) ping(f.x, f.y, 0.45f)
+    }
+
+    private fun ping(x: Float, y: Float, strength: Float) { val i = pings.take(); val d = pings.data; d[i] = PING_SEC; d[i + 1] = x; d[i + 2] = y; d[i + 3] = strength }
+
+    private fun dustColor(s: Surface) = when (s) {
+        Surface.MUD -> 0.10f; Surface.GRASS -> 0.12f; Surface.GRAVEL -> 0.24f; Surface.CONCRETE -> 0.33f
+        Surface.TIMBER -> 0.20f; Surface.METAL -> 0.2f; Surface.SHALLOW_WATER -> 0.3f
+    }
+
+    private fun dust(x: Float, y: Float, s: Surface, n: Int, strength: Float) {
+        val c = dustColor(s)
+        repeat(n) { val a = r(0f, 6.28f); val v = r(0.1f, 0.9f) * strength; puff(x + cos(a) * 0.1f, y + sin(a) * 0.1f, 0.1f, cos(a) * v, sin(a) * v, 0.1f, r(0.5f, 1.2f), r(0.1f, 0.22f), 0.45f, c, c * 0.96f, c * 0.88f, 0.22f * strength) }
+    }
+
+    private fun put(kind: Float, x: Float, y: Float, z: Float, vx: Float, vy: Float, vz: Float, life: Float, size: Float, grow: Float, cr: Float, cg: Float, cb: Float, a: Float) {
+        val i = particles.take(); val d = particles.data
+        d[i] = life; d[i + 1] = life; d[i + 2] = x; d[i + 3] = y; d[i + 4] = z; d[i + 5] = vx; d[i + 6] = vy; d[i + 7] = vz; d[i + 8] = size; d[i + 9] = grow
+        d[i + 10] = cr; d[i + 11] = cg; d[i + 12] = cb; d[i + 13] = a; d[i + 14] = kind; d[i + 15] = rng.nextFloat() * 50f
+    }
+
+    fun puff(x: Float, y: Float, z: Float, vx: Float, vy: Float, vz: Float, life: Float, size: Float, grow: Float, cr: Float, cg: Float, cb: Float, a: Float) = put(PUFF, x, y, z, vx, vy, vz, life, size, grow, cr, cg, cb, a)
+    private fun spark(x: Float, y: Float, a: Float, v: Float, life: Float, cr: Float, cg: Float, cb: Float) = put(SPARK, x, y, 1f, cos(a) * v, sin(a) * v, 0f, life, 0.014f, 0f, cr, cg, cb, 1f)
+    private fun ripple(x: Float, y: Float, size: Float) = put(RIPPLE, x, y, 0f, 0f, 0f, 0f, 0.6f, size, 0f, 0.5f, 0.55f, 0.55f, 0.35f)
+    private fun chip(x: Float, y: Float, a: Float, s: Surface) {
+        val c = dustColor(s); val v = r(1f, 4.5f)
+        put(CHIP, x, y, 1.1f, cos(a) * v, sin(a) * v, r(0.5f, 2.5f), r(0.8f, 2.2f), r(0.014f, 0.034f), 0f, c, c * 0.93f, c * 0.82f, 1f)
+    }
+
+    private fun step(dt: Float) {
+        hitMarker = (hitMarker - dt).coerceAtLeast(0f); hurt = (hurt - dt * 0.8f).coerceAtLeast(0f)
+        val slow = exp(-3.2f * dt)
+        val p = particles.data
+        particles.each { i ->
+            if (p[i] > 0f) {
+                p[i] -= dt
+                p[i + 2] += p[i + 5] * dt; p[i + 3] += p[i + 6] * dt
+                p[i + 8] += p[i + 9] * dt
+                if (p[i + 14] == CHIP) {
+                    p[i + 7] -= GRAVITY * dt; p[i + 4] += p[i + 7] * dt
+                    if (p[i + 4] < 0f) { p[i + 4] = 0f; p[i + 7] *= -0.35f; p[i + 5] *= 0.45f; p[i + 6] *= 0.45f }
+                } else if (p[i + 14] == PUFF) { p[i + 5] *= slow; p[i + 6] *= slow; p[i + 9] *= slow }
+            }
+        }
+        val c = cases.data
+        cases.each { i ->
+            if (c[i] > 0f) c[i] -= dt
+            else if (c[i + 10] < CASE_REST_SEC) {
+                c[i + 10] += dt
+                c[i + 6] -= GRAVITY * dt; c[i + 3] += c[i + 6] * dt
+                val nx = c[i + 1] + c[i + 4] * dt; val ny = c[i + 2] + c[i + 5] * dt
+                if (grid.sees(c[i + 1], c[i + 2], nx, ny)) { c[i + 1] = nx; c[i + 2] = ny } else { c[i + 4] *= -0.4f; c[i + 5] *= -0.4f }
+                c[i + 7] += c[i + 8] * dt
+                if (c[i + 3] < 0f) { c[i + 3] = 0f; c[i + 6] *= -0.42f; c[i + 4] *= 0.5f; c[i + 5] *= 0.5f; c[i + 8] *= 0.5f }
+            }
+        }
+        val t = tracers.data; tracers.each { t[it] -= dt }
+        val f = flashes.data; flashes.each { f[it] -= dt }
+        val g = pings.data; pings.each { g[it] -= dt }
+        val m = marks.data; marks.each { m[it + 11] += dt }
+    }
+
+    companion object {
+        const val PUFF = 2f
+        const val SPARK = 5f
+        const val RIPPLE = 6f
+        /** Chips are solid, so they are drawn and lit with the ground, not over the picture. */
+        const val CHIP = 100f
+        const val MARK_BLOOD = 0f
+        const val MARK_POOL = 1f
+        const val MARK_HOLE = 2f
+        const val MARK_FOOT = 4f
+        const val MARK_ZONE = 5f
+        const val MARK_SOLID = 6f
+        const val FLASH_SEC = 0.055f
+        const val TRACER_SEC = 0.07f
+        const val HIT_SEC = 0.28f
+        const val PING_SEC = 0.9f
+        const val POOL_GROW_SEC = 14f
+        /** From the tile edge to the drawn face of a wall. */
+        private const val WALL_INSET = (1f - MapField.WALL_THICK) / 2f
+        private const val GRAVITY = 9.8f
+        private const val CASE_REST_SEC = 2.5f
+        private const val FOOT_SIDE = 0.12f
+        private const val STEP_HEARD = 9f
+    }
+}
+
+fun List<com.blarkov.game.core.Actor>.firstOrNullById(id: Int): com.blarkov.game.core.Actor? { for (i in indices) if (this[i].id == id) return this[i]; return null }

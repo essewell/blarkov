@@ -1,0 +1,95 @@
+package com.blarkov.game.render
+
+import com.blarkov.game.core.Door
+import com.blarkov.game.core.GameMap
+import com.blarkov.game.core.Mood
+import com.blarkov.game.core.Tile
+import com.blarkov.game.core.Weather
+import com.blarkov.game.core.World
+import kotlin.math.abs
+
+/** The picture's own memory: camera, people, effects, doors in motion, roofs fading. Holds no GL objects, so it outlives a lost context. */
+class RaidScene(val map: GameMap) {
+    val field = MapField(map)
+    val grid = RayGrid(map)
+    val camera = Camera()
+    val actors = ActorViews()
+    val effects = Effects(grid)
+    val doors = map.doors.values.map { DoorView(it) }.toTypedArray()
+    val roofShown = FloatArray(map.roofs.size) { 1f }
+
+    /** A door leaf turning on its hinge. The art is one tile long, hinge at the pivot, leaf toward +x. */
+    inner class DoorView(val door: Door) {
+        /** True when the wall runs east to west. */
+        private val across = wall(door.x - 1, door.y) || wall(door.x + 1, door.y)
+        val hingeX = if (across) door.x + HINGE_IN else door.x + 0.5f
+        val hingeY = if (across) door.y + 0.5f else door.y + HINGE_IN
+        private var side = 1f
+        private var swing = if (door.open) 1f else 0f
+        val angle get() = (if (across) 0f else PI_F / 2f) + side * swing * SWING_RAD
+
+        fun step(w: World, dt: Float) {
+            val to = if (door.open) 1f else 0f
+            if (swing == to) return
+            if (swing == 0f) awayFromNearest(w)
+            swing = if (to > swing) minOf(to, swing + dt * SWING_RATE) else maxOf(to, swing - dt * SWING_RATE)
+        }
+
+        /** It swings away from whoever is nearest, normally the one who opened it. */
+        private fun awayFromNearest(w: World) {
+            var best = Float.MAX_VALUE
+            for (i in 0 until w.actors.size) {
+                val a = w.actors[i]
+                val d = hypotF(a.x - door.x - 0.5f, a.y - door.y - 0.5f)
+                if (d >= best) continue
+                best = d
+                side = if (across) (if (a.y < door.y + 0.5f) 1f else -1f) else (if (a.x < door.x + 0.5f) -1f else 1f)
+            }
+        }
+    }
+
+    private fun wall(x: Int, y: Int) = when (map[x, y]) { Tile.WALL, Tile.WALL_WOOD, Tile.WINDOW -> true; else -> false }
+
+    fun beforeStep(w: World) = actors.remember(w)
+
+    /** Call after every simulation step and before the events are cleared. */
+    fun afterStep(w: World, dt: Float) {
+        grid.refresh()
+        val far = sightRange(w.mood)
+        for (i in 0 until w.actors.size) actors.of(w.actors[i]).step(w, grid, effects, far, dt)
+        effects.consume(w, actors, camera, dt)
+        for (d in doors) d.step(w, dt)
+        val p = w.player
+        val under = map.indoors(p.x, p.y) || inDoorway(p.x, p.y)
+        for (i in roofShown.indices) {
+            val r = map.roofs[i]
+            val inside = under && p.x > r.x - UNDER_EAVES && p.x < r.x + r.w + UNDER_EAVES && p.y > r.y - UNDER_EAVES && p.y < r.y + r.h + UNDER_EAVES
+            roofShown[i] = (roofShown[i] + (if (inside) -dt else dt) * ROOF_RATE).coerceIn(0f, 1f)
+        }
+    }
+
+    /** At an open door the roof already lifts, so you see the room before you step in. */
+    private fun inDoorway(x: Float, y: Float): Boolean {
+        for (d in doors) if (d.door.open && abs(d.door.x + 0.5f - x) < DOORWAY && abs(d.door.y + 0.5f - y) < DOORWAY) return true
+        return false
+    }
+
+    /** [alpha] is how far real time is between the last two simulation steps. */
+    fun frame(w: World, aiming: Boolean, alpha: Float, dt: Float) {
+        for (i in 0 until w.actors.size) actors.of(w.actors[i]).frame(alpha)
+        val p = actors.of(w.player)
+        camera.update(p.x, p.y, p.aim, aiming, w.player.speedNow > SPRINT_ZOOM_SPEED, RenderConfig.shake, dt)
+    }
+
+    companion object {
+        /** How far a person can be made out. Haze and dark do the rest. */
+        fun sightRange(m: Mood) = when (m.weather) { Weather.FRET -> 12f; Weather.RAIN -> 30f; Weather.NIGHT -> 24f; Weather.HAZE, Weather.DUSK -> 40f }
+        private const val HINGE_IN = 0.03f
+        private const val SWING_RAD = 1.75f
+        private const val SWING_RATE = 4.5f
+        private const val UNDER_EAVES = 1.2f
+        private const val DOORWAY = 1.3f
+        private const val ROOF_RATE = 3.5f
+        private const val SPRINT_ZOOM_SPEED = 3.6f
+    }
+}

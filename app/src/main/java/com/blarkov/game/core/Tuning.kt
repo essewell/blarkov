@@ -25,9 +25,10 @@ object Tuning {
     /** A raid left after this long, or with this much XP, counts as survived rather than left early. */
     const val SURVIVE_TIME_SEC = 420f
     const val SURVIVE_XP = 300
-    const val STRIDE_CREEP = 0.55f
-    const val STRIDE_WALK = 0.8f
-    const val STRIDE_SPRINT = 1.15f
+    // People are drawn 1.45x their model size (art bible, section 2), so a step of the model covers 1.45x as much ground.
+    const val STRIDE_CREEP = 0.55f * 1.45f
+    const val STRIDE_WALK = 0.8f * 1.45f
+    const val STRIDE_SPRINT = 1.15f * 1.45f
     /** Carried kg where a footstep stops being light. */
     const val LOAD_MEDIUM_KG = 10f
 
