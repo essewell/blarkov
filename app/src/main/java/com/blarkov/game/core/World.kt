@@ -670,7 +670,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         if (extractingAt !== e) { extractingAt = e; extractTimer = 0f }
         extractTimer += dt
         if (extractTimer >= extractSeconds) {
-            status = if (time >= 7 * 60f || xp >= 300) RaidStatus.SURVIVED else RaidStatus.RUN_THROUGH
+            status = if (time >= Tuning.SURVIVE_TIME_SEC || xp >= Tuning.SURVIVE_XP) RaidStatus.SURVIVED else RaidStatus.RUN_THROUGH
             if (status == RaidStatus.SURVIVED) xp += 300
         }
     }

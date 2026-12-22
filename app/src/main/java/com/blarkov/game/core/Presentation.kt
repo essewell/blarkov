@@ -46,7 +46,7 @@ enum class DeathFall {
     companion object {
         /** [aim] is where the victim faced; [shotAngle] the direction the bullet travelled (null: bled out). */
         fun of(aim: Float, shotAngle: Float?): DeathFall {
-            if (shotAngle == null) return BACK
+            if (shotAngle == null) return SIDE
             val fromFront = World.angleDiff(shotAngle, aim + PI.toFloat())
             return when {
                 fromFront < Tuning.FALL_BACK_ARC_RAD -> BACK

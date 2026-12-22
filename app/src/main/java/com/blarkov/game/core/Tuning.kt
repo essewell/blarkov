@@ -20,6 +20,11 @@ object Tuning {
     const val SWITCH_NOISE_RADIUS = 25f
 
     /** Distance moved per footstep, by gait. */
+    /** Moving faster than this multiple of walking speed counts as a sprint gait. */
+    const val SPRINT_GAIT_FACTOR = 1.05f
+    /** A raid left after this long, or with this much XP, counts as survived rather than left early. */
+    const val SURVIVE_TIME_SEC = 420f
+    const val SURVIVE_XP = 300
     const val STRIDE_CREEP = 0.55f
     const val STRIDE_WALK = 0.8f
     const val STRIDE_SPRINT = 1.15f

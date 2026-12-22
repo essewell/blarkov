@@ -134,7 +134,7 @@ class Actor(val id: Int, val name: String, val faction: Faction, var x: Float, v
     val reloading get() = reloadLeft > 0f
     val reloadFrac get() = if (reloadLeft > 0f && reloadTotal > 0f) 1f - reloadLeft / reloadTotal else 0f
     val healFrac get() = if (healLeft > 0f && healTotal > 0f) 1f - healLeft / healTotal else 0f
-    val gait get() = when { crouch -> Gait.CREEP; speedNow > Tuning.SPRINT_SPEED -> Gait.SPRINT; else -> Gait.WALK }
+    val gait get() = when { crouch -> Gait.CREEP; speedNow > Tuning.WALK_SPEED * Tuning.SPRINT_GAIT_FACTOR -> Gait.SPRINT; else -> Gait.WALK }
     val healing get() = healLeft > 0f
     val isPlayer get() = faction == Faction.PLAYER
 
