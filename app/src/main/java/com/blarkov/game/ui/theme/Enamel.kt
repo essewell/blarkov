@@ -1,0 +1,342 @@
+package com.blarkov.game.ui.theme
+
+import android.graphics.BitmapFactory
+import android.util.LruCache
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.blarkov.game.R
+import com.blarkov.game.core.ItemStack
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+private val Corner = 3.dp
+
+/** A repeating rendered texture, as a brush. */
+@Composable
+private fun tile(res: Int): ShaderBrush {
+    val bmp = ImageBitmap.imageResource(res)
+    return remember(bmp) { ShaderBrush(ImageShader(bmp, TileMode.Repeated, TileMode.Repeated)) }
+}
+
+object Tex {
+    val Enamel get() = R.drawable.ui_enamel
+    val Steel get() = R.drawable.ui_steel
+    val Brass get() = R.drawable.ui_brass
+    val Oxide get() = R.drawable.ui_oxide
+}
+
+/** Chips to dark steel at the corners, as irregular little polygons (enamel flakes where the plate is bolted). */
+private fun DrawScope.chips(steel: Brush, d: Float) {
+    val spec = listOf(
+        floatArrayOf(0f, 0f, 11f, 0f, 8f, 3f, 5f, 2.5f, 3.5f, 6f, 0f, 9f),
+        floatArrayOf(0f, 0f, 6f, 0f, 4f, 4f, 1.5f, 8f, 0f, 5f),
+    )
+    val corners = listOf(Offset.Zero to (1f to 1f), Offset(size.width, 0f) to (-1f to 1f), Offset(0f, size.height) to (1f to -1f), Offset(size.width, size.height) to (-1f to -1f))
+    corners.forEachIndexed { i, (o, sgn) ->
+        val s = spec[i % 2]
+        val p = Path()
+        var k = 0
+        while (k < s.size) {
+            val x = o.x + s[k] * d * sgn.first; val y = o.y + s[k + 1] * d * sgn.second
+            if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
+            k += 2
+        }
+        p.close()
+        drawPath(p, steel)
+    }
+}
+
+/**
+ * Vitreous enamel plate bolted over whatever is behind it. Real texture, chips at the corners, a fixing in each corner.
+ * Never rounded cards: 3 dp corners.
+ */
+@Composable
+fun Plate(
+    modifier: Modifier = Modifier,
+    texture: Int = Tex.Enamel,
+    deep: Boolean = false,
+    fixings: Boolean = true,
+    pressed: Boolean = false,
+    contentPadding: PaddingValues = PaddingValues(12.dp),
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val enamel = tile(texture)
+    val steel = tile(Tex.Steel)
+    val fix = ImageBitmap.imageResource(R.drawable.ui_fixing)
+    Box(
+        modifier.drawBehind {
+            val r = CornerRadius(Corner.toPx())
+            drawRoundRect(enamel, cornerRadius = r)
+            if (deep) drawRoundRect(Color.Black.copy(alpha = 0.28f), cornerRadius = r)
+            chips(Brush.linearGradient(listOf(Ink.SteelDark, Ink.Steel)), density)
+            drawRoundRect(steel, cornerRadius = r, style = Stroke(1.dp.toPx()), alpha = 0.55f, blendMode = BlendMode.Multiply)
+            drawRoundRect(Ink.Soot.copy(alpha = 0.9f), cornerRadius = r, style = Stroke(1.dp.toPx()))
+            if (pressed) drawRoundRect(Color.Black.copy(alpha = 0.55f), topLeft = Offset(1.dp.toPx(), 1.dp.toPx()), size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), cornerRadius = r, style = Stroke(1.dp.toPx()))
+            else drawRoundRect(Color.White.copy(alpha = 0.10f), topLeft = Offset(1.dp.toPx(), 1.dp.toPx()), size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), cornerRadius = r, style = Stroke(1.dp.toPx()))
+            if (fixings && size.width > 80.dp.toPx() && size.height > 60.dp.toPx()) {
+                val f = 9.dp.toPx(); val m = 5.dp.toPx()
+                for (p in listOf(Offset(m, m), Offset(size.width - m - f, m), Offset(m, size.height - m - f), Offset(size.width - m - f, size.height - m - f))) {
+                    drawImage(fix, dstOffset = androidx.compose.ui.unit.IntOffset(p.x.toInt(), p.y.toInt()), dstSize = androidx.compose.ui.unit.IntSize(f.toInt(), f.toInt()))
+                }
+            }
+        }.padding(contentPadding),
+        content = content,
+    )
+}
+
+/** Count or state, stamped into a small brass tag. Bottom right of an item. */
+@Composable
+fun StampedTag(text: String, modifier: Modifier = Modifier) {
+    val brass = tile(Tex.Brass)
+    Box(
+        modifier.defaultMinSize(minWidth = 14.dp).drawBehind {
+            val r = CornerRadius(2.dp.toPx())
+            drawRoundRect(brass, cornerRadius = r)
+            drawRoundRect(Ink.Soot.copy(alpha = 0.8f), cornerRadius = r, style = Stroke(1.dp.toPx()))
+        }.padding(horizontal = 3.dp, vertical = 1.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, style = Type.Tag.copy(color = Ink.Soot), textAlign = TextAlign.Center, maxLines = 1) }
+}
+
+/** Primary buttons are Signal and there is one per screen; everything else is secondary. At least 48 dp in both directions. */
+@Composable
+fun EnamelButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val fb = LocalFeedback.current
+    LaunchedEffect(pressed) { if (pressed) fb.tick() }
+    val enamel = tile(Tex.Enamel)
+    val dy = if (pressed) 2.dp else 0.dp
+    Box(
+        modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .clickable(interactionSource = src, indication = null, enabled = enabled, role = Role.Button) { fb.thunk(); onClick() }
+            .alpha(if (enabled) 1f else 0.45f),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.offset(y = dy).matchParentSize()
+                .drawBehind {
+                    val r = CornerRadius(Corner.toPx())
+                    if (primary) {
+                        drawRoundRect(Ink.Signal, cornerRadius = r)
+                        drawRoundRect(enamel, cornerRadius = r, alpha = 0.35f, blendMode = BlendMode.Overlay)
+                    } else drawRoundRect(enamel, cornerRadius = r)
+                    drawRoundRect(Ink.Soot, cornerRadius = r, style = Stroke(1.dp.toPx()))
+                    if (!primary) drawRoundRect(Ink.Pewter.copy(alpha = 0.7f), topLeft = Offset(1.5.dp.toPx(), 1.5.dp.toPx()), size = Size(size.width - 3.dp.toPx(), size.height - 3.dp.toPx()), cornerRadius = r, style = Stroke(1.dp.toPx()))
+                    if (pressed) drawRoundRect(Color.Black.copy(alpha = 0.5f), topLeft = Offset(1.dp.toPx(), 1.dp.toPx()), size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), cornerRadius = r, style = Stroke(1.dp.toPx()))
+                },
+        )
+        Text(
+            label, style = Type.Label.copy(color = if (primary) Ink.Soot else Ink.Chalk),
+            modifier = Modifier.offset(y = dy).padding(horizontal = 14.dp, vertical = 8.dp), textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/**
+ * The tide line. Water rises left to right (or bottom to top) and the waterline is a gentle wave.
+ * Carries raid time (full = out of time) and every progress action: searching, extracting, healing.
+ */
+@Composable
+fun TideGauge(frac: Float, modifier: Modifier = Modifier, vertical: Boolean = false, still: Boolean = false) {
+    val reduce = rememberReduceMotion()
+    val phase = remember { Animatable(0f) }
+    LaunchedEffect(reduce, still) {
+        if (reduce || still) return@LaunchedEffect
+        phase.animateTo(1f, androidx.compose.animation.core.infiniteRepeatable(tween(3200, easing = androidx.compose.animation.core.LinearEasing)))
+    }
+    val ph = phase.value
+    Canvas(modifier) {
+        val f = frac.coerceIn(0f, 1f)
+        val r = CornerRadius(2.dp.toPx())
+        drawRoundRect(Ink.Soot, cornerRadius = r)
+        val len = if (vertical) size.height else size.width
+        val cross = if (vertical) size.width else size.height
+        val level = len * f
+        if (f > 0f) {
+            val p = Path()
+            val amp = (cross * 0.07f).coerceAtMost(2.5.dp.toPx())
+            val steps = 24
+            if (vertical) {
+                val top = size.height - level
+                p.moveTo(0f, size.height); p.lineTo(0f, top)
+                for (i in 0..steps) { val x = size.width * i / steps; p.lineTo(x, top + sin((i / steps.toFloat() * 2f + ph * 2f) * PI.toFloat()) * amp) }
+                p.lineTo(size.width, size.height)
+            } else {
+                p.moveTo(0f, 0f); p.lineTo(level, 0f)
+                for (i in 0..steps) { val y = size.height * i / steps; p.lineTo(level + sin((i / steps.toFloat() * 2f + ph * 2f) * PI.toFloat()) * amp, y) }
+                p.lineTo(0f, size.height)
+            }
+            p.close()
+            drawPath(p, Ink.Tide)
+            drawPath(p, Color.White.copy(alpha = 0.12f), style = Stroke(1.dp.toPx()))
+        }
+        // gauge ticks, always visible so the level reads without colour
+        val ticks = 4
+        for (i in 1..ticks) {
+            val t = len * i / (ticks + 1)
+            val tl = cross * if (i == (ticks + 1) / 2 + 1 || ticks % 2 == 0 && i == ticks / 2 + 1) 0.55f else 0.35f
+            if (vertical) drawLine(Ink.Pewter, Offset(size.width - tl, size.height - t), Offset(size.width, size.height - t), 1.dp.toPx())
+            else drawLine(Ink.Pewter, Offset(t, size.height - tl), Offset(t, size.height), 1.dp.toPx())
+        }
+        drawRoundRect(Ink.Pewter.copy(alpha = 0.8f), cornerRadius = r, style = Stroke(1.dp.toPx()))
+    }
+}
+
+/** Sheet-steel tray with pressed cell lines. Children are placed in cell units by the caller. */
+@Composable
+fun GridTray(w: Int, h: Int, cell: Dp, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit = {}) {
+    val steel = tile(Tex.Steel)
+    Box(
+        modifier.size(cell * w + 4.dp, cell * h + 4.dp).drawBehind {
+            val r = CornerRadius(Corner.toPx())
+            drawRoundRect(steel, cornerRadius = r)
+            drawRoundRect(Color.Black.copy(alpha = 0.3f), cornerRadius = r)
+            val c = cell.toPx(); val o = 2.dp.toPx()
+            for (i in 0..w) { val x = o + i * c; drawLine(Color.Black.copy(alpha = 0.85f), Offset(x, o), Offset(x, o + h * c), 1.dp.toPx()); drawLine(Ink.Pewter.copy(alpha = 0.22f), Offset(x + 1.dp.toPx(), o), Offset(x + 1.dp.toPx(), o + h * c), 1.dp.toPx()) }
+            for (j in 0..h) { val y = o + j * c; drawLine(Color.Black.copy(alpha = 0.85f), Offset(o, y), Offset(o + w * c, y), 1.dp.toPx()); drawLine(Ink.Pewter.copy(alpha = 0.22f), Offset(o, y + 1.dp.toPx()), Offset(o + w * c, y + 1.dp.toPx()), 1.dp.toPx()) }
+            drawRoundRect(Ink.Soot, cornerRadius = r, style = Stroke(2.dp.toPx()))
+        }.padding(2.dp),
+        content = content,
+    )
+}
+
+object IconCache {
+    private val cache = LruCache<String, ImageBitmap>(80)
+    fun get(ctx: android.content.Context, id: String): ImageBitmap? {
+        cache.get(id)?.let { return it }
+        val bmp = runCatching { ctx.assets.open("icons/$id.webp").use { BitmapFactory.decodeStream(it) } }.getOrNull()?.asImageBitmap() ?: return null
+        cache.put(id, bmp)
+        return bmp
+    }
+}
+
+@Composable
+fun rememberItemIcon(id: String): ImageBitmap? {
+    val ctx = LocalContext.current
+    return remember(id) { IconCache.get(ctx, id) }
+}
+
+/** The item as it sits in a tray: icon with a small shadow, a wax seal if found this raid, a stamped tag for counts. */
+@Composable
+fun ItemTile(stack: ItemStack, tag: String, modifier: Modifier = Modifier, selected: Boolean = false, lifted: Boolean = false) {
+    val icon = rememberItemIcon(stack.def.id)
+    Box(modifier.drawBehind {
+        if (selected) drawRoundRect(Ink.Chalk, cornerRadius = CornerRadius(2.dp.toPx()), style = Stroke(2.dp.toPx()))
+    }.padding(2.dp)) {
+        if (icon != null) IconImage(icon, stack, if (stack.rotated) 90f else 0f, lifted = lifted)
+        else Text(stack.def.short, style = Type.Small, modifier = Modifier.align(Alignment.Center))
+        if (stack.foundInRaid) WaxSeal(Modifier.align(Alignment.TopStart).padding(1.dp))
+        if (tag.isNotEmpty()) StampedTag(tag, Modifier.align(Alignment.BottomEnd))
+    }
+}
+
+@Composable
+private fun IconImage(icon: ImageBitmap, stack: ItemStack, rot: Float, lifted: Boolean) {
+    // Fit the icon inside the (possibly swapped) footprint; for a turned item, draw it in the unturned frame, then rotate.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val bw = maxWidth; val bh = maxHeight
+        val iw = if (rot == 0f) bw else bh
+        val ih = if (rot == 0f) bh else bw
+        val d = if (lifted) 3.dp else 1.5.dp
+        Box(Modifier.align(Alignment.Center).size(iw, ih).rotate(rot)) {
+            Image(icon, null, Modifier.fillMaxSize().offset(d, d).alpha(0.4f), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Color.Black, BlendMode.SrcIn))
+            Image(icon, stack.def.name, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+        }
+    }
+}
+
+/** Found in raid: a small scalloped wax seal. Shape (scallops) and the dot carry the meaning as well as the colour. */
+@Composable
+fun WaxSeal(modifier: Modifier = Modifier, size: Dp = 9.dp) {
+    Canvas(modifier.size(size)) {
+        val c = Offset(this.size.width / 2, this.size.height / 2)
+        val r = this.size.width / 2
+        val p = Path()
+        val lobes = 8
+        for (i in 0..lobes * 6) {
+            val a = i.toFloat() / (lobes * 6) * 2f * PI.toFloat()
+            val rr = r * (0.82f + 0.18f * cos(a * lobes))
+            val x = c.x + rr * cos(a); val y = c.y + rr * sin(a)
+            if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+        }
+        p.close()
+        drawPath(p, Ink.Oxide)
+        drawPath(p, Ink.Soot, style = Stroke(0.8.dp.toPx()))
+        drawCircle(Ink.Soot.copy(alpha = 0.55f), r * 0.28f, c)
+    }
+}
+
+/**
+ * A modal sheet: a plate that arrives from below in 220 ms, ease-out, no bounce (instant with Remove animations).
+ * Tapping the dim scene behind dismisses it.
+ */
+@Composable
+fun Sheet(onDismiss: () -> Unit, width: Dp = 380.dp, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val reduce = rememberReduceMotion()
+    val a = remember { Animatable(if (reduce) 1f else 0f) }
+    LaunchedEffect(Unit) { if (!reduce) a.animateTo(1f, tween(220, easing = FastOutSlowInEasing)) }
+    Box(
+        Modifier.fillMaxSize().background0(Color.Black.copy(alpha = 0.55f * a.value))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier.graphicsLayer { translationY = (1f - a.value) * 28.dp.toPx(); alpha = a.value }
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+        ) { Plate(Modifier.width(width), deep = true, content = content) }
+    }
+}
+
+private fun Modifier.background0(c: Color) = this.drawBehind { drawRect(c) }
