@@ -392,7 +392,9 @@ void main() {
   float w = fall * seen;
   vec3 dir = vec3(-vL, vA.z) / sqrt(d2 + vA.z * vA.z);
   float lum = dot(vB.rgb, vec3(0.3, 0.5, 0.2)) * w;
-  oColor = vec4(vB.rgb * w * uScale, 0.0);
+  // Noise of one step hides the rings that ten bits would leave in the dark.
+  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+  oColor = vec4(max(vB.rgb * w * uScale + grain / 1023.0 * step(0.0001, w), 0.0), 0.0);
   oDir = vec4(dir * 0.5 + 0.5, 1.0) * lum * uScale;
 }
 """
