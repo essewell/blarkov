@@ -121,7 +121,7 @@ def net_pile(at=(0, 0), rot=0, seed=0, **_):
 
     def z(x, y):
         return np.maximum(0, 1 - (x / 0.45) ** 2 - (y / 0.32) ** 2) ** 0.7 * 0.24 + model.crumple(x, y, 5, 0.04, seed)
-    heap = model.grid((1.0, 0.8), z, mat, 50, (0, 0, 0.0), smooth=80)
+    heap = model.grid((1.0, 0.8), z, mat, 50, (0, 0, 0.0), smooth=80, inside=lambda x, y: (x / 0.5) ** 2 + (y / 0.4) ** 2 < 1.0 - 0.15 * model.crumple(x, y, 3, 1.0, 4))
     rng = np.random.default_rng(seed)
     floats = [model.cylinder(0.035, 0.09, float_mat, (rng.uniform(-0.3, 0.3), rng.uniform(-0.2, 0.2), 0.12), rng.uniform(0, 180),
                              segments=12) for _ in range(5)]
@@ -135,7 +135,7 @@ def sack_stack(at=(0, 0), rot=0, seed=0, **_):
     for i, (x, y, z, a) in enumerate(((-0.22, 0, 0, 6), (0.22, 0.02, 0, -4), (0, 0.0, 0.2, 14), (-0.1, 0.0, 0.4, -9))):
         def lump(xx, yy):
             return np.maximum(0, 1 - (xx / 0.34) ** 2 - (yy / 0.22) ** 2) ** 0.55 * 0.22 + model.crumple(xx, yy, 6, 0.012, seed + i)
-        parts.append(model.grid((0.72, 0.5), lump, sack, 40, (x, y, z), a, smooth=80))
+        parts.append(model.grid((0.72, 0.5), lump, sack, 40, (x, y, z), a, smooth=80, inside=lambda xx, yy: (xx / 0.36) ** 2 + (yy / 0.25) ** 2 < 1.0))
     return model.group(parts, (*at, 0), rot)
 
 

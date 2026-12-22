@@ -1,0 +1,15 @@
+{
+ "name": "box/TOOLBOX_open",
+ "w": 92,
+ "h": 82,
+ "px": 46.0,
+ "py": 58.0,
+ "ppt": 128,
+ "height": 0.25,
+ "anchors": {
+  "center": [
+   0.0,
+   0.0
+  ]
+ }
+}

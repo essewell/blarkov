@@ -1,0 +1,15 @@
+{
+ "name": "prop/sack_stack",
+ "w": 157,
+ "h": 78,
+ "px": 79.0,
+ "py": 39.0,
+ "ppt": 128,
+ "height": 0.6,
+ "anchors": {
+  "center": [
+   0.0,
+   0.0
+  ]
+ }
+}

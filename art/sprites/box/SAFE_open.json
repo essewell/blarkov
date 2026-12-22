@@ -1,0 +1,15 @@
+{
+ "name": "box/SAFE_open",
+ "w": 100,
+ "h": 121,
+ "px": 54.0,
+ "py": 79.0,
+ "ppt": 128,
+ "height": 0.7,
+ "anchors": {
+  "center": [
+   0.0,
+   0.0
+  ]
+ }
+}

@@ -1,0 +1,15 @@
+{
+ "name": "box/DUFFLE_open",
+ "w": 182,
+ "h": 76,
+ "px": 73.0,
+ "py": 38.0,
+ "ppt": 128,
+ "height": 0.4,
+ "anchors": {
+  "center": [
+   0.0,
+   0.0
+  ]
+ }
+}

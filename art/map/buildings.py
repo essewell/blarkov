@@ -131,8 +131,11 @@ def build_roofs(m, win):
         if st['roof'] == 'corrugated':
             ridge = 'x' if r['w'] >= r['h'] else 'y'
             axis = 'y' if ridge == 'x' else 'x'
-            sheet = mats.corrugated(modelled=True, rust=0.6 if st['roof_color'] == 'rust' else 0.35, axis=axis, seed=seed % 9,
-                                    color=None if st['roof_color'] == 'rust' else st['roof_color'], wear=0.5, grime=0.5, **W)
+            def sheet_surf(g, axis=axis, rusty=st['roof_color'] == 'rust', color=st['roof_color']):
+                s = mats.corrugated.surf(g, axis=axis, rust=0.75 if rusty else 0.4, modelled=True, color=None if rusty else color)
+                s.color = g.mix(s.color * 0.62, shade(PAL['silt'], 0.7), 0.25 if rusty else 0.12)   # sun-faded and sooty
+                return s
+            sheet = mats.custom('roof_sheet', sheet_surf, wear=0.55, grime=0.8, seed=seed % 9, **W)
             out += model.roof((bx0, by0, bx1, by1), sheet, rise=st['rise'], ridge=ridge, missing=st['missing'], trim=trim,
                               eave=3.0, seed=seed)
         else:
