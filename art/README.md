@@ -35,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lib import mats, model, render
 
 render.reset()
-model.box((0.6, 0.4, 0.5), mats.painted_steel('bottle', rust=0.4, wear=0.5), bevel=0.015)
+model.box((0.6, 0.4, 0.5), mats.painted_steel(color='bottle', rust=0.4, wear=0.5), bevel=0.015)
 render.floor()                                  # darkens the foot as if it stood on the ground
 render.sprite('prop/locker', height=0.5)
 ```
@@ -59,6 +59,7 @@ render.sprite('prop/locker', height=0.5)
 
 Things that will bite you:
 
+- Material parameters are passed by name: `mats.painted_steel(color='bottle')`.
 - `edge` must be smaller than the thickness of the part, or the whole face counts as an edge and wears off.
 - `space='world'` for ground and buildings (no seams between chunks), the default `'object'` for sprites (the pattern moves with the thing).
 - `join` puts everything into one object space. Give rib and grain materials their `axis` for that space.

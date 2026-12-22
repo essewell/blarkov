@@ -5,3 +5,4 @@
 *.ogg binary
 *.ktx binary
 *.apk binary
+*.json text eol=lf
