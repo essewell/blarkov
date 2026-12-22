@@ -1,0 +1,10 @@
+{
+ "name": "gear/rig_chest",
+ "w": 61,
+ "h": 59,
+ "px": 22.0,
+ "py": 25.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {}
+}
