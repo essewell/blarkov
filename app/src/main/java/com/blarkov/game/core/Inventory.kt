@@ -176,6 +176,16 @@ class Equipment {
     }
 
     /** Grids that loose loot goes into, in preference order. Secure container last and only if asked. */
+    /** The trays the player sees, in screen order. */
+    fun namedGrids(): List<Pair<String, Grid>> = buildList {
+        slots[Slot.RIG]?.grid?.let { add("Rig" to it) }
+        add("Pockets" to pockets)
+        slots[Slot.BACKPACK]?.grid?.let { add("Backpack" to it) }
+        add("Secure" to secure)
+    }
+
+    fun gridNamed(name: String): Grid? = namedGrids().firstOrNull { it.first == name }?.second
+
     fun carryGrids(includeSecure: Boolean = false): List<Grid> = buildList {
         slots[Slot.RIG]?.grid?.let { add(it) }
         add(pockets)

@@ -11,6 +11,7 @@ import com.blarkov.game.core.Placed
 import com.blarkov.game.core.RaidStatus
 import com.blarkov.game.core.Slot
 import com.blarkov.game.core.Spawner
+import com.blarkov.game.core.Words
 import com.blarkov.game.core.World
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +20,10 @@ import java.util.concurrent.ConcurrentLinkedQueue
 /** What the Compose HUD shows. Immutable; published by the game thread ~15 times a second. */
 data class HudState(
     val timeLeft: Int = 0,
+    val timeTotal: Int = 1,
+    /** Where the player faces, radians, world axes (+y south). */
+    val aim: Float = 0f,
+    val exits: List<ExitMark> = emptyList(),
     val area: String = "",
     val hp: List<Float> = List(Part.values().size) { 1f },
     val bleeding: Boolean = false,
@@ -41,6 +46,9 @@ data class HudState(
     val status: RaidStatus = RaidStatus.IN_PROGRESS,
 )
 
+/** One exit for the compass strip: bearing from the player (radians, +y south), distance in tiles. */
+data class ExitMark(val name: String, val open: Boolean, val note: String, val bearing: Float, val tiles: Float)
+
 /** Loot/inventory view. Holds live ItemStack references: the UI only reads them and sends commands back. */
 data class LootState(
     val version: Int = 0,
@@ -52,11 +60,14 @@ data class LootState(
     val bodySlots: List<Pair<Slot, ItemStack>> = emptyList(),
     val bodyGrids: List<UiGrid> = emptyList(),
     val player: PlayerInv = PlayerInv(),
+    /** Items in the open container and how many the search has uncovered so far. */
+    val searchTotal: Int = 0,
+    val searchDone: Int = 0,
 )
 
 data class UiItem(val stack: ItemStack, val x: Int, val y: Int, val w: Int, val h: Int, val label: String, val count: Int)
 data class UiGrid(val name: String, val w: Int, val h: Int, val items: List<UiItem>)
-data class PlayerInv(val slots: Map<Slot, ItemStack> = emptyMap(), val grids: List<UiGrid> = emptyList(), val weight: Float = 0f, val value: Int = 0)
+data class PlayerInv(val slots: Map<Slot, ItemStack> = emptyMap(), val grids: List<UiGrid> = emptyList(), val weight: Float = 0f, val value: Int = 0, val atRisk: Int = 0)
 
 /** Joystick and button state, written from the UI thread, read on the game thread. */
 class InputState {
@@ -77,6 +88,8 @@ sealed class Cmd {
     class Put(val stack: ItemStack) : Cmd()
     class Use(val stack: ItemStack) : Cmd()
     class Secure(val stack: ItemStack) : Cmd()
+    /** Drop an item on an exact cell of one of the player's trays ("Rig", "Pockets", "Backpack", "Secure"), turned or not. */
+    class Place(val stack: ItemStack, val grid: String, val x: Int, val y: Int, val rotated: Boolean) : Cmd()
 }
 
 data class RaidResult(
@@ -145,6 +158,7 @@ class RaidSession(
                 is Cmd.Put -> w.putFromPlayer(c.stack)
                 is Cmd.Use -> w.useItem(c.stack)
                 is Cmd.Secure -> w.toggleSecure(c.stack)
+                is Cmd.Place -> world.player.equipment.gridNamed(c.grid)?.let { g -> w.placeInPlayerGrid(c.stack, g, c.x, c.y, c.rotated) }
             }
         }
         val looting = w.openBox != null || w.openBody != null || invOpen
@@ -180,6 +194,12 @@ class RaidSession(
         val near = w.nearestInteractable()
         _hud.value = HudState(
             timeLeft = w.timeLeft.toInt(),
+            timeTotal = w.raidLength.toInt().coerceAtLeast(1),
+            aim = p.aim,
+            exits = w.map.extracts.map { e ->
+                val state = exitState(w, e)
+                ExitMark(e.name, state == "open", state, kotlin.math.atan2(e.cy - p.y, e.cx - p.x), kotlin.math.hypot(e.cx - p.x, e.cy - p.y))
+            },
             area = w.map.areaAt(p.x, p.y) ?: "Brackwater",
             hp = Part.values().map { p.health[it] / p.health.max[it.ordinal] },
             bleeding = p.health.bleeding,
@@ -196,20 +216,18 @@ class RaidSession(
             interactKey = near?.key,
             extractName = w.extractingAt?.name,
             extractFrac = (w.extractTimer / w.extractSeconds).coerceIn(0f, 1f),
-            extracts = w.map.extracts.map { e ->
-                val state = when {
-                    w.extractActive[e.id] != true -> "closed"
-                    e.kind == ExtractKind.POWER && !w.powerOn -> "needs power"
-                    e.kind == ExtractKind.PAID && e.id !in w.extractPaid -> "${e.cost / 1000}k RUB"
-                    e.kind == ExtractKind.CHANCE -> "open"
-                    else -> "open"
-                }
-                "${e.name}: $state"
-            },
+            extracts = w.map.extracts.map { "${it.name}: ${exitState(w, it)}" },
             messages = messages.map { it.first },
             lootOpen = w.openBox != null || w.openBody != null || invOpen,
             status = w.status,
         )
+    }
+
+    private fun exitState(w: World, e: com.blarkov.game.core.ExtractDef) = when {
+        w.extractActive[e.id] != true -> "closed"
+        e.kind == ExtractKind.POWER && !w.powerOn -> "needs power"
+        e.kind == ExtractKind.PAID && e.id !in w.extractPaid -> Words.marksShort(e.cost)
+        else -> "open"
     }
 
     private fun publishLoot(open: Boolean) {
@@ -220,14 +238,10 @@ class RaidSession(
         val body = w.openBody
         val playerInv = PlayerInv(
             slots = HashMap(p.equipment.slots),
-            grids = buildList {
-                p.equipment[Slot.RIG]?.grid?.let { add(uiGrid("Rig", it)) }
-                add(uiGrid("Pockets", p.equipment.pockets))
-                p.equipment[Slot.BACKPACK]?.grid?.let { add(uiGrid("Backpack", it)) }
-                add(uiGrid("Secure", p.equipment.secure))
-            },
+            grids = p.equipment.namedGrids().map { (n, g) -> uiGrid(n, g) },
             weight = p.equipment.totalWeight(),
             value = p.equipment.totalValue(),
+            atRisk = p.equipment.valueAtRisk(),
         )
         lootVersion++
         _loot.value = when {
@@ -235,6 +249,7 @@ class RaidSession(
                 version = lootVersion, title = box.kind.label, searching = !box.fullySearched,
                 containerW = box.grid.w, containerH = box.grid.h,
                 containerItems = w.visibleItems(box).map { uiItem(it.stack, it.x, it.y) },
+                searchTotal = box.grid.items.size, searchDone = box.revealed,
                 player = playerInv,
             )
             body != null -> LootState(

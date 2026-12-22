@@ -1,0 +1,84 @@
+package com.blarkov.game.ui.theme
+
+import android.provider.Settings
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.blarkov.game.R
+
+/** Art bible section 9. Signal is for extraction and the one primary action only; Arterial is for injury only. */
+object Ink {
+    val Bottle = Color(0xFF1F4A40)
+    val BottleDeep = Color(0xFF143229)
+    val Chalk = Color(0xFFE4E6DF)
+    val Pewter = Color(0xFF8B9293)
+    val Oxide = Color(0xFF8A4B35)
+    val Signal = Color(0xFFD8D23A)
+    val Arterial = Color(0xFF9E1B1E)
+    val Steel = Color(0xFF3B4244)
+    val SteelDark = Color(0xFF22282A)
+    val Soot = Color(0xFF14181A)
+    val Tide = Color(0xFF5E8794)
+}
+
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private fun sofia(res: Int, w: Int) = Font(res, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
+
+/** Extra Condensed for plate headings and numbers, Semi Condensed for everything else. */
+object Face {
+    val Display = FontFamily(sofia(R.font.sofia_sans_extra_condensed, 700), sofia(R.font.sofia_sans_extra_condensed, 800))
+    val Text = FontFamily(sofia(R.font.sofia_sans_semi_condensed, 400), sofia(R.font.sofia_sans_semi_condensed, 600), sofia(R.font.sofia_sans_semi_condensed, 700))
+}
+
+/** Tabular figures so counters and the clock do not jitter. */
+private const val TNUM = "tnum"
+
+object Type {
+    val Heading = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 26.sp, color = Ink.Chalk)
+    val Title = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 20.sp, color = Ink.Chalk)
+    val Number = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 28.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    val Body = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 18.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    val Label = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 16.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    /** Smallest size anywhere in the raid: 12 sp. */
+    val Small = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 14.sp, color = Ink.Pewter, fontFeatureSettings = TNUM)
+    val Tag = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 12.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+}
+
+/** Sound and haptic hooks. The audio agent supplies [tick], [thunk] and [seal]; the defaults only vibrate. */
+@Immutable
+class Feedback(val tick: () -> Unit = {}, val thunk: () -> Unit = {}, val rustle: () -> Unit = {})
+
+val LocalFeedback = compositionLocalOf { Feedback() }
+
+/** Haptics as a fallback so the kit is never silent on the hand. Turn down with the system touch-feedback setting. */
+@Composable
+fun ProvideFeedback(extra: Feedback = Feedback(), content: @Composable () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val fb = remember(extra, haptic) {
+        Feedback(
+            tick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); extra.tick() },
+            thunk = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); extra.thunk() },
+            rustle = { extra.rustle() },
+        )
+    }
+    CompositionLocalProvider(LocalFeedback provides fb, content = content)
+}
+
+/** True when the system Remove animations switch is on (animator scale 0). */
+@Composable
+fun rememberReduceMotion(): Boolean {
+    val ctx = LocalContext.current
+    return remember { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+}

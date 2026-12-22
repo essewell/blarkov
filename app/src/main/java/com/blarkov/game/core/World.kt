@@ -652,6 +652,24 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         return true
     }
 
+    /** Drag-and-drop: put an item on an exact cell of one of the player's trays, from another tray or the open box. */
+    fun placeInPlayerGrid(stack: ItemStack, target: Grid, x: Int, y: Int, rotated: Boolean): Boolean {
+        if (player.healItem === stack) return false
+        val box = openBox
+        val inBox = box != null && box.grid.items.indexOfFirst { it.stack === stack }.let { it in 0 until box.revealed }
+        val undo: (() -> Unit)? = if (inBox) {
+            val b = box!!
+            val spot = b.grid.items.first { it.stack === stack }
+            b.grid.remove(stack); b.revealed--
+            { b.grid.placeAt(stack, spot.x, spot.y); b.revealed++; Unit }
+        } else player.equipment.detach(stack)
+        if (undo == null) return false
+        val wasRotated = stack.rotated
+        stack.rotated = rotated
+        if (!target.placeAt(stack, x, y)) { stack.rotated = wasRotated; undo(); return false }
+        return true
+    }
+
     /** Uses a med from the inventory screen. */
     fun useItem(stack: ItemStack) {
         val med = stack.def.med ?: return
