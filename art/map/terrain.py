@@ -177,32 +177,42 @@ class Ground:
 
         def build(g):
             node = lambda k, rag=0.0: M[k].node(g, rag)
+
+            def edgy(k, wide=0.55, lo=0.34, hi=0.66, scale=11):
+                """A class mask with a torn edge: threshold the soft field against noise, so no edge is a smooth gradient."""
+                f = node(k)
+                return g.step(f + (g.noise(g.p, scale, 5, 0.65) - 0.5) * wide + (g.noise(g.p, scale * 3.1, 3) - 0.5) * 0.25, lo, hi)
             mud = mats.silt.surf(g, stones=0.6)
             mud = Surf(mud.color * 0.86, mud.h, mud.gloss + 0.18)                           # tidal mud stays damp
             s = mud
             gravel = mats.gravel.surf(g, size=0.04)
-            s = mats.blend(g, s, gravel, node('gravel', 0.5))
+            s = mats.blend(g, s, gravel, edgy('gravel'))
             # concrete: slab joints every 3 m, dust and boot wear indoors
             conc = mats.concrete.surf(g, crack=0.55, stain=0.65)
-            jx = ((g.world.x * (1 / 3.0) + 0.17).frac() - 0.5).abs()
-            jy = ((g.world.y * (1 / 3.0) + 0.41).frac() - 0.5).abs()
-            joint = g.step(jx, 0.489, 0.4975).max(g.step(jy, 0.489, 0.4975)) * (1.0 - node('indoor'))
+            wob = (g.noise(g.p, 0.9, 3) - 0.5) * 0.35
+            jx = (((g.world.x + wob) * (1 / 3.0) + 0.17).frac() - 0.5).abs()
+            jy = (((g.world.y + wob * 1.3) * (1 / 3.0) + 0.41).frac() - 0.5).abs()
+            gaps = g.step(g.noise(g.p, 1.4, 3), 0.34, 0.5)                                   # joints stop and start
+            joint = g.step(jx, 0.486, 0.4975).max(g.step(jy, 0.486, 0.4975)) * gaps * (1.0 - node('indoor'))
+            stain = g.step(g.noise(g.p, 0.55, 4), 0.45, 0.8)                                 # big damp patches on the slabs
+            conc.color = g.mix(conc.color, conc.color * 0.7, stain * 0.55)
+            conc.gloss = g.mix(conc.gloss, 0.45, stain * 0.5)
             conc.color = g.mix(conc.color, shade(PAL['soot'], 0.9), joint * 0.75)
             conc.h = conc.h - joint * 0.006
-            s = mats.blend(g, s, conc, node('conc', 0.35))
+            s = mats.blend(g, s, conc, edgy('conc', 0.5, 0.36, 0.62))
             wood = mats.planks.surf(g, board=0.15)
-            s = mats.blend(g, s, wood, node('wood', 0.25))
+            s = mats.blend(g, s, wood, edgy('wood', 0.3, 0.4, 0.55, 9))
             road = mats.tarmac.surf(g, crack=0.75, age=0.65)
             patch = node('patch')
             newer = Surf(road.color * 0.78, road.h + 0.004, road.gloss + 0.08)
             road = mats.blend(g, road, newer, patch * g.step(g.noise(g.p, 3, 3), 0.2, 0.5))
-            s = mats.blend(g, s, road, node('road', 0.3))
+            s = mats.blend(g, s, road, edgy('road', 0.6, 0.4, 0.58, 14))
             # the crumbling lip of the tarmac: grit, silt, broken edge
             lip = node('lip') * node('road') * (1.0 - node('conc'))
             grit = Surf(g.mix(shade(PAL['silt'], 0.8), shade(PAL['pewter'], 0.7), g.noise(g.p, 30, 3)), g.noise(g.p, 40, 3) * 0.02,
                         0.15)
             s = mats.blend(g, s, grit, (lip * 1.3).clamp())
-            s = mats.blend(g, s, mats.sedge.surf(g), node('grass', 0.45))
+            s = mats.blend(g, s, mats.sedge.surf(g), edgy('grass', 0.9, 0.4, 0.58, 7))
             water = mats.water_edge.surf(g, depth=node('water_depth'))
             s = mats.blend(g, s, water, node('water', 0.0))
             # moss and growth where grass is near hard ground
@@ -340,9 +350,11 @@ class Ground:
         foliage.blades(np.column_stack([P, z]), R[:, 0] * 6.28, 0.05 + 0.03 * R[:, 1], 0.022 + 0.016 * R[:, 2],
                        np.full(n, 1.5), mat, rng, 3, 'leaves')
 
-    def trunks(self, bark):
+    def trunks(self, bark=None):
         """The trunk and root flare under every tree tile in the window. The crown is a canopy sprite."""
         x0, y0, x1, y1 = self.win
+        bark = mats.custom('bark', lambda g: Surf(g.mix(shade(PAL['rust_dark'], 0.55), shade(PAL['soot'], 1.2), g.noise(g.p, 24, 5)),
+                                                   g.noise(g.p, 34, 4) * 0.012, 0.08), space='world', grime=0.2, seed=5)
         objs = []
         for ty in range(max(0, int(y0)), min(self.m.h, int(y1) + 1)):
             for tx in range(max(0, int(x0)), min(self.m.w, int(x1) + 1)):
@@ -352,15 +364,15 @@ class Ground:
                 cx, cy = tx + 0.5 + rng.normal(0, 0.08), -(ty + 0.5 + rng.normal(0, 0.08))
                 r = rng.uniform(0.2, 0.3)
                 z0 = float(self.height(np.array([cx]), np.array([cy]))[0]) - 0.03
-                prof = [(0, z0), (r * 1.55, z0), (r * 1.25, z0 + 0.1), (r * 1.0, z0 + 0.3), (r * 0.88, z0 + 1.0), (r * 0.8, z0 + 2.0),
+                prof = [(0, z0), (r * 1.25, z0), (r * 1.1, z0 + 0.1), (r * 1.0, z0 + 0.3), (r * 0.88, z0 + 1.0), (r * 0.8, z0 + 2.0),
                         (0, z0 + 2.0)]
                 t = model.lathe(prof, bark, (cx, cy, 0), rng.uniform(0, 360), segments=18, smooth=60)
-                for k in range(rng.integers(4, 7)):
+                for k in range(rng.integers(3, 5)):
                     a = rng.uniform(0, 2 * math.pi)
-                    L = rng.uniform(0.35, 0.6)
+                    L = rng.uniform(0.2, 0.4)
                     tube = model.tube([(math.cos(a) * r * 0.5, math.sin(a) * r * 0.5, z0 + 0.22),
                                        (math.cos(a) * (r + L * 0.5), math.sin(a) * (r + L * 0.5) + rng.normal(0, 0.05), z0 + 0.06),
-                                       (math.cos(a) * (r + L), math.sin(a) * (r + L), z0 - 0.01)], r * 0.32, bark, sides=7, per=5,
+                                       (math.cos(a) * (r + L), math.sin(a) * (r + L), z0 - 0.01)], r * 0.22, bark, sides=7, per=5,
                                       at=(cx, cy, 0))
                     objs.append(tube)
                 objs.append(t)
