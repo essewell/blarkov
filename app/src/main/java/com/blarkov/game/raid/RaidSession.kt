@@ -63,6 +63,8 @@ data class LootState(
     /** Items in the open container and how many the search has uncovered so far. */
     val searchTotal: Int = 0,
     val searchDone: Int = 0,
+    /** The latest message, for example why an item would not move. */
+    val notice: String? = null,
 )
 
 data class UiItem(val stack: ItemStack, val x: Int, val y: Int, val w: Int, val h: Int, val label: String, val count: Int)
@@ -244,16 +246,17 @@ class RaidSession(
             atRisk = p.equipment.valueAtRisk(),
         )
         lootVersion++
+        val notice = messages.lastOrNull()?.first
         _loot.value = when {
             box != null -> LootState(
-                version = lootVersion, title = box.kind.label, searching = !box.fullySearched,
+                version = lootVersion, notice = notice, title = box.kind.label, searching = !box.fullySearched,
                 containerW = box.grid.w, containerH = box.grid.h,
                 containerItems = w.visibleItems(box).map { uiItem(it.stack, it.x, it.y) },
                 searchTotal = box.grid.items.size, searchDone = box.revealed,
                 player = playerInv,
             )
             body != null -> LootState(
-                version = lootVersion, title = body.name,
+                version = lootVersion, notice = notice, title = body.name,
                 bodySlots = body.equipment.slots.entries.sortedBy { it.key.ordinal }.map { it.key to it.value },
                 bodyGrids = buildList {
                     body.equipment[Slot.RIG]?.grid?.let { add(uiGrid("Rig", it)) }
@@ -262,7 +265,7 @@ class RaidSession(
                 },
                 player = playerInv,
             )
-            else -> LootState(version = lootVersion, title = "Inventory", player = playerInv)
+            else -> LootState(version = lootVersion, notice = notice, title = "Inventory", player = playerInv)
         }
     }
 

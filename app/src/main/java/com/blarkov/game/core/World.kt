@@ -657,16 +657,17 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         if (player.healItem === stack) return false
         val box = openBox
         val inBox = box != null && box.grid.items.indexOfFirst { it.stack === stack }.let { it in 0 until box.revealed }
-        val undo: (() -> Unit)? = if (inBox) {
-            val b = box!!
-            val spot = b.grid.items.first { it.stack === stack }
-            b.grid.remove(stack); b.revealed--
-            { b.grid.placeAt(stack, spot.x, spot.y); b.revealed++; Unit }
-        } else player.equipment.detach(stack)
-        if (undo == null) return false
         val wasRotated = stack.rotated
+        if (inBox) {
+            stack.rotated = rotated
+            // Place before removing: what is revealed goes by order in the box, so a refused item must never leave it.
+            if (!target.placeAt(stack, x, y)) { stack.rotated = wasRotated; fx += Fx.Message(NO_ROOM_THERE); return false }
+            box!!.grid.remove(stack); box.revealed--
+            return true
+        }
+        val undo = player.equipment.detach(stack) ?: return false
         stack.rotated = rotated
-        if (!target.placeAt(stack, x, y)) { stack.rotated = wasRotated; undo(); return false }
+        if (!target.placeAt(stack, x, y)) { stack.rotated = wasRotated; undo(); fx += Fx.Message(NO_ROOM_THERE); return false }
         return true
     }
 
@@ -694,6 +695,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     }
 
     companion object {
+        private const val NO_ROOM_THERE = "No room there"
+
         fun angleDiff(a: Float, b: Float): Float {
             var d = (a - b) % (2 * PI.toFloat())
             if (d > PI) d -= 2 * PI.toFloat()

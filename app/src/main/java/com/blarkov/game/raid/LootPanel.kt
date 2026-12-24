@@ -153,7 +153,7 @@ private fun LootContent(loot: LootState, session: RaidSession) {
                         }
                         else -> {
                             val state = when {
-                                loot.searching -> "Searching, ${loot.searchDone} of ${loot.searchTotal} found"
+                                loot.searching -> "Searching, ${loot.searchTotal - loot.searchDone} still hidden"
                                 loot.containerItems.isEmpty() -> "Nothing here"
                                 else -> "Tap to take. Drag to place. Hold for details."
                             }
@@ -212,6 +212,9 @@ private fun LootContent(loot: LootState, session: RaidSession) {
             }
         }
         }
+
+        // ── What just happened, or why it did not. The HUD's own messages are hidden behind this panel.
+        loot.notice?.let { Plate(Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp), deep = true, fixings = false) { Text(it, style = Type.Label) } }
 
         // ── The dragged item and where it would land ───────────────────────
         drag?.let { d -> DragLayer(d, trays, cellForDrag(d, trays), panelOrigin) }
@@ -302,12 +305,14 @@ private fun LootTray(
                         val topLeft = Offset(hit.x * cellPx, hit.y * cellPx)
                         val slop = viewConfiguration.touchSlop
                         var outcome = 0 // 1 up, 2 moved, 0 long press
+                        var endedAt: Offset? = null // set when the finger was already lifted by the time the move was seen
                         val timedOut = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                             while (true) {
                                 val ev = awaitPointerEvent()
                                 val ch = ev.changes.firstOrNull { it.id == down.id } ?: run { outcome = 1; return@withTimeoutOrNull true }
+                                // Movement first: on a slow frame a whole swipe can arrive with its release, and that is not a tap.
+                                if ((ch.position - down.position).getDistance() > slop) { outcome = 2; endedAt = if (ch.pressed) null else ch.position; return@withTimeoutOrNull true }
                                 if (!ch.pressed) { outcome = 1; return@withTimeoutOrNull true }
-                                if ((ch.position - down.position).getDistance() > slop) { outcome = 2; return@withTimeoutOrNull true }
                             }
                             @Suppress("UNREACHABLE_CODE") true
                         }
@@ -320,8 +325,9 @@ private fun LootTray(
                         // Drag
                         fb.tick()
                         val d = Drag(hit.stack, src, down.position - topLeft, info.origin - origin + down.position, hit.stack.rotated)
+                        endedAt?.let { d.pos = info.origin - origin + it }
                         startL(d)
-                        while (true) {
+                        while (endedAt == null) {
                             val ev = awaitPointerEvent(PointerEventPass.Main)
                             if (ev.changes.any { it.id != down.id && it.changedToDown() }) { d.rotated = !d.rotated; fb.tick(); ev.changes.forEach { it.consume() }; startL(Drag(d.stack, d.src, d.grab, d.pos, d.rotated)); continue }
                             val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -331,7 +337,7 @@ private fun LootTray(
                             startL(moved)
                             ch.consume()
                         }
-                        dropL(curL() ?: d)
+                        dropL(if (endedAt != null) d else curL() ?: d)
                     }
                 },
         )
@@ -362,10 +368,11 @@ private fun finishDrag(d: Drag, trays: Map<String, TrayInfo>, session: RaidSessi
     val hit = targetFor(d, trays, panelOrigin)
     done()
     if (hit == null) return
-    val (t, at, free) = hit
+    val (t, at, _) = hit
     when {
-        t.mine && free && d.src is Src.Body -> { fb.rustle(); session.send(Cmd.Take(d.stack)) }
-        t.mine && free -> { fb.thunk(); session.send(Cmd.Place(d.stack, t.name, at.x, at.y, d.rotated)) }
+        t.mine && d.src is Src.Body -> { fb.rustle(); session.send(Cmd.Take(d.stack)) }
+        // Sent even when the spot is taken: the world has the last word, and says why when it refuses.
+        t.mine -> { fb.thunk(); session.send(Cmd.Place(d.stack, t.name, at.x, at.y, d.rotated)) }
         !t.mine && d.src is Src.Mine -> { fb.thunk(); session.send(Cmd.Put(d.stack)) }
     }
 }
