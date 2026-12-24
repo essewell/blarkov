@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Queues memory-hungry jobs so parallel agents do not starve this PC: one Gradle build and one Blender render at a time.
+# Queues memory-hungry jobs so parallel agents do not starve this PC: one Gradle build and two Blender renders at a time.
 # Usage (Git Bash): bash tools/heavy.sh gradle ./gradlew testDebugUnitTest
 #                   bash tools/heavy.sh blender "$BLENDER" -b --factory-startup -P script.py
 set -u
@@ -10,7 +10,10 @@ case "$kind" in gradle|blender) ;; *) echo "heavy.sh: first argument must be gra
 [ $# -gt 0 ] || { echo "heavy.sh: no command given" >&2; exit 2; }
 
 root=${HEAVY_LOCK_DIR:-/c/dev/active/blarkov-wt/.locks}
-lock=$root/$kind
+# Renders mostly use the graphics card, so two fit; the free memory check below still holds the second one back.
+case "$kind" in blender) slots=${HEAVY_BLENDER_SLOTS:-2};; *) slots=1;; esac
+slot=1
+lock=$root/$kind.$slot
 mkdir -p "$root"
 waited=0
 pause() {
@@ -25,6 +28,8 @@ until mkdir "$lock" 2>/dev/null; do
     mv "$lock" "$lock.stale.$$" 2>/dev/null && rm -rf "$lock.stale.$$"
     continue
   fi
+  if [ "$slot" -lt "$slots" ]; then slot=$((slot + 1)); lock=$root/$kind.$slot; continue; fi
+  slot=1; lock=$root/$kind.$slot
   pause "the running $kind job (pid ${owner:-starting})"
 done
 echo $$ > "$lock/pid"

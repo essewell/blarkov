@@ -1,6 +1,6 @@
 # Architecture contract
 
-Binding for everyone working on the rebuild. Look is decided in `ART_BIBLE.md`; this decides how the parts meet.
+Binding for everyone working on the rebuild. Look is decided in `ART_BIBLE.md`, content in `CONTENT.md`; this decides how the parts meet.
 
 ## Why OpenGL ES 3.0
 
@@ -88,10 +88,10 @@ Build a private copy for testing with `./gradlew assembleDebug -PappSuffix=.your
 
 ## Working in parallel
 
-- Work in your own worktree: `git worktree add -b wt/<name> C:/dev/active/blarkov-wt/<name> claude/turbocharge-rebuild`. Copy nothing by hand; commit small steps with a clear message. Do not push, do not touch `main`.
+- Work in your own worktree: `git worktree add -b wt/<name> C:/dev/active/blarkov-wt/<name> claude/turbocharge-rebuild`. Copy nothing by hand; commit small steps with a clear message. To share finished, tested work: merge `claude/turbocharge-rebuild` into your branch, build and test, then `bash tools/land.sh`. Never touch `main`, never push anything yourself.
 - Touch only the paths you own. If you need a change elsewhere, make the smallest one and report it.
 - Python: `C:/dev/active/blarkov-turbocharge/.venv/Scripts/python.exe`. Blender: `C:/dev/tools/blender-5.3.1-windows-x64/blender.exe -b --factory-startup -P script.py -- args`.
-- **Memory is short and shared with other work on this PC.** Run every Gradle command as `bash tools/heavy.sh gradle ./gradlew ...` and every Blender command as `bash tools/heavy.sh blender <command>`. It queues, so only one build and one render run at a time, and it waits for free memory. Split long bakes into runs of 15 minutes or less so others get a turn. If a command waits, let it: run it in the background and do other work. Exit code 75 means it gave up waiting. Never run `gradlew --stop`, `wsl --shutdown` or restart Docker.
+- **Memory is short and shared with other work on this PC.** Run every Gradle command as `bash tools/heavy.sh gradle ./gradlew ...` and every Blender command as `bash tools/heavy.sh blender <command>`. It queues, so only one build and two renders run at a time, and it waits for free memory. Split long bakes into runs of 15 minutes or less so others get a turn. If a command waits, let it: run it in the background and do other work. Exit code 75 means it gave up waiting. Never run `gradlew --stop`, `wsl --shutdown` or restart Docker.
 - The test phone is shared. Hold it only while using it: from Git Bash, `MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu-24.04 --cd /mnt/c/... -- bash tools/emu.sh lock bash your-script.sh`. Never restart it or uninstall another package.
 - Never touch anything belonging to Broadway Vision, Docker, or other folders. Stop only processes you started.
 - **Look at your output.** Open the images you make with the Read tool, at the size a player sees and zoomed in. Compare against the art bible, say what is wrong, and redo it. Work that was not looked at is not done.
