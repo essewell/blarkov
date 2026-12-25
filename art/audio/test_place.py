@@ -112,7 +112,9 @@ class Beds(unittest.TestCase):
         self.assertLess(band_db(x, 2000, 16000) - band_db(x, 40, 500), -22.0)
 
     def test_wind_indoors_is_dull_and_the_street_has_more_top_than_indoors(self):
-        self.assertLess(centroid(load("bed.wind.indoor")), centroid(load("bed.wind.street")))
+        # the centroid cannot judge this since the room beds lost their mud under 200 Hz; compare the share above 1 kHz
+        a, b = load("bed.wind.indoor"), load("bed.wind.street")
+        self.assertLess(band_db(a, 1000, 16000) - band_db(a, 40, 16000), band_db(b, 1000, 16000) - band_db(b, 40, 16000))
 
     def test_rain_gets_brighter_from_mud_to_grass_to_concrete(self):
         c = [centroid(load(f"bed.rain.{s}")) for s in ("mud", "grass", "concrete")]

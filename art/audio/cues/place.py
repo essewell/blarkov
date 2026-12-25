@@ -52,6 +52,11 @@ def stereo_noise(rng, n, gain_fn, corr=0.3):
     return np.stack([k * common + np.sqrt(1 - corr) * a, k * common + np.sqrt(1 - corr) * b])
 
 
+def thin_lows(x):
+    """A phone speaker plays nothing under about 200 Hz, so a bed that keeps most of its energy there only muddies what it can play."""
+    return circ(lambda a: filt.low_shelf(filt.hp(a, 90, 2), 200, -6.0), x)
+
+
 def band_gain(lo, hi, slope=3.0):
     return lambda f: (1.0 / (1.0 + (lo / f) ** slope)) * (1.0 / (1.0 + (f / hi) ** slope))
 
@@ -149,7 +154,7 @@ def wind_indoor(rng, i):
         x = x + to_pair(peaky * gate, pan) * lvl * peak
     for _ in range(rng.integers(2, 4)):
         wrap_add(x, to_pair(squeak(rng, rng.uniform(0.5, 1.1), rng.uniform(150, 380), 45, 95, 16), rng.uniform(-0.8, 0.8)), rng.uniform(0, LOOP - 1.5), 0.07 * peak)
-    return x
+    return thin_lows(x)
 
 
 # ----------------------------------------------------------------------------------------------- water
@@ -316,7 +321,7 @@ def _rain_bitumen(rng, n):
     x = _grain_stereo(rng, n, 700, 200, 900, 0.004, 0.012, 1.0) + _grain_stereo(rng, n, 400, 700, 1800, 0.001, 0.003, 0.15)
     loft = stereo_noise(rng, n, band_gain(60, 240, 3.0), 0.3) * (0.4 + 0.8 * slow(rng, n, 2.5, 1.0))
     x = circ(lambda a: filt.lp(filt.peak_eq(a, 125, 7, 3.0), 1500, 2), x + loft * 0.9)
-    return x + _sheet(rng, n, 0.004)
+    return thin_lows(x + _sheet(rng, n, 0.004))
 
 
 def _register_rain():
@@ -359,7 +364,7 @@ def int_brick(rng, i):
     x = stereo_noise(rng, n, band_gain(30, 260, 3.0), 0.5) * (0.7 + 0.6 * slow(rng, n, 0.1, 0.8))
     x += stereo_noise(rng, n, band_gain(180, 900, 2.0), 0.2) * 0.35 * (0.6 + 0.8 * slow(rng, n, 0.2, 1.0))
     x = circ(lambda a: filt.peak_eq(filt.peak_eq(filt.peak_eq(a, 34, 6, 8), 68, 5, 10), 103, 4, 12), x)
-    return x
+    return thin_lows(x)
 
 
 @cue("bed.int.tin", "bed.int", variations=1, seconds=LOOP)
@@ -532,14 +537,17 @@ def _gull_note(rng, dur, f_lo, f_hi, shape="arch", level=1.0):
 @cue("ani.gull.call", "ani", variations=4)
 def gull_call(rng, i):
     """The short laughing call: three to six rising-and-falling notes, each one a little weaker than the last."""
-    k = int(rng.integers(3, 7))
-    gap = rng.uniform(0.32, 0.42)
-    out = np.zeros(n_(0.3 + gap * k + 0.3))
-    f_lo, f_hi = rng.uniform(1250, 1500), rng.uniform(1900, 2400)
+    k = int(rng.integers(3, 8))
+    out = np.zeros(n_(0.3 + 0.5 * k + 0.4))
+    f_lo, f_hi = rng.uniform(1150, 1550), rng.uniform(1800, 2500)
+    fall = rng.uniform(0.94, 0.985)      # the call sinks in pitch and in strength as the bird runs out of breath
+    t = 0.05
     for j in range(k):
-        note = _gull_note(rng, rng.uniform(0.17, 0.3), f_lo, f_hi * (1 + 0.05 * rng.standard_normal()), "arch" if j else "wail", 0.9 ** j)
-        core.mix_into(out, note, 0.05 + j * gap * (1 + 0.04 * rng.standard_normal()), 1.0)
-    return out / np.abs(out).max() * 0.9
+        dur = rng.uniform(0.14, 0.34) * (1.0 + 0.12 * j)
+        note = _gull_note(rng, dur, f_lo * fall ** j, f_hi * fall ** j * (1 + 0.05 * rng.standard_normal()), "arch" if j else "wail", rng.uniform(0.82, 0.92) ** j)
+        core.mix_into(out, note, t, 1.0)
+        t += dur + rng.uniform(0.08, 0.26) * (1.0 + 0.15 * j)
+    return core.fade(out / np.abs(out).max() * 0.9, 0, 40)
 
 
 @cue("ani.gull.cry", "ani", variations=4)
@@ -583,7 +591,7 @@ def gull_wings(rng, i):
 def rope_creak(rng, i):
     """A mooring line taking the load: stick and slip in the fibres against the bollard, with a slow swell and a raspy edge."""
     d = rng.uniform(0.9, 1.6)
-    return squeak(rng, d, rng.uniform(420, 820), rng.uniform(45, 70), rng.uniform(90, 150), 12, 0.5)
+    return core.fade(squeak(rng, d, rng.uniform(420, 820), rng.uniform(45, 70), rng.uniform(90, 150), 12, 0.5), 40, 40)
 
 
 @cue("prop.rope.slap", "prop", variations=3)
@@ -630,7 +638,7 @@ def chain_sway(rng, i):
             core.mix_into(out, _link_hit(rng, rng.uniform(0.3, 0.8)), t + j * rng.uniform(0.04, 0.14))
         core.mix_into(out, synth.modal(n_(0.5), [rng.uniform(150, 260), rng.uniform(380, 520)], [0.5, 0.25], [0.18, 0.1], rng, 0.01), t + 0.05, 0.6)
         core.mix_into(out, squeak(rng, rng.uniform(0.4, 0.8), rng.uniform(250, 500), 30, 70, 12, 0.5), t + period * 0.35, 0.35)
-    return out / np.abs(out).max() * 0.9
+    return core.fade(out / np.abs(out).max() * 0.9, 0, 300)
 
 
 # ----------------------------------------------------------------------------------------------- far gunfire, and power coming on

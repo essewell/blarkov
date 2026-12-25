@@ -19,6 +19,8 @@ enum class Place(val reverb: ReverbPreset, val roomTone: String?) {
         private val DX = intArrayOf(1, -1, 0, 0)
         private val DY = intArrayOf(0, 0, 1, -1)
         private const val LOOK = 10
+        /** Steel-roofed halls; their walls are brick but they ring like tin. Matches the door list in RaidAudio. */
+        private val TIN_AREAS = setOf("Cold Store", "Cannery", "Pump House", "Freight Quay")
 
         /**
          * Indoors the nearest wall decides: timber walls make a timber room, freight steel a tin one, masonry a brick one,
@@ -27,8 +29,6 @@ enum class Place(val reverb: ReverbPreset, val roomTone: String?) {
         fun classify(map: GameMap, x: Float, y: Float): Place {
             val tx = floor(x).toInt(); val ty = floor(y).toInt()
             if (map.indoors(x, y)) {
-                val roof = map.roofAt(x, y)
-                if (roof != null && minOf(roof.w, roof.h) <= 4) return STAIRWELL
                 var best = Int.MAX_VALUE; var kind = Tile.WALL
                 for (d in 0 until 4) {
                     var s = 1
@@ -38,7 +38,11 @@ enum class Place(val reverb: ReverbPreset, val roomTone: String?) {
                         s++
                     }
                 }
-                return when (kind) { Tile.WALL_WOOD -> TIMBER; Tile.CONTAINER -> TIN; else -> BRICK }
+                if (kind == Tile.WALL_WOOD) return TIMBER
+                val roof = map.roofAt(x, y)
+                if (roof != null && minOf(roof.w, roof.h) <= 4) return STAIRWELL
+                if (kind == Tile.CONTAINER || map.areaAt(x, y) in TIN_AREAS) return TIN
+                return BRICK
             }
             var sides = 0
             for (d in 0 until 4) {

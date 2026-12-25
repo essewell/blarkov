@@ -13,14 +13,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    113252,
-    128547,
-    94203,
-    114585
+    141120,
+    163170,
+    141120,
+    141120
    ],
    "peakDb": -10.0,
-   "lufs": -23.1,
-   "gainDb": -9.1
+   "lufs": -23.6,
+   "gainDb": -9.2
   },
   "ani.gull.cry": {
    "group": "ani",
@@ -72,7 +72,7 @@
    "samples": [
     1323000
    ],
-   "peakDb": -18.9,
+   "peakDb": -19.1,
    "lufs": -36.0,
    "gainDb": -16.0,
    "seconds": 30.0
@@ -87,9 +87,9 @@
    "samples": [
     882000
    ],
-   "peakDb": -21.6,
+   "peakDb": -21.9,
    "lufs": -34.0,
-   "gainDb": -36.6,
+   "gainDb": -33.0,
    "seconds": 20.0
   },
   "bed.int.stairwell": {
@@ -177,9 +177,9 @@
    "samples": [
     705600
    ],
-   "peakDb": -5.1,
-   "lufs": -28.0,
-   "gainDb": -27.9,
+   "peakDb": -10.1,
+   "lufs": -33.0,
+   "gainDb": -32.9,
    "seconds": 16.0
   },
   "bed.rain.drip": {
@@ -207,9 +207,9 @@
    "samples": [
     705600
    ],
-   "peakDb": -4.9,
-   "lufs": -28.0,
-   "gainDb": -24.5,
+   "peakDb": -9.9,
+   "lufs": -33.0,
+   "gainDb": -29.5,
    "seconds": 16.0
   },
   "bed.rain.mud": {
@@ -222,9 +222,9 @@
    "samples": [
     705600
    ],
-   "peakDb": -8.7,
-   "lufs": -28.0,
-   "gainDb": -21.7,
+   "peakDb": -13.7,
+   "lufs": -33.0,
+   "gainDb": -26.7,
    "seconds": 16.0
   },
   "bed.rain.roof_bitumen": {
@@ -237,9 +237,9 @@
    "samples": [
     705600
    ],
-   "peakDb": -14.4,
-   "lufs": -28.0,
-   "gainDb": -30.3,
+   "peakDb": -19.5,
+   "lufs": -33.0,
+   "gainDb": -31.4,
    "seconds": 16.0
   },
   "bed.rain.roof_timber": {
@@ -252,9 +252,9 @@
    "samples": [
     705600
    ],
-   "peakDb": -11.2,
-   "lufs": -28.0,
-   "gainDb": -24.2,
+   "peakDb": -16.2,
+   "lufs": -33.0,
+   "gainDb": -29.2,
    "seconds": 16.0
   },
   "bed.rain.roof_tin": {
@@ -267,9 +267,9 @@
    "samples": [
     705600
    ],
-   "peakDb": -9.1,
-   "lufs": -28.0,
-   "gainDb": -33.0,
+   "peakDb": -14.1,
+   "lufs": -33.0,
+   "gainDb": -38.0,
    "seconds": 16.0
   },
   "bed.rain.timber": {
@@ -282,9 +282,9 @@
    "samples": [
     705600
    ],
-   "peakDb": -8.8,
-   "lufs": -28.0,
-   "gainDb": -28.6,
+   "peakDb": -13.8,
+   "lufs": -33.0,
+   "gainDb": -33.6,
    "seconds": 16.0
   },
   "bed.rain.water": {
@@ -297,9 +297,9 @@
    "samples": [
     705600
    ],
-   "peakDb": -13.9,
-   "lufs": -28.0,
-   "gainDb": -22.1,
+   "peakDb": -18.9,
+   "lufs": -33.0,
+   "gainDb": -27.1,
    "seconds": 16.0
   },
   "bed.water.drain": {
@@ -312,9 +312,9 @@
    "samples": [
     882000
    ],
-   "peakDb": -17.3,
-   "lufs": -30.0,
-   "gainDb": -22.9,
+   "peakDb": -23.3,
+   "lufs": -36.0,
+   "gainDb": -28.9,
    "seconds": 20.0
   },
   "bed.water.lap": {
@@ -327,9 +327,9 @@
    "samples": [
     882000
    ],
-   "peakDb": -12.5,
-   "lufs": -30.0,
-   "gainDb": -26.6,
+   "peakDb": -18.5,
+   "lufs": -36.0,
+   "gainDb": -32.6,
    "seconds": 20.0
   },
   "bed.water.piles": {
@@ -342,9 +342,9 @@
    "samples": [
     882000
    ],
-   "peakDb": -11.4,
-   "lufs": -30.0,
-   "gainDb": -20.4,
+   "peakDb": -17.4,
+   "lufs": -36.0,
+   "gainDb": -26.4,
    "seconds": 20.0
   },
   "bed.water.river_far": {
@@ -357,9 +357,9 @@
    "samples": [
     882000
    ],
-   "peakDb": -18.3,
-   "lufs": -30.0,
-   "gainDb": -34.3,
+   "peakDb": -24.3,
+   "lufs": -36.0,
+   "gainDb": -40.3,
    "seconds": 20.0
   },
   "bed.water.sluice_roar": {
@@ -372,9 +372,9 @@
    "samples": [
     882000
    ],
-   "peakDb": -18.2,
-   "lufs": -30.0,
-   "gainDb": -45.4,
+   "peakDb": -24.2,
+   "lufs": -36.0,
+   "gainDb": -51.4,
    "seconds": 20.0
   },
   "bed.wind.fret": {
@@ -387,9 +387,9 @@
    "samples": [
     882000
    ],
-   "peakDb": -13.5,
-   "lufs": -30.0,
-   "gainDb": -23.6,
+   "peakDb": -19.5,
+   "lufs": -36.0,
+   "gainDb": -29.6,
    "seconds": 20.0
   },
   "bed.wind.indoor": {
@@ -402,9 +402,9 @@
    "samples": [
     882000
    ],
-   "peakDb": -13.6,
-   "lufs": -30.0,
-   "gainDb": -25.3,
+   "peakDb": -19.9,
+   "lufs": -36.0,
+   "gainDb": -26.9,
    "seconds": 20.0
   },
   "bed.wind.open": {
@@ -417,9 +417,9 @@
    "samples": [
     1058400
    ],
-   "peakDb": -12.9,
-   "lufs": -30.0,
-   "gainDb": -28.0
+   "peakDb": -18.9,
+   "lufs": -36.0,
+   "gainDb": -34.0
   },
   "bed.wind.street": {
    "group": "bed.wind",
@@ -431,9 +431,9 @@
    "samples": [
     882000
    ],
-   "peakDb": -13.5,
-   "lufs": -30.0,
-   "gainDb": -30.4,
+   "peakDb": -19.5,
+   "lufs": -36.0,
+   "gainDb": -36.4,
    "seconds": 20.0
   },
   "bell.hand": {
@@ -702,9 +702,9 @@
     6440,
     6084
    ],
-   "peakDb": -3.0,
-   "lufs": -21.8,
-   "gainDb": -8.1
+   "peakDb": -6.0,
+   "lufs": -24.8,
+   "gainDb": -11.1
   },
   "body.hit.limb": {
    "group": "body.hit",
@@ -722,9 +722,9 @@
     10133,
     9138
    ],
-   "peakDb": -5.0,
-   "lufs": -24.0,
-   "gainDb": -7.6
+   "peakDb": -8.0,
+   "lufs": -27.0,
+   "gainDb": -10.6
   },
   "body.hit.stomach": {
    "group": "body.hit",
@@ -742,9 +742,9 @@
     14414,
     14407
    ],
-   "peakDb": -6.0,
-   "lufs": -24.3,
-   "gainDb": -8.1
+   "peakDb": -9.0,
+   "lufs": -27.3,
+   "gainDb": -11.1
   },
   "body.hit.thorax": {
    "group": "body.hit",
@@ -762,9 +762,9 @@
     14216,
     11325
    ],
-   "peakDb": -4.0,
-   "lufs": -22.6,
-   "gainDb": -5.8
+   "peakDb": -7.0,
+   "lufs": -25.6,
+   "gainDb": -8.8
   },
   "body.player.hurt": {
    "group": "voice.player",
@@ -2135,14 +2135,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    77553,
-    72493,
-    86132,
-    80559
+    78793,
+    71962,
+    84470,
+    81001
    ],
-   "peakDb": -5.0,
-   "lufs": -36.5,
-   "gainDb": -9.5,
+   "peakDb": -4.8,
+   "lufs": -33.6,
+   "gainDb": -9.0,
    "ref_m": 80.0
   },
   "gun.adder.shot.indoor": {
@@ -2156,14 +2156,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    49795,
-    50438,
-    52854,
-    47587
+    56744,
+    55754,
+    54434,
+    55643
    ],
-   "peakDb": -5.0,
-   "lufs": -31.8,
-   "gainDb": -20.2,
+   "peakDb": -4.5,
+   "lufs": -26.4,
+   "gainDb": -13.5,
    "ref_m": 6.0
   },
   "gun.adder.shot.near": {
@@ -2177,14 +2177,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    66835,
-    61472,
-    60054,
-    65964
+    69089,
+    63714,
+    62258,
+    68888
    ],
-   "peakDb": -5.0,
-   "lufs": -37.1,
-   "gainDb": -20.6,
+   "peakDb": -5.8,
+   "lufs": -30.3,
+   "gainDb": -12.0,
    "ref_m": 8.0
   },
   "gun.boar.dry": {
@@ -2284,14 +2284,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    86086,
-    89697,
-    92245,
-    88845
+    89956,
+    91292,
+    90864,
+    89790
    ],
-   "peakDb": -2.0,
-   "lufs": -33.3,
-   "gainDb": -10.4,
+   "peakDb": -1.1,
+   "lufs": -30.7,
+   "gainDb": -7.1,
    "ref_m": 80.0
   },
   "gun.boar.shot.indoor": {
@@ -2305,14 +2305,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    55722,
-    57639,
-    56124,
-    58285
+    58465,
+    57659,
+    60211,
+    58147
    ],
-   "peakDb": -2.0,
-   "lufs": -25.4,
-   "gainDb": -21.1,
+   "peakDb": -0.9,
+   "lufs": -22.3,
+   "gainDb": -17.3,
    "ref_m": 6.0
   },
   "gun.boar.shot.near": {
@@ -2326,14 +2326,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    59733,
-    67820,
-    61426,
-    63661
+    65373,
+    71401,
+    67248,
+    68961
    ],
-   "peakDb": -2.0,
-   "lufs": -34.5,
-   "gainDb": -19.6,
+   "peakDb": -1.6,
+   "lufs": -24.7,
+   "gainDb": -8.2,
    "ref_m": 8.0
   },
   "gun.harrier.dry": {
@@ -2433,14 +2433,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    78300,
-    87579,
-    87957,
-    87911
+    80291,
+    88428,
+    89295,
+    87635
    ],
-   "peakDb": -3.0,
-   "lufs": -33.0,
-   "gainDb": -9.2,
+   "peakDb": -3.5,
+   "lufs": -31.0,
+   "gainDb": -9.1,
    "ref_m": 80.0
   },
   "gun.harrier.shot.indoor": {
@@ -2454,14 +2454,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    52831,
-    55268,
-    54630,
-    53819
+    58586,
+    58107,
+    57411,
+    55911
    ],
-   "peakDb": -3.0,
-   "lufs": -29.5,
-   "gainDb": -19.0,
+   "peakDb": -1.3,
+   "lufs": -23.1,
+   "gainDb": -14.3,
    "ref_m": 6.0
   },
   "gun.harrier.shot.near": {
@@ -2475,14 +2475,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    59796,
-    68626,
-    67536,
-    66248
+    64567,
+    75228,
+    71849,
+    72735
    ],
-   "peakDb": -3.0,
-   "lufs": -39.0,
-   "gainDb": -20.2,
+   "peakDb": -2.9,
+   "lufs": -28.3,
+   "gainDb": -9.8,
    "ref_m": 8.0
   },
   "gun.heron.dry": {
@@ -2583,13 +2583,13 @@
    "channels": 1,
    "samples": [
     105840,
-    93892,
+    105840,
     105840,
     105840
    ],
-   "peakDb": -1.0,
-   "lufs": -32.6,
-   "gainDb": -10.6,
+   "peakDb": -1.1,
+   "lufs": -25.9,
+   "gainDb": -7.1,
    "ref_m": 80.0
   },
   "gun.heron.shot.indoor": {
@@ -2603,14 +2603,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    49339,
-    51473,
-    49920,
-    54880
+    60564,
+    64749,
+    60868,
+    61678
    ],
-   "peakDb": -1.0,
-   "lufs": -31.8,
-   "gainDb": -20.1,
+   "peakDb": -0.6,
+   "lufs": -22.3,
+   "gainDb": -13.3,
    "ref_m": 6.0
   },
   "gun.heron.shot.near": {
@@ -2624,14 +2624,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    89886,
-    96983,
-    94936,
-    90398
+    98441,
+    105840,
+    105755,
+    99446
    ],
-   "peakDb": -1.0,
-   "lufs": -39.9,
-   "gainDb": -21.1,
+   "peakDb": -0.6,
+   "lufs": -25.3,
+   "gainDb": -8.5,
    "ref_m": 8.0
   },
   "gun.kestrel.dry": {
@@ -2731,14 +2731,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    75021,
-    74949,
-    83953,
-    71409
+    77324,
+    76967,
+    85650,
+    73893
    ],
-   "peakDb": -4.0,
-   "lufs": -40.1,
-   "gainDb": -11.1,
+   "peakDb": -2.1,
+   "lufs": -32.8,
+   "gainDb": -2.6,
    "ref_m": 80.0
   },
   "gun.kestrel.shot.indoor": {
@@ -2752,14 +2752,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    54093,
-    44710,
-    48082,
-    48534
+    60253,
+    56788,
+    61518,
+    58954
    ],
-   "peakDb": -4.0,
-   "lufs": -34.9,
-   "gainDb": -21.5,
+   "peakDb": -1.9,
+   "lufs": -21.7,
+   "gainDb": -13.0,
    "ref_m": 6.0
   },
   "gun.kestrel.shot.near": {
@@ -2773,14 +2773,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    69758,
-    69732,
-    66451,
-    64653
+    74918,
+    73724,
+    71630,
+    71083
    ],
-   "peakDb": -4.0,
-   "lufs": -42.4,
-   "gainDb": -20.9,
+   "peakDb": -1.4,
+   "lufs": -27.4,
+   "gainDb": -8.5,
    "ref_m": 8.0
   },
   "gun.rook.dry": {
@@ -2862,14 +2862,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    103796,
+    104503,
     105840,
     105840,
-    105075
+    105840
    ],
-   "peakDb": -1.0,
-   "lufs": -28.5,
-   "gainDb": -12.9,
+   "peakDb": -1.8,
+   "lufs": -25.1,
+   "gainDb": -9.1,
    "ref_m": 80.0
   },
   "gun.rook.shot.indoor": {
@@ -2883,14 +2883,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    57165,
-    57907,
-    58891,
-    58602
+    60981,
+    64039,
+    62331,
+    63329
    ],
-   "peakDb": -1.0,
-   "lufs": -24.1,
-   "gainDb": -17.3,
+   "peakDb": -0.7,
+   "lufs": -21.4,
+   "gainDb": -13.9,
    "ref_m": 6.0
   },
   "gun.rook.shot.near": {
@@ -2904,14 +2904,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    83115,
-    76628,
-    81008,
-    82353
+    88063,
+    81940,
+    85661,
+    85775
    ],
-   "peakDb": -1.0,
-   "lufs": -30.6,
-   "gainDb": -15.7,
+   "peakDb": -1.8,
+   "lufs": -21.9,
+   "gainDb": -7.2,
    "ref_m": 8.0
   },
   "gun.tern.dry": {
@@ -3011,14 +3011,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    84252,
-    69417,
-    83294,
-    76221
+    85103,
+    68288,
+    83996,
+    76817
    ],
-   "peakDb": -7.0,
-   "lufs": -40.4,
-   "gainDb": -9.6,
+   "peakDb": -4.1,
+   "lufs": -36.8,
+   "gainDb": -8.5,
    "ref_m": 80.0
   },
   "gun.tern.shot.indoor": {
@@ -3032,14 +3032,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    44989,
-    46117,
-    42873,
-    42337
+    50455,
+    48305,
+    49280,
+    49930
    ],
-   "peakDb": -7.0,
-   "lufs": -38.2,
-   "gainDb": -19.3,
+   "peakDb": -5.9,
+   "lufs": -29.9,
+   "gainDb": -14.1,
    "ref_m": 6.0
   },
   "gun.tern.shot.near": {
@@ -3053,14 +3053,14 @@
    "loop": false,
    "channels": 1,
    "samples": [
-    64779,
-    61810,
-    61291,
-    55320
+    65660,
+    62758,
+    62878,
+    56599
    ],
-   "peakDb": -7.0,
-   "lufs": -41.7,
-   "gainDb": -19.6,
+   "peakDb": -6.8,
+   "lufs": -32.6,
+   "gainDb": -12.3,
    "ref_m": 8.0
   },
   "heart.beat": {
@@ -3074,8 +3074,8 @@
     169344
    ],
    "peakDb": -6.0,
-   "lufs": -24.5,
-   "gainDb": -3.0
+   "lufs": -26.8,
+   "gainDb": -6.0
   },
   "impact.concrete": {
    "group": "impact",
@@ -3093,9 +3093,9 @@
     10343,
     10447
    ],
-   "peakDb": -3.0,
-   "lufs": -22.9,
-   "gainDb": -5.7
+   "peakDb": -8.0,
+   "lufs": -27.9,
+   "gainDb": -10.7
   },
   "impact.concrete.rico": {
    "group": "impact",
@@ -3111,9 +3111,9 @@
     20100,
     20198
    ],
-   "peakDb": -4.0,
-   "lufs": -23.9,
-   "gainDb": -5.1
+   "peakDb": -9.0,
+   "lufs": -28.9,
+   "gainDb": -10.1
   },
   "impact.grass": {
    "group": "impact",
@@ -3131,9 +3131,9 @@
     10876,
     12798
    ],
-   "peakDb": -8.0,
-   "lufs": -27.7,
-   "gainDb": -10.7
+   "peakDb": -13.0,
+   "lufs": -32.7,
+   "gainDb": -15.7
   },
   "impact.gravel": {
    "group": "impact",
@@ -3151,9 +3151,9 @@
     17848,
     17185
    ],
-   "peakDb": -5.0,
-   "lufs": -27.3,
-   "gainDb": -11.8
+   "peakDb": -10.0,
+   "lufs": -32.3,
+   "gainDb": -16.8
   },
   "impact.gravel.rico": {
    "group": "impact",
@@ -3169,9 +3169,9 @@
     16264,
     14836
    ],
-   "peakDb": -4.0,
-   "lufs": -23.4,
-   "gainDb": -6.1
+   "peakDb": -9.0,
+   "lufs": -28.4,
+   "gainDb": -11.1
   },
   "impact.metal": {
    "group": "impact",
@@ -3189,9 +3189,9 @@
     26337,
     26386
    ],
-   "peakDb": -3.0,
-   "lufs": -23.7,
-   "gainDb": -10.3
+   "peakDb": -8.0,
+   "lufs": -28.7,
+   "gainDb": -15.3
   },
   "impact.metal.rico": {
    "group": "impact",
@@ -3207,9 +3207,9 @@
     28909,
     28911
    ],
-   "peakDb": -4.0,
-   "lufs": -25.4,
-   "gainDb": -9.5
+   "peakDb": -9.0,
+   "lufs": -30.4,
+   "gainDb": -14.5
   },
   "impact.mud": {
    "group": "impact",
@@ -3227,9 +3227,9 @@
     13399,
     13355
    ],
-   "peakDb": -9.0,
-   "lufs": -27.7,
-   "gainDb": -10.8
+   "peakDb": -14.0,
+   "lufs": -32.7,
+   "gainDb": -15.8
   },
   "impact.shallow_water": {
    "group": "impact",
@@ -3247,9 +3247,9 @@
     19714,
     24436
    ],
-   "peakDb": -6.0,
-   "lufs": -25.7,
-   "gainDb": -7.2
+   "peakDb": -11.0,
+   "lufs": -30.7,
+   "gainDb": -12.2
   },
   "impact.timber": {
    "group": "impact",
@@ -3267,9 +3267,9 @@
     14494,
     14493
    ],
-   "peakDb": -5.0,
-   "lufs": -24.6,
-   "gainDb": -10.7
+   "peakDb": -10.0,
+   "lufs": -29.6,
+   "gainDb": -15.7
   },
   "ir.brick": {
    "group": "ir",
@@ -3745,9 +3745,9 @@
     10584,
     10584
    ],
-   "peakDb": -9.0,
-   "lufs": -23.6,
-   "gainDb": -3.3
+   "peakDb": -13.0,
+   "lufs": -27.6,
+   "gainDb": -7.3
   },
   "miss.whiz.rifle": {
    "group": "miss",
@@ -3763,9 +3763,9 @@
     10584,
     10584
    ],
-   "peakDb": -5.0,
-   "lufs": -24.2,
-   "gainDb": -6.6
+   "peakDb": -9.0,
+   "lufs": -28.2,
+   "gainDb": -10.6
   },
   "miss.whiz.shell": {
    "group": "miss",
@@ -3781,9 +3781,9 @@
     10245,
     10362
    ],
-   "peakDb": -7.0,
-   "lufs": -23.9,
-   "gainDb": -0.9
+   "peakDb": -11.0,
+   "lufs": -27.9,
+   "gainDb": -4.9
   },
   "music.death": {
    "group": "music",
@@ -3981,7 +3981,7 @@
     198450
    ],
    "peakDb": -10.0,
-   "lufs": -31.6,
+   "lufs": -31.7,
    "gainDb": -9.1
   },
   "prop.rope.creak": {
@@ -4157,7 +4157,7 @@
     11387
    ],
    "peakDb": -14.0,
-   "lufs": -37.5,
+   "lufs": -37.6,
    "gainDb": -13.4
   },
   "search.rustle.metal": {
@@ -4574,9 +4574,9 @@
     28665,
     28665
    ],
-   "peakDb": -19.2,
+   "peakDb": -18.4,
    "lufs": -38.0,
-   "gainDb": -6.5
+   "gainDb": -7.4
   },
   "step.mud.sprint": {
    "group": "step",
@@ -4598,9 +4598,9 @@
     21609,
     21609
    ],
-   "peakDb": -9.2,
+   "peakDb": -10.0,
    "lufs": -27.0,
-   "gainDb": -12.7
+   "gainDb": -14.5
   },
   "step.mud.walk": {
    "group": "step",
@@ -4622,9 +4622,9 @@
     25137,
     25137
    ],
-   "peakDb": -11.8,
+   "peakDb": -11.0,
    "lufs": -30.0,
-   "gainDb": -10.1
+   "gainDb": -11.9
   },
   "step.shallow_water.creep": {
    "group": "step",
@@ -4718,9 +4718,9 @@
     28665,
     28665
    ],
-   "peakDb": -18.5,
+   "peakDb": -18.0,
    "lufs": -38.0,
-   "gainDb": -9.7
+   "gainDb": -9.6
   },
   "step.timber.sprint": {
    "group": "step",
@@ -4742,9 +4742,9 @@
     21609,
     21609
    ],
-   "peakDb": -9.2,
+   "peakDb": -8.7,
    "lufs": -27.0,
-   "gainDb": -17.4
+   "gainDb": -18.1
   },
   "step.timber.walk": {
    "group": "step",
@@ -4766,9 +4766,9 @@
     25137,
     25137
    ],
-   "peakDb": -10.8,
+   "peakDb": -10.0,
    "lufs": -30.0,
-   "gainDb": -14.3
+   "gainDb": -15.0
   },
   "ui.buy": {
    "group": "ui",
@@ -5102,17 +5102,19 @@
    "group": "voice.bark",
    "files": [
     "audio/voice/voice_keeper_death_0.ogg",
-    "audio/voice/voice_keeper_death_1.ogg"
+    "audio/voice/voice_keeper_death_1.ogg",
+    "audio/voice/voice_keeper_death_2.ogg"
    ],
    "loop": false,
    "channels": 1,
    "samples": [
-    102554,
-    97556
+    100990,
+    99553,
+    104854
    ],
    "peakDb": -8.0,
-   "lufs": -25.4,
-   "gainDb": 6.7
+   "lufs": -26.5,
+   "gainDb": 6.5
   },
   "voice.keeper.hurt": {
    "group": "voice.bark",
@@ -5127,40 +5129,44 @@
     21569
    ],
    "peakDb": -7.0,
-   "lufs": -22.6,
-   "gainDb": 0.9
+   "lufs": -23.1,
+   "gainDb": 1.0
   },
   "voice.keeper.laugh": {
    "group": "voice.bark",
    "files": [
     "audio/voice/voice_keeper_laugh_0.ogg",
-    "audio/voice/voice_keeper_laugh_1.ogg"
+    "audio/voice/voice_keeper_laugh_1.ogg",
+    "audio/voice/voice_keeper_laugh_2.ogg"
    ],
    "loop": false,
    "channels": 1,
    "samples": [
-    71983,
-    77517
+    99626,
+    97363,
+    49025
    ],
    "peakDb": -10.0,
-   "lufs": -29.5,
-   "gainDb": 3.7
+   "lufs": -31.4,
+   "gainDb": 3.0
   },
   "voice.keeper.spotted": {
    "group": "voice.bark",
    "files": [
     "audio/voice/voice_keeper_spotted_0.ogg",
-    "audio/voice/voice_keeper_spotted_1.ogg"
+    "audio/voice/voice_keeper_spotted_1.ogg",
+    "audio/voice/voice_keeper_spotted_2.ogg"
    ],
    "loop": false,
    "channels": 1,
    "samples": [
-    44120,
-    45147
+    42818,
+    44873,
+    38754
    ],
    "peakDb": -6.0,
-   "lufs": -22.9,
-   "gainDb": 0.2
+   "lufs": -23.0,
+   "gainDb": 0.3
   },
   "voice.runner_a.ally_down": {
    "group": "voice.bark",
@@ -5887,7 +5893,7 @@
   "gun.shot": {
    "bus": "sfx",
    "priority": 90,
-   "maxVoices": 8,
+   "maxVoices": 16,
    "normMode": "peak",
    "normLevel": -1.0,
    "quality": 4.5,
@@ -5929,7 +5935,7 @@
    "priority": 62,
    "maxVoices": 8,
    "normMode": "peak",
-   "normLevel": -3.0,
+   "normLevel": -8.0,
    "quality": 4.0,
    "loop": false,
    "stereo": false
@@ -5939,7 +5945,7 @@
    "priority": 82,
    "maxVoices": 4,
    "normMode": "peak",
-   "normLevel": -5.0,
+   "normLevel": -9.0,
    "quality": 4.0,
    "loop": false,
    "stereo": false
@@ -5949,7 +5955,7 @@
    "priority": 86,
    "maxVoices": 6,
    "normMode": "peak",
-   "normLevel": -3.0,
+   "normLevel": -6.0,
    "quality": 4.0,
    "loop": false,
    "stereo": false
@@ -6137,9 +6143,9 @@
   "bed.wind": {
    "bus": "world",
    "priority": 20,
-   "maxVoices": 1,
+   "maxVoices": 3,
    "normMode": "lufs",
-   "normLevel": -30.0,
+   "normLevel": -36.0,
    "quality": 2.5,
    "loop": true,
    "stereo": true
@@ -6147,9 +6153,9 @@
   "bed.water": {
    "bus": "world",
    "priority": 20,
-   "maxVoices": 2,
+   "maxVoices": 5,
    "normMode": "lufs",
-   "normLevel": -30.0,
+   "normLevel": -36.0,
    "quality": 2.5,
    "loop": true,
    "stereo": true
@@ -6157,9 +6163,9 @@
   "bed.rain": {
    "bus": "world",
    "priority": 22,
-   "maxVoices": 2,
+   "maxVoices": 4,
    "normMode": "lufs",
-   "normLevel": -28.0,
+   "normLevel": -33.0,
    "quality": 2.5,
    "loop": true,
    "stereo": true
@@ -6167,7 +6173,7 @@
   "bed.int": {
    "bus": "world",
    "priority": 18,
-   "maxVoices": 1,
+   "maxVoices": 3,
    "normMode": "lufs",
    "normLevel": -34.0,
    "quality": 2.5,
@@ -6177,7 +6183,7 @@
   "bed.machine": {
    "bus": "world",
    "priority": 24,
-   "maxVoices": 2,
+   "maxVoices": 3,
    "normMode": "lufs",
    "normLevel": -34.0,
    "quality": 2.5,
@@ -6187,7 +6193,7 @@
   "bed.far": {
    "bus": "world",
    "priority": 16,
-   "maxVoices": 1,
+   "maxVoices": 2,
    "normMode": "lufs",
    "normLevel": -36.0,
    "quality": 2.5,

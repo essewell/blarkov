@@ -254,16 +254,22 @@ class Mixer(
     private fun pick(group: Int, prio: Int, gain: Float): Voice? {
         // a group has a voice limit of its own
         var inGroup = 0; var victim: Voice? = null
-        for (v in voices) if (v.active && v.group == group) {
-            inGroup++
-            if (victim == null || worse(v, victim)) victim = v
+        var free: Voice? = null
+        for (v in voices) {
+            if (!v.active) { if (free == null) free = v; continue }
+            // a voice already fading out has given up its place
+            if (v.group == group && !v.stopping) {
+                inGroup++
+                if (victim == null || worse(v, victim)) victim = v
+            }
         }
         if (inGroup >= groupMax[group] && victim != null) {
-            if (gain < victim.level * 0.25f && !victim.stopping) return null
-            stolen++; return victim
+            if (gain < victim.level * 0.25f) return null
+            stolen++
+            // fade the victim over 5 ms on a free voice rather than cut it
+            if (free != null) { fadeOut(victim, 0.005f); return free }
+            return victim
         }
-        var free: Voice? = null
-        for (v in voices) if (!v.active) { free = v; break }
         if (free != null) return free
         var low: Voice? = null
         for (v in voices) if (v.priority <= prio && (low == null || worse(v, low))) low = v
@@ -291,7 +297,9 @@ class Mixer(
 
     private fun startDuck(b: Int, c: Cmd) {
         val depth = c.a.coerceIn(0f, 1f)
-        if (duckHold[b] == 0 || depth < duckT[b]) duckT[b] = depth
+        // a shallower duck must not overwrite the release rate of a deeper one that is still held
+        if (duckHold[b] > 0 && depth > duckT[b]) return
+        duckT[b] = depth
         duckHold[b] = max(duckHold[b], (c.c * sampleRate).toInt())
         duckAtkRate[b] = (1f - depth) / (c.b.coerceAtLeast(0.002f) * sampleRate)
         duckRelRate[b] = (1f - depth) / (c.d.coerceAtLeast(0.02f) * sampleRate)

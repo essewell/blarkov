@@ -144,13 +144,15 @@ def _cascade(x, F, nasal_mix, tract, wide=1.0):
     return y
 
 
-def phonate(rng, spk, dur, f0=1.0, vowel=((0, "a"),), amp=1.0, air=0.0, tense=None, fry=None, nasal=None, tail=0.05):
+def phonate(rng, spk, dur, f0=1.0, vowel=((0, "a"),), amp=1.0, air=0.0, tense=None, fry=None, nasal=None, tail=0.05, air_gate=False):
     """One utterance. f0 is a curve in multiples of the speaker's pitch. amp: voiced loudness. air: extra aspiration (absolute).
     tense, fry, nasal: curves 0..1 added to the speaker's own resting values. Returns the signal (length dur + tail)."""
     n = n_(dur + tail)
     f0c = _curve(f0, n) * spk.f0
     ampc = _curve(amp, n, 8.0)
     airc = _curve(air, n, 8.0)
+    if air_gate:
+        airc = airc * (0.15 + 0.85 * np.clip(ampc, 0.0, 1.0))      # the breath follows the voice instead of hissing through every pause
     tensec = np.clip(_curve(0.0 if tense is None else tense, n, 20.0) + spk.tense, 0, 1)
     fryc = np.clip(_curve(0.0 if fry is None else fry, n, 30.0) + spk.fry * 0.35, 0, 1)
     nasc = np.clip(_curve(0.0 if nasal is None else nasal, n, 20.0) + spk.nasal * 0.5, 0, 1)
@@ -373,14 +375,20 @@ def _finish(x):
 
 # --- the Lockkeeper's own sounds --------------------------------------------------------------------------------------------------
 
+def _bend(curve, p):
+    """A pitch curve [(t, multiple)] moved by the factor p."""
+    return [(t, m * p) for t, m in curve]
+
+
 def keeper_spotted(spk, rng, i):
-    """A long low roar: 'HAAH'. Chest voice, creaking at the end, air behind it."""
-    d = 0.95 * rng.uniform(0.9, 1.1)
+    """A long low roar: 'HAAH'. Chest voice, creaking at the end, air behind it. Pitch and length differ every time."""
+    d = 0.95 * rng.uniform(0.8, 1.2)
+    p = rng.uniform(0.92, 1.08)
     out = np.zeros(n_(d + 0.6))
-    y = phonate(rng, spk, d, f0=[(0, 1.15), (0.18 * d, 1.5), (0.5 * d, 1.28), (d, 0.85)],
+    y = phonate(rng, spk, d, f0=_bend([(0, 1.15), (0.18 * d, 1.5), (0.5 * d, 1.28), (d, 0.85)], p),
                 vowel=[(0, "a"), (0.4 * d, "O"), (d, "o")], amp=[(0, 0), (0.05, 0.8), (0.12 * d, 1.0), (0.7 * d, 0.85), (d, 0)],
                 air=[(0, 0.4), (0.15, 0.1), (d, 0.06)], tense=[(0, 0.5), (0.5 * d, 0.3), (d, 0.0)],
-                fry=[(0, 0.1), (0.6 * d, 0.2), (d, 0.9)])
+                fry=[(0, 0.1), (rng.uniform(0.45, 0.75) * d, 0.2), (d, 0.9)], air_gate=True)
     _place(out, y, 0.0)
     return out
 
@@ -390,38 +398,44 @@ def keeper_hurt(spk, rng, i):
     d = 0.4 * rng.uniform(0.9, 1.1)
     out = np.zeros(n_(d + 0.4))
     y = phonate(rng, spk, d, f0=[(0, 1.4), (0.2 * d, 1.55), (d, 0.9)], vowel=[(0, "ae"), (0.4 * d, "a"), (d, "O")],
-                amp=[(0, 0), (0.02, 1.0), (0.7 * d, 0.7), (d, 0)], air=[(0, 0.3), (d, 0.1)], tense=0.3, fry=[(0, 0.1), (d, 0.8)])
+                amp=[(0, 0), (0.02, 1.0), (0.7 * d, 0.7), (d, 0)], air=[(0, 0.3), (d, 0.1)], tense=0.3, fry=[(0, 0.1), (d, 0.8)],
+                air_gate=True)
     _place(out, y, 0.0)
     return out
 
 
 def keeper_laugh(spk, rng, i):
-    """Slow, rolling 'huh, huh, huh, hah': chest pushes with air between, pitch sinking a little each time."""
-    k = int(rng.integers(4, 6))
-    gap = rng.uniform(0.27, 0.34)
-    out = np.zeros(n_(k * gap + 0.9))
+    """Slow, rolling 'huh, huh, huh, hah': chest pushes with air between, pitch sinking a little each time. Three to six pushes, never
+    evenly spaced, and the whole laugh sits higher or lower each time."""
+    k = int(rng.integers(3, 7))
+    p = rng.uniform(0.92, 1.08)
+    out = np.zeros(n_(k * 0.45 + 1.0))
+    t = 0.03
     for j in range(k):
-        dj = 0.2 + 0.03 * rng.random()
-        base = 1.0 - 0.04 * j + 0.04 * rng.standard_normal()
+        dj = rng.uniform(0.16, 0.27)
+        base = (1.0 - rng.uniform(0.02, 0.06) * j + 0.04 * rng.standard_normal()) * p
         last = j == k - 1
         dd = dj * (1.6 if last else 1.3)
         y = phonate(rng, spk, dd, f0=[(0, base * 1.1), (0.4 * dj, base * 1.25), (dd, base * 0.9)],
                     vowel=[(0, "h"), (0.1 * dj, "a" if last else "V"), (dd, "@")],
                     amp=[(0, 0), (0.03, 0.9), (0.6 * dj, 0.6), (dd, 0)], air=[(0, 0.35), (0.1 * dj, 0.06), (dj, 0.02)],
-                    tense=0.1, fry=[(0, 0.2), (dj, 0.55)])
-        _place(out, y, j * gap * rng.uniform(0.95, 1.05) + 0.03, 1.0 if not last else 1.15)
+                    tense=0.1, fry=[(0, 0.2), (dj, 0.55)], air_gate=True)
+        _place(out, y, t, (1.0 if not last else 1.15) * rng.uniform(0.85, 1.1))
+        t += rng.uniform(0.2, 0.4) * (1.0 + 0.06 * j)
     return out
 
 
 def keeper_death(spk, rng, i):
     """A heavy groan that falls into a rattle and a last long breath out."""
-    d = 1.9 * rng.uniform(0.92, 1.08)
+    d = 1.9 * rng.uniform(0.8, 1.2)
+    p = rng.uniform(0.92, 1.08)
     out = np.zeros(n_(d + 1.0))
-    y = phonate(rng, spk, d, f0=[(0, 1.3), (0.15 * d, 1.1), (0.7 * d, 0.7), (d, 0.5)], vowel=[(0, "O"), (0.5 * d, "o"), (d, "u")],
+    y = phonate(rng, spk, d, f0=_bend([(0, 1.3), (0.15 * d, 1.1), (rng.uniform(0.55, 0.8) * d, 0.7), (d, 0.5)], p),
+                vowel=[(0, "O"), (0.5 * d, "o"), (d, "u")],
                 amp=[(0, 0), (0.12, 0.8), (0.45 * d, 0.7), (0.85 * d, 0.3), (d, 0)], air=[(0, 0.1), (0.7 * d, 0.14), (d, 0.3)],
-                tense=[(0, 0.2), (d, -0.4)], fry=[(0, 0.3), (0.5 * d, 0.7), (d, 1.0)])
+                tense=[(0, 0.2), (d, -0.4)], fry=[(0, 0.3), (0.5 * d, 0.7), (d, 1.0)], air_gate=True)
     _place(out, y, 0.0)
-    _place(out, air_burst(rng, 0.6, 400, 3000, "decay", tau=0.25), d * 0.85, 0.3)
+    _place(out, air_burst(rng, rng.uniform(0.45, 0.75), 400, 3000, "decay", tau=rng.uniform(0.18, 0.32)), d * rng.uniform(0.8, 0.9), 0.3)
     return out
 
 
@@ -496,6 +510,10 @@ def heart_loop(rng, i):
         m = n_(0.5)
         rush = filt.bp(white(rng, m), 120, 700, 2) * np.sin(np.linspace(0, np.pi, m)) ** 2
         _place(buf, rush, t0 + 0.02, 0.07)
+        # the knock of the valves in the mid range: the only part of a heartbeat a phone speaker can play
+        for dt, lv in ((0.004, 0.58), (0.30 + 0.004, 0.38)):
+            kn = filt.bp(white(rng, n_(0.08)), 350, 700, 2) * env.exp_env(n_(0.08), 0.016, 0.003)
+            _place(buf, kn / (np.abs(kn).max() + 1e-9), t0 + dt, lv * v)
     return loop.circular(lambda y: filt.hp(y, 20, 1), _wrap(buf, n))
 
 
@@ -516,7 +534,7 @@ def _register():
             cue(f"voice.{s}.{kind}", "voice.bark", variations=2, trim_db=TRIM[kind])(
                 lambda rng, i, s=s, fn=fn: _finish(fn(SPK[s], rng, i)))
     for kind, fn in KEEPER.items():
-        cue(f"voice.keeper.{kind}", "voice.bark", variations=2, trim_db=KTRIM[kind])(lambda rng, i, fn=fn: _finish(fn(SPK["keeper"], rng, i)))
+        cue(f"voice.keeper.{kind}", "voice.bark", variations=2 if kind == "hurt" else 3, trim_db=KTRIM[kind])(lambda rng, i, fn=fn: _finish(fn(SPK["keeper"], rng, i)))
     cue("body.player.hurt", "voice.player", variations=3)(lambda rng, i: _finish(player_hurt(rng, i)))
     cue("voice.breath.light", "voice.player", variations=1, loop=True)(lambda rng, i: breath_loop(rng, i, "light"))
     cue("voice.breath.winded", "voice.player", variations=1, loop=True)(lambda rng, i: breath_loop(rng, i, "winded"))

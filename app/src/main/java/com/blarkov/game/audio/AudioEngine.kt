@@ -63,8 +63,8 @@ class AudioEngine private constructor(context: Context) : AudioOut {
         Manifest(44100, emptyMap(), emptyList(), emptyMap())
     }
 
-    /** Most important groups first, and beds last: guns and steps must be ready before the first raid second. */
-    private fun preloadOrder(): List<CueDef> = manifest.byIndex.filter { it.group.name != "ir" && !it.group.name.startsWith("music") }.sortedByDescending { it.group.priority }
+    /** Most important groups first. Beds (about 79 MB decoded) are left out: they load on demand and the bed driver retries. */
+    private fun preloadOrder(): List<CueDef> = manifest.byIndex.filter { it.group.name != "ir" && !it.group.name.startsWith("music") && !it.group.name.startsWith("bed") }.sortedByDescending { it.group.priority }
 
     private fun applySettings() {
         val e = settings.effects
@@ -117,6 +117,8 @@ class AudioEngine private constructor(context: Context) : AudioOut {
             }.build()
         focus = req
         if (audioManager.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) Log.i(TAG, "audio focus refused, playing anyway")
+        // an immediate grant never calls the listener, and abandoning focus on the way to the background never sends GAIN
+        focusOk = true; setDucked(false)
     }
 
     private fun abandonFocus() { focus?.let { audioManager.abandonAudioFocusRequest(it) }; focus = null }
@@ -145,7 +147,7 @@ class AudioEngine private constructor(context: Context) : AudioOut {
     private fun outputLoop() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
         val rate = manifest.sampleRate
-        val track = try { buildTrack(rate) } catch (e: Exception) { Log.e(TAG, "cannot open an audio track: the game will be silent", e); return }
+        var track = try { buildTrack(rate) } catch (e: Exception) { Log.e(TAG, "cannot open an audio track: the game will be silent", e); return }
         val block = ShortArray(Mixer.BLOCK * 2)
         var playing = false
         var underruns = 0
@@ -157,7 +159,13 @@ class AudioEngine private constructor(context: Context) : AudioOut {
                 if (!playing) { track.play(); playing = true }
                 mixer.render(block, 0, Mixer.BLOCK)
                 val n = track.write(block, 0, block.size)
-                if (n < 0) { Log.w(TAG, "track write failed: $n"); Thread.sleep(50); continue }
+                if (n < 0) {
+                    Log.w(TAG, "track write failed: $n, rebuilding the track")
+                    track.release()
+                    track = try { buildTrack(rate) } catch (e: Exception) { Log.e(TAG, "cannot rebuild the audio track: the game will be silent", e); return }
+                    playing = false; underruns = 0
+                    continue
+                }
                 // grow the buffer a burst at a time if the device could not keep up, never past its capacity
                 val u = track.underrunCount
                 if (u > underruns) { underruns = u; track.bufferSizeInFrames = minOf(track.bufferSizeInFrames + burst, track.bufferCapacityInFrames); Log.i(TAG, "underrun $u, buffer now ${track.bufferSizeInFrames} frames") }
@@ -212,7 +220,7 @@ class MusicStreamer(private val context: Context, private val mixer: Mixer, priv
         current = t
         deck = 1 - deck
         val file = cue.files[0]
-        Thread({ feed(file, loop, t) }, "blarkov-music").also { it.priority = Thread.NORM_PRIORITY - 1; it.isDaemon = true; it.start() }
+        Thread({ feed(file, cue.samples[0], loop, t) }, "blarkov-music").also { it.priority = Thread.NORM_PRIORITY - 1; it.isDaemon = true; it.start() }
         mixer.music(deck, buf, MUSIC_GAIN, fadeSec)
     }
 
@@ -224,19 +232,26 @@ class MusicStreamer(private val context: Context, private val mixer: Mixer, priv
         main.postDelayed({ t.stop = true }, (fadeSec * 1000).toLong() + 300)
     }
 
-    private fun feed(path: String, loop: Boolean, t: Track) {
+    private fun feed(path: String, frames: Int, loop: Boolean, t: Track) {
         try {
             val bytes = context.assets.open(path).use { it.readBytes() }
             OggStream(bytes).use { s ->
                 val tmp = ShortArray(4096)
                 val stereo = ShortArray(tmp.size * 2)
+                var written = 0L
                 while (!t.stop) {
                     if (t.buffer.space() < 2048) { Thread.sleep(8); continue }
-                    val got = s.read(tmp, if (s.channels == 2) 4096 else 2048)
-                    if (got <= 0) { if (loop) { s.rewind(); continue } else break }
-                    val frames = got / s.channels
-                    if (s.channels == 2) { t.buffer.write(tmp, frames) }
-                    else { for (i in 0 until frames) { stereo[i * 2] = tmp[i]; stereo[i * 2 + 1] = tmp[i] }; t.buffer.write(stereo, frames) }
+                    var got = s.read(tmp, if (s.channels == 2) 4096 else 2048)
+                    // the file ends in padding frames; stop at the true length so a loop does not hiccup
+                    var n = got / s.channels
+                    val left = frames - written
+                    if (n >= left) { n = left.toInt(); got = 0 }
+                    if (n > 0) {
+                        if (s.channels == 2) { t.buffer.write(tmp, n) }
+                        else { for (i in 0 until n) { stereo[i * 2] = tmp[i]; stereo[i * 2 + 1] = tmp[i] }; t.buffer.write(stereo, n) }
+                        written += n
+                    }
+                    if (got <= 0) { if (loop) { s.rewind(); written = 0; continue } else break }
                 }
             }
         } catch (e: Exception) { log("music $path stopped: ${e.message}") }

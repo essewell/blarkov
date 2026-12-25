@@ -19,6 +19,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -122,9 +123,9 @@ class RaidAudio(
             is Fx.BodyFall -> bodyFallAt(f)
             is Fx.ReloadBeat -> reloadBeat(w, f)
             is Fx.HealStart -> healStart(w, f)
-            is Fx.HealEnd -> healEnd(f)
+            is Fx.HealEnd -> healEnd(w, f)
             is Fx.SearchReveal -> searchReveal(f)
-            is Fx.PowerOn -> { positional(powerOnCue, f.x, f.y, 14f, 120f, send = 0.2f); sluiceAt = f.x to f.y }
+            is Fx.PowerOn -> positional(powerOnCue, f.x, f.y, 14f, 120f, send = 0.2f)
             is Fx.HitMarker -> hitMarker(f)
             is Fx.PlayerHurt -> playerHurt(f)
             is Fx.DryFire -> dryFire(w)
@@ -168,7 +169,9 @@ class RaidAudio(
         }
         val cue = (if (ver == DIST) distGun[distClass(ai)] ?: gunShot[ai * 3 + FAR] else gunShot[ai * 3 + ver]) ?: gunShot[ai * 3 + NEAR] ?: return
         val ref = if (ver == INDOOR) cue.refM(6f) else NEAR_REF
-        val g = if (own) OWN_SHOT_GAIN else Spatial.distanceGain(d, ref) * Spatial.wallGain(walls * 0.6f)
+        // the near and far files already carry their distance, so the law is gentle for them
+        val dg = if (ver == NEAR || ver == FAR) (NEAR_REF / max(d, NEAR_REF)).pow(0.6f) else Spatial.distanceGain(d, ref)
+        val g = if (own) OWN_SHOT_GAIN else dg * Spatial.wallGain(walls * 0.6f)
         if (g < 0.003f) return
         val pitch = 1f + (rng.nextFloat() - 0.5f) * 0.02f
         out.play(cue, g, if (own) 0f else Spatial.pan(f.x - px, f.y - py), lp, 0f, pitch, if (own) 0f else min(Spatial.delaySec(d), 1.6f))
@@ -264,7 +267,7 @@ class RaidAudio(
         val d = dist(px, py, f.x, f.y)
         if (d > STEP_RANGE) return
         val walls = occ.walls(px, py, f.x, f.y, pIn, f.indoors)
-        val g = Spatial.fadeOut(d, 2.5f, STEP_RANGE) * Spatial.wallGain(walls)
+        val g = Spatial.fadeOut(d, 5f, STEP_RANGE) * Spatial.wallGain(walls)
         if (g < 0.01f) return
         val lp = Spatial.combineCutoff(Spatial.airCutoff(d), Spatial.wallCutoff(walls))
         val pan = Spatial.pan(f.x - px, f.y - py)
@@ -303,11 +306,14 @@ class RaidAudio(
         if (id != 0) healVoices[f.actorId] = id
     }
 
-    private fun healEnd(f: Fx.HealEnd) {
+    private fun healEnd(w: World, f: Fx.HealEnd) {
         healVoices.remove(f.actorId)?.let { out.stop(it, 0.08f) }
         val mi = medIndex(f.itemId)
         val cue = if (f.completed && mi >= 0) medDone[mi] else medCancel
-        cue?.let { out.play(it, 0.8f) }
+        val a = actor(w, f.actorId) ?: return
+        val d = dist(px, py, a.x, a.y)
+        if (a.isPlayer) cue?.let { out.play(it, 0.8f) }
+        else if (d <= 20f) cue?.let { out.play(it, Spatial.fadeOut(d, 3f, 20f), Spatial.pan(a.x - px, a.y - py)) }
     }
 
     private fun medIndex(itemId: String): Int = when (itemId) {
@@ -406,7 +412,7 @@ class RaidAudio(
         if (np != place) { place = np; out.reverb(np.reverb, 1.2f) }
     }
 
-    private fun music(name: String) { if (cues.has(name)) cues.find(name)?.let { out.playMusic(it, false, 0.5f) } else cues.find(name) }
+    private fun music(name: String) { if (cues.has(name)) cues.find(name)?.let { out.playMusic(it, it.loop, 0.5f) } else cues.find(name) }
 
     private fun updateBody(p: Actor) {
         // heartbeat: faster and louder as health goes
@@ -427,7 +433,7 @@ class RaidAudio(
             p.sinceSprint < 3.5f -> 1
             else -> 0
         }
-        if (want != breathKind || (want != 0 && breathVoice != 0 && !out.alive(breathVoice))) {
+        if (want != breathKind || (want != 0 && !out.alive(breathVoice))) {
             if (breathVoice != 0) out.stop(breathVoice, 0.6f)
             breathVoice = 0; breathKind = want
             val cue = if (want == 2) breathWinded else if (want == 1) breathLight else null

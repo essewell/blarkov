@@ -413,7 +413,7 @@ def search_rustle(material, rng, i):
     else:
         x = scrape(rng, d, 900, 2, 0.8, 0.9) * 0.9 + rustle(rng, d, 400, 2500, 90, (0.001, 0.006), "swell") * 0.4
         put(x, knock(rng, 220 * rng.uniform(0.8, 1.3), 0.15, 0.5), rng.uniform(0.0, d * 0.7), 0.35)
-    return finish(x, 60.0, 30.0)
+    return core.fade(finish(x, 60.0, 30.0), 0, 40)
 
 
 def search_reveal(tier, rng, i):

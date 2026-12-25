@@ -3,6 +3,7 @@ package com.blarkov.game.audio
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.double
 import kotlinx.serialization.json.int
@@ -59,7 +60,7 @@ class Manifest(val sampleRate: Int, val weaponAlias: Map<String, String>, val gr
                 val samples = (o.getValue("samples") as JsonArray).map { it.jsonPrimitive.int }.toIntArray()
                 require(files.isNotEmpty() && files.size == samples.size) { "cue $name: files and samples disagree" }
                 val meta = HashMap<String, Float>()
-                for ((k, e) in o) if (k !in KNOWN) e.jsonPrimitive.let { p -> if (p.intOrNull != null || p.content.toDoubleOrNull() != null) meta[k] = p.double.toFloat() }
+                for ((k, e) in o) if (k !in KNOWN) (e as? JsonPrimitive)?.let { p -> if (p.intOrNull != null || p.content.toDoubleOrNull() != null) meta[k] = p.double.toFloat() }
                 cues[name] = CueDef(
                     name, i, byName[o.getValue("group").jsonPrimitive.content] ?: error("cue $name: unknown group"),
                     files, samples, o["loop"]?.jsonPrimitive?.boolean ?: false, o["channels"]?.jsonPrimitive?.int ?: 1,

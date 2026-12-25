@@ -9,7 +9,7 @@ import kotlin.random.Random
  */
 class UiSounds(private val out: AudioOut, private val cues: Cues) {
     private val rng = Random(11)
-    private val names = arrayOf("ui.tick", "ui.thunk", "ui.rustle", "ui.latch", "ui.stamp", "ui.deny", "ui.buy", "ui.sell", "ui.pick", "ui.drop")
+    private val names = arrayOf("ui.tick", "ui.plate.arrive", "ui.cloth.swipe", "ui.latch.on", "ui.stamp.deploy", "ui.deny", "ui.buy", "ui.sell", "item.pick.cloth", "item.drop.cloth")
     private val table = CueTable(cues, names.size) { names[it] }
 
     private fun play(i: Int, gain: Float = 0.7f) { table[i]?.let { out.play(it, gain, 0f, pitch = 1f + (rng.nextFloat() - 0.5f) * 0.04f) } }

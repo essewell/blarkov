@@ -18,19 +18,21 @@ def _tail(rng, n, rts, energy=0.1):
     return out * np.sqrt(energy / (np.sum(out ** 2) + 1e-12))
 
 
-def _taps(rng, n, taps, dull=0.35):
+def _taps(rng, n, taps, dull=0.35, smear=None):
     """taps: [(time_s, gain)]. Each later tap has been through more bounces, so it is duller. Echoes later than 0.12 s come off
-    far, uneven surfaces (a shore, a row of sheds), so they arrive as a smear of 10 to 60 ms rather than a single click."""
+    far, uneven surfaces (a shore, a row of sheds), so they arrive as a smear of 10 to 60 ms rather than a single click.
+    smear=(seconds, lowpass_hz) makes those late echoes a long soft rumble instead: a distant shore must not sound like a second shot."""
     out = np.zeros(n)
     for k, (ts, g) in enumerate(taps):
         i = n_(ts)
         fc = max(1500.0, 12000.0 * (1 - dull) ** (k * 0.6))
         if ts > 0.12:
-            m = n_(min(0.08, 0.01 + 0.07 * ts))
+            m = n_(min(0.08, 0.01 + 0.07 * ts)) if smear is None else n_(smear[0] * (0.8 + 0.4 * rng.random()))
             if i + m >= n:
                 continue
-            burst = white(rng, m) * np.exp(-np.arange(m) / (m / 3.0)) * np.minimum(1.0, np.arange(m) / (0.004 * SR))
-            burst = filt.lp(burst, fc * 0.5, 2)
+            rise = 0.004 if smear is None else 0.018
+            burst = white(rng, m) * np.exp(-np.arange(m) / (m / 3.0)) * np.minimum(1.0, np.arange(m) / (rise * SR))
+            burst = filt.lp(burst, fc * 0.5 if smear is None else min(fc * 0.5, smear[1]), 4)
             out[i:i + m] += burst * g / (np.sqrt(np.sum(burst ** 2)) + 1e-12)
         elif i < n - 40:
             pulse = np.zeros(40)
@@ -49,7 +51,7 @@ def make_ir(kind, rng, stereo=True, slap=1.0, tail=1.0, length=1.0):
             n = n_(1.8 * length)
             ir = np.zeros(n); ir[0] = 1.0
             ir += _taps(rng, n, [(0.0021 + 0.0003 * c, 0.35), (rng.uniform(0.2, 0.45) * length, 0.10 * slap),
-                                 (rng.uniform(0.55, 1.0) * length, 0.055 * slap), (rng.uniform(1.1, 1.4) * length, 0.02 * slap)], dull=0.55)
+                                 (rng.uniform(0.55, 1.0) * length, 0.055 * slap), (rng.uniform(1.1, 1.4) * length, 0.02 * slap)], dull=0.55, smear=(0.075, 600.0))
             ir += _tail(rng, n, [1.4 * length, 0.8 * length, 0.35, 0.12], 0.012 * tail) * np.minimum(1, t_(n) / 0.12)
         elif kind == "street":
             # 12 m canyon: flutter echo every 2*12/343 = 70 ms, each pass duller

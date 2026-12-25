@@ -53,7 +53,7 @@ class SampleBank(
     private fun loop() {
         while (!stop) {
             val c = try { requests.take() } catch (_: InterruptedException) { return }
-            try { load(c) } catch (e: Exception) { log("sound cue ${c.name} would not decode: ${e.message}"); failed[c.index] = true }
+            try { load(c) } catch (e: Throwable) { log("sound cue ${c.name} would not decode: ${e.message}"); failed[c.index] = true }
             queued[c.index] = false
         }
     }
@@ -79,7 +79,7 @@ class SampleBank(
     private fun trim(keep: CueDef) {
         if (loadedBytes <= budgetBytes) return
         val now = clock
-        val order = manifest.byIndex.filter { it !== keep && lastUse[it.index] < now - 600 && anyLoaded(it) }.sortedBy { lastUse[it.index] }
+        val order = manifest.byIndex.filter { it !== keep && (lastUse[it.index] == 0L || lastUse[it.index] < now - 600) && anyLoaded(it) }.sortedBy { lastUse[it.index] }
         for (c in order) {
             if (loadedBytes <= budgetBytes) break
             for (v in 0 until c.variations) { val s = slots.getAndSet(base[c.index] + v, null); if (s != null) loadedBytes -= s.bytes }

@@ -167,23 +167,48 @@ def _signature(g, rng, t0, mech, crack, body):
         core.mix_into(mech, synth.strike(n_(0.06), 500, 2600, rng, 9, 0.02), t0 + g.carrier_ms / 1000 + 0.012, 0.4)
 
 
+# soft-clip drive per gun: a thin crack (Kestrel) needs more of it than a boom (Rook) to stand level with it
+DRIVE = {"tern": 6.0, "adder": 6.0, "rook": 6.0, "harrier": 8.0, "kestrel": 11.0, "boar": 8.0, "heron": 14.0}
+
+
+BODY = 0.85    # the saturated body sits under the crack so the crack stays the peak
+
+
+def _drive(g, x):
+    """A 1 ms crack must not set the level of the whole file: soft-clip the dry shot so its body stands up beside the crack.
+    Done before the room, so the echoes stay clean rumbles instead of saturating into copies of the shot."""
+    k = DRIVE.get(g.name, 4.0)
+    pk = np.abs(x).max()
+    y = np.tanh(k * x / pk) / np.tanh(k) * BODY
+    # the crack itself stays whole: saturating it would stretch its attack from under a millisecond to several
+    ip = int(np.argmax(np.abs(x)))
+    n = min(len(x), ip + n_(0.0008))
+    w = np.ones(n)
+    w[ip:] = np.linspace(1.0, 0.0, n - ip)
+    y[:n] = x[:n] / pk * w + y[:n] * (1.0 - w)
+    return y
+
+
 def _wrap(g, rng, place):
     n = n_(DRY_LEN)
     if place == "near":
         dry, tail = dry_shot(g, rng)
+        dry = _drive(g, dry)
         ir = room.make_ir("estuary", rng, stereo=False, slap=g.slap, tail=g.tail_scale, length=g.ir_length)
         out = room.convolve(dry, ir, wet_db=-1.5, dry_db=0.0)[:n] + tail * 1.0
     elif place == "far":
         # about 90 m: no mechanism, highs soaked up by the air, the crack smeared, echoes now as loud as the direct sound
         dry, tail = dry_shot(g, rng, mech_gain=0.03)
+        dry = _drive(g, dry)
         d = filt.air_absorb(dry, 90.0)
         d = filt.allpass_chain(d, 1.0, rng) * 0.9
         d = filt.high_shelf(d, 1500, -5)
-        ir = room.make_ir("estuary", rng, stereo=False, slap=g.slap * 2.8, tail=g.tail_scale * 3.0, length=g.ir_length * 1.25)
+        ir = room.make_ir("estuary", rng, stereo=False, slap=g.slap * 1.2, tail=g.tail_scale * 3.0, length=g.ir_length * 1.25)
         out = room.convolve(d, ir, wet_db=0.0, dry_db=-2.0)[:n] + filt.lp(tail, 2200, 2) * 2.0
         out = filt.hp(out, 45, 2)
     elif place == "indoor":
         dry, tail = dry_shot(g, rng)
+        dry = _drive(g, dry)
         dry = filt.peak_eq(dry, 135, max(0.0, 4.0 - 3.0 * g.boom), 1.2)   # a room adds boom to a gun; one that is all boom already needs none
         ir = room.make_ir("brick", rng, stereo=False)
         out = room.convolve(dry, ir, wet_db=0.5, dry_db=-1.0)[:n] + filt.lp(tail, 5000, 2) * 0.6
@@ -193,11 +218,23 @@ def _wrap(g, rng, place):
     env_ = np.abs(out)
     keep = np.nonzero(env_ > env_.max() * 10 ** (-65 / 20))[0]
     end = min(n, int(keep[-1]) + n_(0.05)) if len(keep) else n
-    return core.fade(out[:end], 0, 60)
+    out = out[:end]
+    return core.fade(out, 0, 60)
 
 
-# dB under -1 dBTP: a pistol is quieter than a shotgun at the same distance, whatever the peak of its file would say
-LEVEL = {"tern": -6.0, "adder": -4.0, "rook": 0.0, "harrier": -2.0, "kestrel": -3.0, "boar": -1.0, "heron": 0.0}
+# dB under -1 dBTP, measured so the loudest 50 ms (K-weighted, `python art/audio/measure.py "gun.*.shot.*"`) lands on a loudness
+# order of its own: near L50 tern -14, adder -12, kestrel and harrier -10, boar and heron -8, rook -7 LUFS; indoor the same; far 4 dB
+# under near (the engine thins them again with distance). Where the target is above what a peak at -1 dBTP can give, it stays at 0.
+TRIM = {
+    #            near   far    indoor
+    "tern": (-5.8, -3.1, -4.9),
+    "adder": (-4.8, -3.8, -3.5),
+    "rook": (-0.8, -0.8, 0.3),
+    "harrier": (-1.9, -2.5, -0.3),
+    "kestrel": (-0.4, -1.1, -0.9),
+    "boar": (-0.6, -0.1, 0.1),
+    "heron": (0.4, -0.1, 0.4),
+}
 
 
 def _register():
@@ -206,7 +243,7 @@ def _register():
         for place in ("near", "far", "indoor"):
             def make(rng, i, g=g, place=place):
                 return _wrap(g, rng, place)
-            cue(f"gun.{name}.shot.{place}", "gun.shot", variations=4, ref_m=refs[place], trim_db=LEVEL[name])(make)
+            cue(f"gun.{name}.shot.{place}", "gun.shot", variations=4, ref_m=refs[place], trim_db=TRIM[name][("near", "far", "indoor").index(place)])(make)
 
 
 _register()

@@ -48,11 +48,13 @@ def _timber(rng, level, soft):
     n = n_(0.3)
     k = 1 + 0.05 * rng.standard_normal()
     boards = synth.modal(n, [92 * k, 158 * k, 241 * k, 388 * k], [1.0, 0.7, 0.45, 0.25], [0.09, 0.07, 0.05, 0.03], rng, 0.01)
-    knock = filt.bp(white(rng, n), 700, 2600, 1) * env.exp_env(n, 0.008, 0.0004) * 0.7
+    knock = filt.bp(white(rng, n), 700, 2600, 1) * env.exp_env(n, 0.008, 0.0004) * 1.0
+    # the heel on a plank: a dry mid-range clack from the board's own bending modes, which a phone speaker can play
+    plank = synth.modal(n_(0.12), [520 * k, 790 * k, 1180 * k, 1650 * k], [1.0, 0.8, 0.5, 0.3], [0.03, 0.022, 0.016, 0.01], rng, 0.01)
     creak = 0.0
     if rng.random() < 0.3:
         creak = filt.bp(white(rng, n), 300, 700, 2) * env.exp_env(n, 0.06, 0.01) * 0.12 * (1 + np.sin(2 * np.pi * rng.uniform(40, 90) * core.t_(n)))
-    return boards * 0.8 + (knock + creak) * soft
+    return boards * 0.8 + np.pad(plank, (0, n - len(plank))) * 0.55 * soft + (knock + creak) * soft
 
 
 def _metal(rng, level, soft):
@@ -79,7 +81,10 @@ def _mud(rng, level, soft):
     m = n_(0.12)
     lift = np.zeros(n)  # sucking release as the foot comes up
     lift[n_(0.12):n_(0.12) + m] = filt.bp(white(rng, m), 200, 900, 2) * np.sin(np.linspace(0, np.pi, m)) ** 2 * 0.3
-    return thud + sq * 0.6 + suck * 0.8 + lift
+    # the sole sinking in and the water pushed out round it: a wet squelch with real mid-range, not only the low thud
+    squelch = filt.bp(white(rng, n), 450, 2000, 2) * env.exp_env(n, 0.035, 0.003) * (1 + 0.6 * np.sin(2 * np.pi * rng.uniform(55, 95) * core.t_(n)))
+    pops = np.pad(synth.bubbles(rng, n_(0.2), 30, 0.002, 0.007, 0.8), (0, n - n_(0.2))) * 0.5
+    return thud + sq * 0.6 + suck * 0.8 + lift + squelch * 0.55 + pops
 
 
 def _grass(rng, level, soft):
