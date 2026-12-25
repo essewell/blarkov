@@ -1,5 +1,7 @@
 package com.blarkov.game.core
 
+import kotlin.random.Random
+
 /**
  * The player's persistent progress: money, XP, stash and the loadout for the
  * next raid. Saved as a small text format (see [ProfileCodec]).
@@ -12,10 +14,41 @@ class Profile {
     var survived = 0
     var deaths = 0
     var kills = 0
-    val stash = Grid(10, 40)
+    val stash = Grid(10, Hideout.STASH_ROWS_BASE)
     val loadout = Equipment()
+    val hideout = Hideout()
+    val taskLog = TaskLog()
+    /** Stamina bonus from a meal at the stove, spent on the next raid (see [takeMeal]). */
+    var meal = 0
+    /** The next raid, rolled before it starts so the radio tells the truth. Null until [nextForecast] rolls it. */
+    var forecast: Forecast? = null
+    /** Story pages and the like the player has earned, by key. */
+    val lore = LinkedHashSet<String>()
 
     val level: Int get() = Leveling.levelFor(xp)
+
+    /** Makes the stash and lockbox as big as the hideout says. Never shrinks. */
+    fun applyHideout() {
+        stash.grow(10, hideout.stashRows)
+        loadout.secure.grow(hideout.lockbox.w, hideout.lockbox.h)
+    }
+
+    /** The forecast for the next raid: the one already rolled, or a fresh one. */
+    fun nextForecast(map: GameMap, rng: Random = Random(System.nanoTime())): Forecast =
+        forecast ?: Forecast.roll(rng, map, raids, taskLog.state("t_slack")?.status == TaskStatus.ACTIVE).also { forecast = it }
+
+    /** Spends the meal: returns the stamina bonus for the raid being deployed, and clears it. */
+    fun takeMeal(): Int = meal.also { meal = 0 }
+
+    /** Found-in-raid units of [def] in the stash and on the loadout. */
+    fun countFir(def: ItemDef): Int = stash.countFir(def) + loadout.carryGrids(true).sumOf { it.countFir(def) }
+
+    /** Removes up to [n] found-in-raid units, from the stash first. Returns how many were removed. */
+    fun takeFir(def: ItemDef, n: Int): Int {
+        var got = stash.takeFir(def, n)
+        for (g in loadout.carryGrids(true)) { if (got >= n) break; got += g.takeFir(def, n - got) }
+        return got
+    }
 
     /** Move a stash item onto the loadout (equip if its slot is free, otherwise into rig/pockets/backpack). */
     fun stashToLoadout(s: ItemStack): Boolean {
@@ -62,16 +95,31 @@ class Profile {
         }
     }
 
-    /** Apply the outcome of a raid. [carried] is what the player had at the end (already stripped on death). */
-    fun applyRaid(carried: Equipment, survived: Boolean, xpGained: Int, killCount: Int) {
+    /**
+     * Apply the outcome of a raid. [carried] is what the player had at the end (already stripped on death). Tasks are
+     * advanced from [log]; the result says what changed in them. Found-in-raid marks stay on the items.
+     */
+    fun applyRaid(carried: Equipment, status: RaidStatus, xpGained: Int, log: RaidLog): List<TaskChange> {
+        val alive = status == RaidStatus.SURVIVED || status == RaidStatus.RUN_THROUGH
+        val changes = Tasks.applyRaid(this, log, alive, carried)
+        finishRaid(carried, alive, xpGained, log.kills.size)
+        return changes
+    }
+
+    /** The same without task bookkeeping, for callers that only have the totals. */
+    fun applyRaid(carried: Equipment, survived: Boolean, xpGained: Int, killCount: Int) = finishRaid(carried, survived, xpGained, killCount)
+
+    private fun finishRaid(carried: Equipment, survived: Boolean, xpGained: Int, killCount: Int) {
         raids++
         if (survived) this.survived++ else deaths++
         kills += killCount
         xp += xpGained
         loadout.slots.clear(); loadout.pockets.clear(); loadout.secure.clear()
         loadout.moveAllFrom(carried)
-        for (s in loadout.allStacks()) s.foundInRaid = false
+        applyHideout()
         depositCash()
+        taskLog.filledOrders.clear()
+        forecast = null
     }
 
     /** A broke player with no gun can always get a free pistol kit so the game can't soft-lock. */
@@ -134,7 +182,7 @@ object Traders {
         "mira", "Mira", "Field medic. Meds, armor and carry gear.",
         setOf(Category.MEDS, Category.ARMOR, Category.HELMET, Category.RIG, Category.BACKPACK, Category.FOOD), 0.6f,
         listOf(
-            o(Catalog.BANDAGE), o(Catalog.MEDKIT), o(Catalog.SURGERY, lvl = 3),
+            o(Catalog.BANDAGE), o(Catalog.MEDKIT), o(Catalog.SURGERY, lvl = 3), o(Catalog.SPLINT, lvl = 2), o(Catalog.FLASK),
             o(Catalog.VEST_SOFT), o(Catalog.VEST_POLICE, lvl = 2), o(Catalog.VEST_CARRIER, lvl = 4), o(Catalog.VEST_HEAVY, lvl = 6),
             o(Catalog.HELM_CAP), o(Catalog.HELM_COMBAT, lvl = 2), o(Catalog.HELM_HEAVY, lvl = 5),
             o(Catalog.RIG_CHEST), o(Catalog.RIG_TAC, lvl = 2), o(Catalog.BAG_SLING), o(Catalog.BAG_DAY), o(Catalog.BAG_RAID, lvl = 3),
@@ -166,73 +214,5 @@ object Traders {
         p.stash.remove(s)
         p.roubles += price
         return null
-    }
-}
-
-/**
- * Text save format, one item per line, children indented by depth:
- *   item <depth> <x> <y> <defId> <count> <rot> <durability> <mag> <magAmmo|-> <mode>
- * Sections: stash, slot <SLOT>, pockets, secure. Unknown item ids are skipped,
- * so older saves survive catalog changes.
- */
-object ProfileCodec {
-    private const val MAGIC = "BLARKOV1"
-
-    fun encode(p: Profile): String = buildString {
-        appendLine(MAGIC)
-        appendLine("money ${p.roubles}")
-        appendLine("stats ${p.xp} ${p.raids} ${p.survived} ${p.deaths} ${p.kills}")
-        appendLine("stash"); grid(this, p.stash, 0)
-        for ((slot, s) in p.loadout.slots) { appendLine("slot ${slot.name}"); item(this, s, 0, 0, 0) }
-        appendLine("pockets"); grid(this, p.loadout.pockets, 0)
-        appendLine("secure"); grid(this, p.loadout.secure, 0)
-        appendLine("end")
-    }
-
-    private fun grid(sb: StringBuilder, g: Grid, depth: Int) { for (pl in g.items) item(sb, pl.stack, depth, pl.x, pl.y) }
-
-    private fun item(sb: StringBuilder, s: ItemStack, depth: Int, x: Int, y: Int) {
-        sb.append("item $depth $x $y ${s.def.id} ${s.count} ${if (s.rotated) 1 else 0} ${s.durability} ${s.magCount} ${s.magAmmo?.id ?: "-"} ${s.modeIndex}\n")
-        s.grid?.let { grid(sb, it, depth + 1) }
-    }
-
-    /** Parses a save. Returns null if it isn't a Blarkov save, or is cut short (no end marker). */
-    fun decode(text: String): Profile? {
-        val lines = text.lines()
-        if (lines.firstOrNull() != MAGIC || lines.none { it.trim() == "end" }) return null
-        val p = Profile()
-        var section: String? = null
-        var slot: Slot? = null
-        // Stack of containers by depth: [0] = the section's grid, deeper = item grids.
-        val parents = ArrayList<Grid?>()
-        for (raw in lines.drop(1)) {
-            val t = raw.trim().split(" ")
-            when (t[0]) {
-                "money" -> p.roubles = t.getOrNull(1)?.toLongOrNull() ?: p.roubles
-                "stats" -> { p.xp = t[1].toInt(); p.raids = t[2].toInt(); p.survived = t[3].toInt(); p.deaths = t[4].toInt(); p.kills = t[5].toInt() }
-                "stash" -> { section = "stash"; parents.clear(); parents.add(p.stash) }
-                "pockets" -> { section = "pockets"; parents.clear(); parents.add(p.loadout.pockets) }
-                "secure" -> { section = "secure"; parents.clear(); parents.add(p.loadout.secure) }
-                "slot" -> { section = "slot"; slot = Slot.values().firstOrNull { it.name == t[1] }; parents.clear(); parents.add(null) }
-                "item" -> {
-                    if (t.size < 11) continue
-                    val depth = t[1].toInt(); val x = t[2].toInt(); val y = t[3].toInt()
-                    val def = Catalog.find(t[4]) ?: continue
-                    val s = ItemStack(def, t[5].toInt().coerceIn(1, def.maxStack))
-                    s.rotated = t[6] == "1"
-                    s.durability = t[7].toFloat()
-                    s.magCount = t[8].toInt()
-                    s.magAmmo = if (t[9] == "-") null else Catalog.find(t[9])
-                    if (s.magAmmo == null) s.magCount = 0
-                    s.modeIndex = t[10].toInt()
-                    while (parents.size > depth + 1) parents.removeAt(parents.size - 1)
-                    if (depth == 0 && section == "slot") { slot?.let { p.loadout.slots[it] = s } }
-                    else { val g = parents.getOrNull(depth); if (g == null || !g.placeAt(s, x, y)) g?.add(s) }
-                    while (parents.size < depth + 2) parents.add(null)
-                    parents[depth + 1] = s.grid
-                }
-            }
-        }
-        return p
     }
 }

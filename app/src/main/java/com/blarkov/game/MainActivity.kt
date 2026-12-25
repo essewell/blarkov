@@ -47,6 +47,7 @@ import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Placed
 import com.blarkov.game.core.Profile
 import com.blarkov.game.core.ProfileCodec
+import com.blarkov.game.core.Spawner
 import com.blarkov.game.ui.BaseScreen
 import android.util.Log
 import com.blarkov.game.core.RaidStatus
@@ -146,11 +147,7 @@ class MainActivity : ComponentActivity() {
      */
     private fun saveLostRaid(secure: List<Placed>) {
         if (!persist) return
-        secure.forEach { profile.loadout.secure.placeAt(it.stack, it.x, it.y) }
-        profile.raids++; profile.deaths++
-        saveProfile()
-        profile.raids--; profile.deaths--
-        profile.loadout.secure.clear()
+        prefs().edit().putString("profile", ProfileCodec.encodeLostRaid(profile, secure)).apply()
     }
 
     private fun deploy(scene: DebugScene? = null) {
@@ -159,20 +156,24 @@ class MainActivity : ComponentActivity() {
         player.equipment.moveAllFrom(profile.loadout)
         player.activeSlot = if (player.equipment[Slot.PRIMARY] != null) Slot.PRIMARY else Slot.HOLSTER
         saveLostRaid(secure)
-        val world = scene?.let { DebugSetup.raidWorld(it, map, player) }
+        // The raid is the one the radio described; the forecast and the meal are spent on it.
+        val forecast = profile.nextForecast(map)
+        profile.forecast = null
+        player.staminaMax += profile.takeMeal()
+        player.stamina = player.staminaMax
+        val world = scene?.let { DebugSetup.raidWorld(it, map, player) } ?: Spawner.newRaid(map, player, forecast = forecast)
         val onEnd: (RaidResult) -> Unit = { result ->
             // Called on the game thread; hop to the UI thread.
             runOnUiThread { onRaidEnd(result) }
         }
-        val session = if (world != null) RaidSession(map, player, ::saveLostRaid, world, onEnd) else RaidSession(map, player, ::saveLostRaid, onEnd = onEnd)
+        val session = RaidSession(map, player, ::saveLostRaid, world, onEnd)
         screen = Screen.Raid(session)
     }
 
     private fun onRaidEnd(result: RaidResult) {
-        val alive = result.status == RaidStatus.SURVIVED || result.status == RaidStatus.RUN_THROUGH
-        profile.applyRaid(result.survivor.equipment, alive, result.xp, result.kills.size)
+        val changes = profile.applyRaid(result.survivor.equipment, result.status, result.xp, result.log)
         saveProfile()
-        screen = Screen.PostRaid(result)
+        screen = Screen.PostRaid(result.copy(taskChanges = changes))
     }
 }
 
