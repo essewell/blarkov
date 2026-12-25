@@ -1,0 +1,12 @@
+{
+ "name": "gear/ar_carrier/side#01",
+ "w": 83,
+ "h": 87,
+ "px": 40.0,
+ "py": 50.0,
+ "ppt": 128,
+ "height": 1.4,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

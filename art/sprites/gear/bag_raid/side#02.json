@@ -1,0 +1,12 @@
+{
+ "name": "gear/bag_raid/side#02",
+ "w": 118,
+ "h": 125,
+ "px": 80.0,
+ "py": 67.0,
+ "ppt": 128,
+ "height": 1.2,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}
