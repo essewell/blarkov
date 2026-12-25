@@ -62,7 +62,7 @@ def gravik():
     walls(mats.limewash(space='world', grime=.6), 1.3)
     for j in range(10):
         model.board(4.4, .17, .03, m('darkwood'), 30 + j, (0, 1.27, .92 + j * .175), (90, 0, 0))
-    for name, x, z, loaded in (('w_boar', -.58, 1.75, True), ('w_vk74', -.56, 1.52, True), ('w_rook', -.62, 1.29, False)):
+    for name, x, z, loaded in (('w_boar', -.58, 1.75, True), ('w_vk74', -.5, 1.52, True), ('w_rook', -.52, 1.29, False)):
         rack_gun(name, (x, 1.2, z), loaded=loaded)
         for k in (-.1, .28):
             bar((x + k, 1.27, z - .045), (x + k, 1.13, z - .035), .009, m('brass'), 10)
@@ -249,9 +249,9 @@ def broker():
     sleeve([(.225, .6, 1.38), (.33, .5, 1.21), (.35, .34, 1.09), (.27, .22, 1.085)], [.088, .078, .068, .052], coat, 6)
     hand((.262, .21, 1.09), (-.5, -.62, -.1), (.25, -.1, 1), glove, 1, .7, 1.02)
     bar((.155, .085, 1.045), (.245, .15, 1.21), .0045, m('dark'), 10)                    # pen
-    light('AREA', (-1.7, -1.5, 2.6), 14, hexc('#9DB2BA'), 1.2, (0, .4, 1.3))
-    light('AREA', (1.15, .8, 2.45), 30, hexc('#9DB2BA'), .4, (.05, .5, 1.55))
-    light('AREA', (-.9, .95, 2.6), 12, hexc('#9DB2BA'), .4, (0, .55, 1.55))
+    light('AREA', (-1.7, -1.5, 2.6), 20, hexc('#9DB2BA'), 1.2, (0, .4, 1.3))
+    light('AREA', (1.15, .8, 2.45), 62, hexc('#9DB2BA'), .4, (.05, .5, 1.55))
+    light('AREA', (-.9, .95, 2.6), 34, hexc('#9DB2BA'), .4, (0, .55, 1.55))
 
 
 WHO = {'gravik': gravik, 'mira': mira, 'broker': broker}

@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -196,9 +197,12 @@ fun BrassTab(label: String, selected: Boolean, onClick: () -> Unit, modifier: Mo
         Box(
             Modifier.matchParentSize().padding(top = if (selected) 0.dp else 4.dp).drawBehind {
                 val r = CornerRadius(3.dp.toPx())
+                if (selected) castShadow(4.dp)
                 drawRoundRect(brass, cornerRadius = r)
-                if (!selected) drawRoundRect(Color.Black.copy(alpha = 0.35f), cornerRadius = r)
+                if (selected) drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.24f), 0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.16f)), cornerRadius = r)
+                else drawRoundRect(Color.Black.copy(alpha = 0.42f), cornerRadius = r)
                 drawRoundRect(Ink.Soot, cornerRadius = r, style = Stroke(1.dp.toPx()))
+                bevel(if (selected) 1.6f else 0.5f)
             },
         )
         Row(Modifier.padding(horizontal = 14.dp).padding(top = if (selected) 0.dp else 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
