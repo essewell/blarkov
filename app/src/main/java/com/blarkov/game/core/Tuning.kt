@@ -51,4 +51,69 @@ object Tuning {
     /** Body falls toward the shot: within this of straight-on it falls back, within it of straight-behind it falls forward. */
     const val FALL_BACK_ARC_RAD = 1.05f
     const val FALL_FRONT_ARC_RAD = 2.09f
+
+    // Stamina and sprinting (docs/CONTENT.md section 1).
+    const val STAMINA_MAX = 100f
+    /** Pushing the move stick past this share of its travel sprints. */
+    const val SPRINT_STICK = 0.92f
+    const val SPRINT_MULT = 1.35f
+    const val STAMINA_DRAIN_LIGHT = 12f
+    const val STAMINA_DRAIN_AT_HEAVY_KG = 26f
+    /** Carried kg at which the drain reaches [STAMINA_DRAIN_AT_HEAVY_KG]. */
+    const val STAMINA_HEAVY_KG = 40f
+    const val STAMINA_REGEN = 14f
+    const val STAMINA_REGEN_DELAY_SEC = 0.8f
+    /** Regeneration is multiplied by this while carrying [LOAD_FREE_KG] or more. */
+    const val STAMINA_REGEN_HEAVY_MULT = 0.5f
+    const val STAMINA_RECOVER_AT = 25f
+    /** Breathing hard is heard this far, and re-announced this often. */
+    const val BREATH_NOISE_RADIUS = 4f
+    const val BREATH_NOISE_INTERVAL_SEC = 0.6f
+    /** The gun comes up this long after sprinting stops. */
+    const val GUN_UP_SEC = 0.2f
+
+    // What the player hears at the screen edge (see [RippleTracker]).
+    /** Beyond this, or behind a wall, a sound is outside sight and gets a ripple. */
+    const val RIPPLE_SIGHT_TILES = 12f
+    const val RIPPLE_STEP_RADIUS = 10f
+    const val RIPPLE_DOOR_RADIUS = 14f
+    const val RIPPLE_BARK_RADIUS = 22f
+    const val RIPPLE_LIFE_SEC = 1.6f
+    const val RIPPLE_MAX = 12
+
+    // Bots (docs/CONTENT.md sections 1 and 2). Budgets keep 16 bots cheap: whatever a bot cannot afford this tick waits for the next.
+    const val AI_PATHS_PER_TICK = 3
+    const val AI_COVER_EVALS_PER_TICK = 90
+    /** How far from the bot to look for cover, in tiles, and the nearest to the threat a cover tile may be. */
+    const val COVER_RADIUS = 6
+    const val COVER_MIN_THREAT_TILES = 3.5f
+    const val COVER_FLEE_MIN_THREAT_TILES = 7f
+    /** Below this share of health a Wader alone may drop his gun and walk away; any bot below its profile's flee share runs. */
+    const val GIVE_UP_BELOW = 0.35f
+    const val GIVE_UP_CHANCE = 0.6f
+    const val GIVE_UP_ALONE_TILES = 18f
+    /** Seconds before a surrendered Wader is out of the raid. */
+    const val GIVE_UP_LEAVE_SEC = 25f
+    const val FLANK_MAX_SEC = 12f
+    const val SQUAD_TILES = 25f
+
+    // The Lockkeeper.
+    const val BOSS_HEALTH_MULT = 1.6f
+    /** Added to the penetration of every round he fires: Boar rounds that go through class 4 and 5 plate. */
+    const val BOSS_PEN_BONUS = 25f
+    /** The share of full speed he never exceeds: he walks. */
+    const val BOSS_WALK = 0.45f
+    const val BOSS_RETREAT_AT = 0.5f
+    const val BOSS_SLUICE_AT = 0.25f
+    const val BOSS_HEAL_SEC = 6f
+    const val BELL_PAUSE_SEC = 1.6f
+    /** He rings for a shot heard this close, and not again before this many seconds have passed. */
+    const val BELL_HEAR_SHOT_TILES = 30f
+    const val BELL_COOLDOWN_SEC = 45f
+    /** Far enough that the whole map hears it. */
+    const val BELL_RADIUS = 400f
+    /** Bots that are not keepers come to the bell only from this close. */
+    const val BELL_OTHERS_TILES = 40f
+    const val SLUICE_BLACKOUT_SEC = 20f
+    const val SLUICE_BLACKOUT_RADIUS = 16f
 }

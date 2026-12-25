@@ -1,7 +1,10 @@
 package com.blarkov.game.core
 
-/** [label] is the name players read: Waders are the scavengers, Runners the armed raiders (the player is one too). */
-enum class Faction(val label: String) { PLAYER("Runner"), SCAV("Wader"), PMC("Runner") }
+/**
+ * [label] is the name players read: Waders are the scavengers, Runners the armed raiders (the player is one too), Keepers
+ * the Authority's last men at the sluices. Keepers stand together and are hostile to everyone else.
+ */
+enum class Faction(val label: String) { PLAYER("Runner"), SCAV("Wader"), PMC("Runner"), KEEPER("Keeper") }
 
 enum class Part(val label: String, val max: Float, val hitWeight: Float) {
     HEAD("Head", 35f, 7f), THORAX("Thorax", 85f, 30f), STOMACH("Stomach", 70f, 18f),
@@ -64,6 +67,13 @@ class Health(maxMult: Float = 1f) {
         return pool - left
     }
 
+    /** Brings one blacked limb back to [frac] of its health. Returns false when no limb is blacked. */
+    fun restoreLimb(frac: Float): Boolean {
+        val p = Part.values().firstOrNull { !it.isVital && blacked(it) } ?: return false
+        hp[p.ordinal] = max[p.ordinal] * frac
+        return true
+    }
+
     fun fullyHealthy() = Part.values().all { hp[it.ordinal] >= max[it.ordinal] } && !bleeding
 }
 
@@ -120,6 +130,30 @@ class Actor(val id: Int, val name: String, val faction: Faction, var x: Float, v
     var deathFall: DeathFall? = null
     var deathAngle = 0f
 
+    /** Stamina in units (see [Stamina]); sprinting spends it. [sprintHeld] is the wish (set by input), [sprinting] what is happening. */
+    var staminaMax = Tuning.STAMINA_MAX
+    var stamina = Tuning.STAMINA_MAX
+    var sprintHeld = false
+    var sprinting = false
+    /** True from running out of stamina until [Tuning.STAMINA_RECOVER_AT] is back: no sprinting, loud breathing. */
+    var breathless = false
+    var sinceSprint = 10f
+    var breathTimer = 0f
+
+    /** How the killing blow came, for the death screen: weapon id, tiles from the shooter, and the bearing to the shooter. */
+    var killedWeapon: String? = null
+    var killedDistance = 0f
+    var killedFromAngle = 0f
+
+    /** How far the weapon is up after spotting something, 0..1. Bots take 0.4 to 1.2 s (their tell) before the first shot. */
+    var raise = 0f
+    /** A Wader who dropped his gun and walks away with his hands up. */
+    var surrendered = false
+    /** The Lockkeeper: carries a lantern (a warm light before him), walks and never runs. */
+    var isBoss = false
+    /** Added to the penetration of every round this actor fires. */
+    var penBonus = 0f
+
     var lastDamagedBy: Actor? = null
     var lastDamageTime = -100f
     var killedBy: String? = null
@@ -144,6 +178,7 @@ class Actor(val id: Int, val name: String, val faction: Faction, var x: Float, v
     fun hostileTo(o: Actor): Boolean = when {
         o === this -> false
         faction == Faction.SCAV && o.faction == Faction.SCAV -> false
+        faction == Faction.KEEPER && o.faction == Faction.KEEPER -> false
         else -> true
     }
 

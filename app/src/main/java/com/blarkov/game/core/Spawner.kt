@@ -14,24 +14,50 @@ object Spawner {
 
     private val tables: Map<ContainerKind, List<Entry>> = mapOf(
         ContainerKind.JACKET to table(e(Catalog.MONEY, 3f, 800, 6000), e(Catalog.CIGS, 3f), e(Catalog.KEY_OFFICE, 0.6f), e(Catalog.KEY_STATION, 0.8f),
-            e(Catalog.KEY_DORM_104, 0.35f), e(Catalog.KEY_DORM_212, 0.2f), e(Catalog.BANDAGE, 2f), e(Catalog.A9_FMJ, 1.5f, 8, 20), e(Catalog.WATCH, 0.4f)),
+            e(Catalog.KEY_DORM_104, 0.35f), e(Catalog.KEY_DORM_212, 0.2f), e(Catalog.BANDAGE, 2f), e(Catalog.A9_FMJ, 1.5f, 8, 20), e(Catalog.WATCH, 0.4f),
+            e(Catalog.FLASK, 0.6f), e(Catalog.EELSKINS, 0.5f)),
         ContainerKind.DUFFLE to table(e(Catalog.CANNED, 3f), e(Catalog.WATER, 3f), e(Catalog.CIGS, 2f), e(Catalog.WIRES, 2f), e(Catalog.MONEY, 2f, 2000, 12000),
-            e(Catalog.A545_FMJ, 1.5f, 15, 40), e(Catalog.MEDKIT, 1f), e(Catalog.BAG_SLING, 0.5f), e(Catalog.RIG_CHEST, 0.6f), e(Catalog.CHAIN, 0.5f)),
+            e(Catalog.A545_FMJ, 1.5f, 15, 40), e(Catalog.MEDKIT, 1f), e(Catalog.BAG_SLING, 0.5f), e(Catalog.RIG_CHEST, 0.6f), e(Catalog.CHAIN, 0.5f),
+            e(Catalog.FLASK, 1.5f), e(Catalog.ROPE, 1f), e(Catalog.SPLINT, 0.4f), e(Catalog.EELSKINS, 0.6f), e(Catalog.LEDGER, 0.2f)),
         ContainerKind.CRATE to table(e(Catalog.BOLTS, 3f), e(Catalog.WIRES, 2f), e(Catalog.FUEL, 1.2f), e(Catalog.BATTERY, 1f), e(Catalog.A545_FMJ, 2f, 20, 60),
-            e(Catalog.A12_BUCK, 2f, 8, 20), e(Catalog.A762_FMJ, 1.5f, 20, 60), e(Catalog.CANNED, 1.5f), e(Catalog.HELM_CAP, 0.5f)),
+            e(Catalog.A12_BUCK, 2f, 8, 20), e(Catalog.A762_FMJ, 1.5f, 20, 60), e(Catalog.CANNED, 1.5f), e(Catalog.HELM_CAP, 0.5f),
+            e(Catalog.ROPE, 2f), e(Catalog.LAMP, 1.2f), e(Catalog.EELSKINS, 0.5f)),
         ContainerKind.WEAPON_BOX to table(e(Catalog.P9, 2f), e(Catalog.ROOK, 1.5f), e(Catalog.KORD, 1.2f), e(Catalog.VK74, 1f), e(Catalog.BOAR, 0.8f),
             e(Catalog.KESTREL, 0.35f), e(Catalog.STRELOK, 0.3f), e(Catalog.A545_AP, 0.8f, 20, 60), e(Catalog.A556_FMJ, 1f, 20, 60), e(Catalog.A762R, 0.6f, 10, 30),
-            e(Catalog.A12_SLUG, 1f, 6, 15), e(Catalog.A9_AP, 1f, 20, 50)),
-        ContainerKind.MED_CASE to table(e(Catalog.BANDAGE, 4f), e(Catalog.MEDKIT, 3f), e(Catalog.SURGERY, 0.8f), e(Catalog.SCANNER, 0.08f)),
-        ContainerKind.TOOLBOX to table(e(Catalog.BOLTS, 4f), e(Catalog.WIRES, 3f), e(Catalog.BATTERY, 0.5f), e(Catalog.BOARD, 0.4f), e(Catalog.KEY_STATION, 0.4f)),
+            e(Catalog.A12_SLUG, 1f, 6, 15), e(Catalog.A9_AP, 1f, 20, 50), e(Catalog.SEXTANT, 0.05f)),
+        ContainerKind.MED_CASE to table(e(Catalog.BANDAGE, 4f), e(Catalog.MEDKIT, 3f), e(Catalog.SURGERY, 0.8f), e(Catalog.SCANNER, 0.08f), e(Catalog.SPLINT, 2.5f)),
+        ContainerKind.TOOLBOX to table(e(Catalog.BOLTS, 4f), e(Catalog.WIRES, 3f), e(Catalog.BATTERY, 0.5f), e(Catalog.BOARD, 0.4f), e(Catalog.KEY_STATION, 0.4f),
+            e(Catalog.ROPE, 1.5f), e(Catalog.LAMP, 1f), e(Catalog.EELSKINS, 0.6f)),
         ContainerKind.FILE_CABINET to table(e(Catalog.MONEY, 4f, 3000, 20000), e(Catalog.INTEL, 0.5f), e(Catalog.KEY_DORM_104, 0.5f), e(Catalog.KEY_OFFICE, 0.8f),
-            e(Catalog.KEY_DORM_212, 0.3f), e(Catalog.CIGS, 1f)),
-        ContainerKind.PC to table(e(Catalog.WIRES, 3f), e(Catalog.BOARD, 1.2f), e(Catalog.GPU, 0.25f), e(Catalog.CRYPTO, 0.12f)),
-        ContainerKind.SAFE to table(e(Catalog.MONEY, 4f, 10000, 60000), e(Catalog.WATCH, 2f), e(Catalog.CHAIN, 2f), e(Catalog.CRYPTO, 0.8f), e(Catalog.INTEL, 1f)),
+            e(Catalog.KEY_DORM_212, 0.3f), e(Catalog.CIGS, 1f), e(Catalog.LEDGER, 0.5f)),
+        ContainerKind.PC to table(e(Catalog.WIRES, 3f), e(Catalog.BOARD, 1.2f), e(Catalog.GPU, 0.25f), e(Catalog.CRYPTO, 0.12f), e(Catalog.LEDGER, 0.3f)),
+        ContainerKind.SAFE to table(e(Catalog.MONEY, 4f, 10000, 60000), e(Catalog.WATCH, 2f), e(Catalog.CHAIN, 2f), e(Catalog.CRYPTO, 0.8f), e(Catalog.INTEL, 1f),
+            e(Catalog.BELL, 0.6f), e(Catalog.SEXTANT, 0.5f), e(Catalog.LEDGER, 0.4f)),
         ContainerKind.LOOSE to table(e(Catalog.CIGS, 2f), e(Catalog.CANNED, 2f), e(Catalog.BOLTS, 2f), e(Catalog.MONEY, 1.5f, 500, 5000), e(Catalog.BANDAGE, 1.5f),
-            e(Catalog.WATCH, 0.4f), e(Catalog.BOARD, 0.3f), e(Catalog.GPU, 0.08f), e(Catalog.SCANNER, 0.03f), e(Catalog.KEY_DORM_104, 0.2f)),
+            e(Catalog.WATCH, 0.4f), e(Catalog.BOARD, 0.3f), e(Catalog.GPU, 0.08f), e(Catalog.SCANNER, 0.03f), e(Catalog.KEY_DORM_104, 0.2f),
+            e(Catalog.FLASK, 1f), e(Catalog.SPLINT, 0.4f), e(Catalog.ROPE, 0.8f), e(Catalog.EELSKINS, 0.5f), e(Catalog.BELL, 0.1f), e(Catalog.LEDGER, 0.15f)),
         ContainerKind.GROUND to emptyList(),
     )
+
+    /**
+     * Extra entries by area name, added to every box table there. They make the tasks possible without making the item
+     * common elsewhere: the Barometer in the Cold Store, ledgers in the Tally Office and the hostel, eel skins in the Huts.
+     */
+    private val areaExtras: Map<String, List<Entry>> = mapOf(
+        "Cold Store" to table(e(Catalog.SCANNER, 0.5f)),
+        "Tally Office" to table(e(Catalog.LEDGER, 3f)),
+        "Seamen's Hostel, north house" to table(e(Catalog.LEDGER, 1f)),
+        "Seamen's Hostel, south house" to table(e(Catalog.LEDGER, 1f)),
+        "Eel Huts" to table(e(Catalog.EELSKINS, 3f), e(Catalog.ROPE, 1.5f)),
+        "Freight Quay" to table(e(Catalog.ROPE, 1.5f), e(Catalog.SEXTANT, 0.3f)),
+        "Pump House" to table(e(Catalog.LAMP, 1.5f), e(Catalog.BELL, 0.4f)),
+    )
+
+    private fun tableFor(kind: ContainerKind, area: String?): List<Entry> {
+        val base = tables[kind] ?: return emptyList()
+        val extra = if (base.isEmpty()) null else area?.let { areaExtras[it] }
+        return if (extra == null) base else base + extra
+    }
 
     private fun pick(rng: Random, t: List<Entry>): Entry {
         var r = rng.nextFloat() * t.sumOf { it.weight.toDouble() }.toFloat()
@@ -43,8 +69,8 @@ object Spawner {
         if (def.weapon != null) ItemStack.loadedWeapon(def).also { it.magCount = (it.magCount * 0.6f).toInt() }
         else ItemStack(def, count.coerceAtMost(def.maxStack))
 
-    fun fillBox(rng: Random, box: LootBox, rich: Boolean) {
-        val t = tables[box.kind] ?: return
+    fun fillBox(rng: Random, box: LootBox, rich: Boolean, area: String? = null) {
+        val t = tableFor(box.kind, area)
         if (t.isEmpty()) return
         val n = (if (rich) 3 else 1) + rng.nextInt(if (rich) 3 else 3)
         repeat(n) {
@@ -59,18 +85,20 @@ object Spawner {
     // ── Raid setup ─────────────────────────────────────────────────────────
 
     /** Builds a ready-to-play raid around an already-equipped [player]. */
-    fun newRaid(map: GameMap, player: Actor, rng: Random = Random(System.nanoTime())): World {
+    fun newRaid(map: GameMap, player: Actor, rng: Random = Random(System.nanoTime()), forecast: Forecast? = null): World {
         map.resetDoors()
+        // A forecast decides the random numbers too, so the raid is the one the radio described.
+        val rng = if (forecast != null) Random(forecast.seed) else rng
         val w = World(map, rng)
-        val spawn = map.playerSpawns[rng.nextInt(map.playerSpawns.size)]
+        val spawn = map.playerSpawns[(forecast?.spawnIndex ?: rng.nextInt(map.playerSpawns.size)) % map.playerSpawns.size]
         player.x = spawn.first; player.y = spawn.second
         w.player = player
         w.addActor(player)
-        w.rollExtracts()
+        if (forecast != null) w.applyForecast(forecast) else w.rollExtracts()
         for (spot in map.containers) {
             if (rng.nextFloat() > spot.spawnChance) continue
             val b = LootBox(w.newId(), spot.kind, spot.x, spot.y)
-            fillBox(rng, b, spot.rich)
+            fillBox(rng, b, spot.rich, map.areaAt(spot.x, spot.y))
             w.boxes += b
         }
         // Scavs: one per route (shuffled) up to START_SCAVS, starting away from the player.
@@ -79,6 +107,7 @@ object Spawner {
         // PMC bots at spawns far from the player.
         val pmcSpots = map.pmcSpawns.filter { dist(it.first, it.second, player.x, player.y) > 35f }.shuffled(rng)
         for (i in 0 until minOf(START_PMCS, pmcSpots.size)) spawnPmc(w, pmcSpots[i])
+        if (w.keeperOut) Lockkeeper.spawn(w)
         return w
     }
 
