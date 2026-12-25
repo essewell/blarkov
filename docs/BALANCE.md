@@ -29,14 +29,14 @@ To replay one raid of the report (a stuck one, say) and see where the player is 
 | starter survival | 39% | 47% | 40-55% |
 | middle survival | 38% | 52% | 50-65% |
 | best survival | 68% | 66% | 60-75% |
-| middle raid length, survived (mean) | 7.4 min | 7.4 min | 7-14 min |
-| deaths without a bark in the 2 s before | about 1% | about 1% | under 5% |
+| middle raid length, survived (mean) | not recorded | 7.4 min | 7-14 min |
+| deaths without a bark in the 2 s before | 1% (run 4) | 1% | under 5% |
 | stuck raids | 0 | 0 | 0 |
 | starter loot out, survived raid, mean | 124k mk | 96k mk (86k without the Lockkeeper's Tide book) | 40-90k mk |
-| starter loot out, survived raid, median | 91k mk | 70k mk | |
-| first raid (starter kit, Low Tide) survival | 70% | 83% | forgiving |
-| level 3 builds (600k mk), starter | 27 raids | 25 raids | |
-| every build (900k mk), starter | 40 raids | 38 raids | 25-35 for the last levels |
+| starter loot out, survived raid, median | 91k mk (run 4) | 70k mk | |
+| first raid (starter kit, Low Tide) survival | 70% | 83% (100 raids each, so about +-5) | forgiving |
+| level 3 builds (600k mk), starter | 27 raids (run 4) | 25 raids | |
+| every build (900k mk), starter | 40 raids (run 4) | 38 raids | 25-35 for the last levels |
 
 What changed, in one line each:
 
@@ -70,5 +70,5 @@ The first bark arrives well before the first hit: the player is always told. The
 - **Economy.** A survived starter raid sells for 51k mk, which is 3.4 level 1 stations (15k each), not one. A level 1 station per survived raid would mean selling at about 15k, and then the last levels (900k mk in all) would take over 100 raids. The two targets cannot both hold with the station costs in `Economy.kt`, so I held the pace target (all builds in 38 raids for the starter kit, 21 for the middle, 15 for the best) and left the station costs alone. Gross numbers: losing the kit on a death makes the net per raid about -8k (starter), -18k (middle) and -35k (best) if the kit is rebought at resale value, so the better kits are not an income in themselves; they buy survival. This is a game design decision for the coordinator.
 - **Tasks.** `task supply` in the report counts what lies in a raid (boxes and bots), not what the autopilot picks up: it only takes what is worth the room. At that supply: Ledgers for "Double entry" in 3-4 raids, a Barometer in 9-12 raids, Bandages and Medkits in under 1, Eel skins in 1, 6 Waders in 3 raids, 3 Runners in 4-5, 6 boxes in the Chandlery in 6, 35 kg out in 0-16% of raids (needs the big bag, as designed).
 - **First raid.** Survival 83% in 100 raids, mean length 6.6 min, mean loot 70k mk. It reads high against a 100-raid sample; the first raid stays forgiving on purpose (4 Waders, no Runners for 6 minutes), and the gear comes back once after dying in it.
-- **Stuck raids.** The harness calls a raid stuck when the player has barely moved for 80 seconds and is doing nothing (not fighting, not at a box or body, no loot taken). A player working a small room used to trip it; looting now counts as work. Zero stuck raids in 2,700 raids over the last nine runs.
+- **Stuck raids.** The harness calls a raid stuck when the player has barely moved for 80 seconds and is doing nothing (not fighting, not at a box or body, no loot taken). A player working a small room used to trip it; looting now counts as work. No stuck raids in any of the last runs (several thousand raids).
 - **Noise.** The autopilot is random; 150 raids is +-4 points of survival. Do not tune on fewer than 300.
