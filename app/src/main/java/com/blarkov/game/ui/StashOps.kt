@@ -129,11 +129,11 @@ object StashOps {
         val sorted = before.map { it.stack }.sortedWith(
             compareBy<ItemStack>({ ORDER.indexOf(it.def.category) }, { it.def.ammo?.caliber?.ordinal ?: 0 }, { -(it.def.w * it.def.h) }, { it.def.name }, { -it.count }),
         )
-        val rot = before.associate { it.stack to it.stack.rotated }
+        val undo = p.stash.snapshot()
         p.stash.clear()
         if (sorted.all { p.stash.add(it) == 0 }) return true
-        p.stash.clear()
-        before.forEach { it.stack.rotated = rot.getValue(it.stack); p.stash.placeAt(it.stack, it.x, it.y) }
+        // Adding also pours small stacks together, so the counts have to go back too, not only the places.
+        undo()
         return false
     }
 
@@ -226,15 +226,14 @@ class SellPlan private constructor(val trader: Trader, val rows: List<Row>) {
         fun of(p: Profile, trader: Trader, marked: Collection<ItemStack>): SellPlan = SellPlan(
             trader,
             marked.filter { p.stash.contains(it) && trader.sellPrice(it) > 0 && it.grid?.isEmpty() != false }
-                .map { Row(it, trader.sellPrice(it), neededByTask(p, it)) },
+                .map { Row(it, trader.sellPrice(it), neededByTask(p, it, marked)) },
         )
 
-        /** A found-in-raid item an accepted task still has to hand in. */
-        fun neededByTask(p: Profile, s: ItemStack): Boolean {
+        /** Would selling [s] on top of what is [marked] already leave an accepted task short of found-in-raid things to hand in? */
+        fun neededByTask(p: Profile, s: ItemStack, marked: Collection<ItemStack> = emptyList()): Boolean {
             if (!s.foundInRaid) return false
-            return Tasks.active(p).any { def ->
-                def.objectives.any { it is Objective.HandIn && it.itemId == s.def.id && p.countFir(s.def) <= it.target }
-            }
+            val left = p.countFir(s.def) - s.count - marked.filter { it !== s && it.def === s.def && it.foundInRaid }.sumOf { it.count }
+            return Tasks.active(p).any { def -> def.objectives.any { it is Objective.HandIn && it.itemId == s.def.id && left < it.target } }
         }
 
         /** The words when [trader] will not take [s]. */

@@ -54,6 +54,19 @@ class GameStateTest {
         assertEquals(Profile.fresh().roubles, g.profile.roubles)
     }
 
+    @Test fun theNextRaidIsRolledBeforeTheSaveIsWritten() {
+        val map = com.blarkov.game.core.Brackwater.build()
+        val prefs = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SharedPreferences::class.java)) { _, m, _ -> if (m.name == "getBoolean") false else null } as SharedPreferences
+        val saved = ArrayList<Forecast?>()
+        val p = Profile.fresh().also { it.raids = 2 }   // what a raid cut short leaves: raids done, no next one
+        val g = GameState(p, map, persist = true, prefs = prefs, saveProfile = { saved += it.forecast })
+        assertEquals(1, saved.size); assertTrue(saved[0] != null)
+        g.changed()
+        assertEquals("and it stays the one the radio spoke of", saved[0], saved[1])
+        p.forecast = null; g.changed()
+        assertTrue(saved[2] != null)
+    }
+
     @Test fun hintsSwitchReachesTheProfile() {
         val g = game()
         assertTrue(g.profile.hints)

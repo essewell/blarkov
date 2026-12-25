@@ -1,0 +1,12 @@
+{
+ "name": "kit/rival/bag_raid/front#01",
+ "w": 65,
+ "h": 64,
+ "px": 79.0,
+ "py": 32.0,
+ "ppt": 128,
+ "height": 1.4,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

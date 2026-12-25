@@ -882,7 +882,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             }
         }
         if (world.player.alive) reticle(world, aiming)
-        edge(world); streaks()
+        noticed(world); edge(world); streaks()
         overShader.use(); view(overShader)
         overShader.texture("uNoise", 3, noise); overShader.texture("uLight", 4, light.textures[0]); overShader.texture("uMask", 6, mask.textures[0])
         overShader.set("uSky", sky[0], sky[1], sky[2]); overShader.set("uKey", key[0], key[1], key[2]); overShader.set("uInvScale", LIGHT_RANGE); overShader.set("uDyn", dyn)
@@ -920,6 +920,18 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
                 e.hitHead -> over(hx, hy, d, 0.10f, 0.024f, BAR, 0f, 0.96f, 0.80f, 0.36f, k)
                 else -> over(hx, hy, d, 0.085f, 0.022f, BAR, 0f, CHALK_R, CHALK_G, CHALK_B, k)
             }
+        }
+    }
+
+    /** In front of someone in sight who has just seen the player: a short bar square to the line between them, as at the screen edge, there until his gun is up. */
+    private fun noticed(world: World) {
+        val p = scene.actors.of(world.player)
+        for (i in 0 until world.actors.size) {
+            val v = scene.actors.of(world.actors[i])
+            if (v.mark <= 0f || !inView(v.x, v.y, 1f)) continue
+            val a = atan2(p.y - v.y, p.x - v.x)
+            val at = min(NOTICE_AT, hypotF(p.x - v.x, p.y - v.y) * 0.5f)
+            over(v.x + cos(a) * at, v.y + sin(a) * at, a + PI_F / 2f, 0.26f, 0.04f, BAR, 0f, CHALK_R, CHALK_G, CHALK_B, 0.65f * v.mark)
         }
     }
 
@@ -1011,6 +1023,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val CONTACT_HALF_DEAD = 0.82f
         const val CONTACT_SHADE = 1f
         const val EDGE_PRESS = 0.5f
+        const val NOTICE_AT = 1.35f
         const val SHOT_DOUBLE_SEC = 0.3f
         /** The roof shades everything below this. Just under the wall tops, which stay in the sun. */
         const val ROOF_SHADE = 2.8f

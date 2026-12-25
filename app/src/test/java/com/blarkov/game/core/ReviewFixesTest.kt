@@ -90,7 +90,7 @@ class FirstRaidSaveFixesTest {
     @Test fun theKitIsInTheSaveSoAKilledAppStillGetsItBack() {
         val p = Profile.fresh()
         val carried = Equipment().also { it.moveAllFrom(p.loadout) }
-        p.rememberFirstRaidGear(carried)
+        p.rememberCarried(carried)
         assertTrue(p.loadout.slots.isEmpty())
         val q = ProfileCodec.decode(ProfileCodec.encodeLostRaid(p, emptyList()))!!
         assertEquals(1, q.raids)
@@ -98,14 +98,14 @@ class FirstRaidSaveFixesTest {
         assertTrue("memory is left alone", p.loadout.slots.isEmpty() && p.loadout.pockets.isEmpty())
         // a later save of the same raid says the same, and a second raid's save carries no rebate
         assertEquals(6, ProfileCodec.decode(ProfileCodec.encodeLostRaid(p, emptyList()))!!.loadout.slots.size)
-        p.raids = 1; p.rememberFirstRaidGear(carried)
+        p.raids = 1; p.rememberCarried(carried)
         assertTrue(ProfileCodec.decode(ProfileCodec.encodeLostRaid(p, emptyList()))!!.loadout.slots.isEmpty())
     }
 
     @Test fun whatCameHomeInTheLockboxIsNotGivenAgainByTheRebate() {
         val p = Profile.fresh()
         val carried = Equipment().also { it.moveAllFrom(p.loadout) }
-        p.rememberFirstRaidGear(carried)
+        p.rememberCarried(carried)
         // during the raid the medkit goes into the lockbox
         val kit = carried.allStacks().first { it.def === Catalog.MEDKIT }
         assertNotNull(carried.detach(kit)); assertTrue(carried.secure.add(kit) == 0)
@@ -115,6 +115,115 @@ class FirstRaidSaveFixesTest {
         p.applyRaid(carried, RaidStatus.KIA, 0, RaidLog())
         assertEquals(1, p.loadout.allStacks().count { it.def === Catalog.MEDKIT })
         assertTrue(p.gearReturned)
+    }
+}
+
+class JoinedReviewFixesTest {
+    private fun firstRaid(p: Profile) = Equipment().also { it.moveAllFrom(p.loadout); p.rememberCarried(it) }
+    private fun rounds(e: Equipment) = e.allStacks().filter { it.def === Catalog.A545_FMJ }.sumOf { it.count }
+
+    @Test fun roundsPouredOntoAStackInTheLockboxAreNotGivenBackTwice() {
+        val p = Profile.fresh()
+        p.loadout.secure.add(ItemStack(Catalog.A545_FMJ, 20))
+        val carried = firstRaid(p)
+        val took = rounds(carried)
+        val moved = carried.allStacks().first { it.def === Catalog.A545_FMJ && it.count == 30 }
+        carried.detach(moved)
+        assertEquals("they go onto the stack that is there", 0, carried.secure.add(moved)); assertEquals(1, carried.secure.items.size)
+        carried.loseAllButSecure()
+        assertEquals(took, rounds(ProfileCodec.decode(ProfileCodec.encodeLostRaid(p, carried.secure.items.toList()))!!.loadout))
+        p.applyRaid(carried, RaidStatus.KIA, 0, RaidLog())
+        assertEquals(took, rounds(p.loadout))
+    }
+
+    @Test fun cashForThePuntIsAllOrNothing() {
+        val p = Profile()
+        while (p.loadout.pockets.add(ItemStack(Catalog.WATCH)) == 0) { /* until full */ }
+        while (p.loadout.secure.add(ItemStack(Catalog.WATCH)) == 0) { /* until full */ }
+        assertFalse(p.takeCash(7_000)); assertEquals(60_000L, p.roubles)
+        p.loadout.pockets.remove(p.loadout.pockets.items.first().stack)
+        assertTrue(p.takeCash(7_000)); assertEquals(53_000L, p.roubles)
+        assertEquals(7_000, p.loadout.pockets.count(Catalog.MONEY))
+        assertFalse("more than there is", p.takeCash(60_000))
+    }
+
+    @Test fun carryingAHandInThereAndBackIsNotProgress() {
+        val p = Profile(); p.raids = 3
+        Tasks.accept(p, "t_bandage")
+        repeat(2) { p.loadout.pickUp(fir(Catalog.BANDAGE)) }
+        val carried = firstRaid(p)
+        carried.pickUp(fir(Catalog.MEDKIT))
+        val seen = p.applyRaid(carried, RaidStatus.SURVIVED, 0, RaidLog())
+        assertEquals(listOf("Bring Field medkit"), seen.map { it.objective })
+        val again = firstRaid(p)
+        again.loseAllButSecure()
+        assertTrue("losing them is not progress either", p.applyRaid(again, RaidStatus.KIA, 0, RaidLog()).isEmpty())
+    }
+
+    @Test fun miraSettlesNothingUntilTheNextRaidAfterAWaderWhoGaveUp() {
+        val p = Profile(); p.raids = 3
+        Tasks.accept(p, "t_bandage")
+        repeat(3) { p.stash.add(fir(Catalog.BANDAGE)) }; p.stash.add(fir(Catalog.MEDKIT))
+        p.applyRaid(Equipment(), RaidStatus.SURVIVED, 0, RaidLog().also { it.goodwillLost = true })
+        val q = ProfileCodec.decode(ProfileCodec.encode(p))!!
+        assertTrue(Tasks.complete(q, "t_bandage")!!.startsWith("Mira heard"))
+        assertEquals(3, q.countFir(Catalog.BANDAGE))
+        q.applyRaid(Equipment(), RaidStatus.SURVIVED, 0, RaidLog())
+        assertNull(Tasks.complete(q, "t_bandage"))
+    }
+
+    @Test fun whatLiesInARigTakenOffABodyIsFoundToo() {
+        val a = Arena()
+        val dead = a.bot(BrainProfile.SCAV, 41f, 15.5f)
+        dead.equipment.slots.clear()
+        val rig = ItemStack(Catalog.RIG_CHEST); val kit = ItemStack(Catalog.BANDAGE)
+        rig.grid!!.add(kit); dead.equipment.slots[Slot.RIG] = rig
+        dead.alive = false; a.w.openBody = dead
+        a.w.player.equipment.slots[Slot.RIG] = ItemStack(Catalog.RIG_CHEST)
+        assertFalse("no place for a second rig with things in it", a.w.takeFromOpen(rig))
+        assertFalse(rig.foundInRaid || kit.foundInRaid)
+        a.w.player.equipment.slots.remove(Slot.RIG)
+        assertTrue(a.w.takeFromOpen(rig))
+        assertTrue(rig.foundInRaid && kit.foundInRaid)
+    }
+
+    @Test fun theHealKeyKeepsTheMedkitWhenOnlyADeadLimbIsLeft() {
+        val a = Arena(); val p = a.w.player
+        p.equipment.pockets.clear()
+        p.equipment.pickUp(ItemStack(Catalog.MEDKIT))
+        p.health.hp[Part.LLEG.ordinal] = 0f
+        assertFalse(a.w.startHeal(p))
+        assertTrue(a.w.fx.any { it is Fx.Message && it.text == "Needs a splint" })
+        p.health.hp[Part.THORAX.ordinal] -= 20f
+        assertTrue("a wound that can be mended", a.w.startHeal(p))
+    }
+
+    @Test fun roundsAskedForByNameAreLoaded() {
+        val a = Arena(); val p = a.w.player
+        val gun = ItemStack.loadedWeapon(Catalog.VK74, Catalog.A545_FMJ)
+        p.equipment.slots.clear(); p.equipment.pockets.clear()
+        p.equipment.slots[Slot.PRIMARY] = gun; p.activeSlot = Slot.PRIMARY
+        val ap = ItemStack(Catalog.A545_AP, 40)
+        p.equipment.pickUp(ItemStack(Catalog.A545_FMJ, 60)); p.equipment.pickUp(ap)
+        a.w.useItem(ap)
+        assertTrue(p.reloading)
+        repeat(60 * 5) { a.w.update(1f / 60f) }
+        assertEquals(Catalog.A545_AP, gun.magAmmo); assertEquals(30, gun.magCount)
+        assertEquals("the old rounds went back", 90, p.equipment.pockets.count(Catalog.A545_FMJ))
+        gun.magCount = 5; a.w.startReload(p)
+        repeat(60 * 5) { a.w.update(1f / 60f) }
+        assertEquals("the reload key stays with what is loaded", Catalog.A545_AP, gun.magAmmo)
+        p.equipment.pockets.add(ItemStack(Catalog.A9_FMJ, 8)); a.w.useItem(ItemStack(Catalog.A9_FMJ, 8))
+        assertFalse(p.reloading)
+    }
+
+    @Test fun everyStationMaterialTurnsUpInAReasonableNumberOfRaids() {
+        val seen = HashMap<ItemDef, Int>(); val raids = 150
+        for (seed in 1..raids) for (b in Spawner.newRaid(map, Actor(0, "You", Faction.PLAYER, 0f, 0f), Random(seed)).boxes) for (i in b.grid.items) seen.merge(i.stack.def, i.stack.count, Int::plus)
+        val rare = Station.values().flatMap { Hideout.materials(it) }.distinct().associate { it.name to (seen[it] ?: 0) / raids.toFloat() }.filterValues { it < 0.08f }
+        assertTrue("less than one in twelve raids: $rare", rare.isEmpty())
+        val once = listOf(Catalog.FUEL, Catalog.BATTERY, Catalog.CHAIN, Catalog.BOARD).associate { it.name to (seen[it] ?: 0) / raids.toFloat() }.filterValues { it < 0.25f }
+        assertTrue("less than one in four raids: $once", once.isEmpty())
     }
 }
 

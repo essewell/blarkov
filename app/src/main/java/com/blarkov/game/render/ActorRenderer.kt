@@ -2,7 +2,6 @@ package com.blarkov.game.render
 
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.DeathFall
-import com.blarkov.game.core.Faction
 import com.blarkov.game.core.Slot
 import kotlin.math.cos
 import kotlin.math.sin
@@ -62,7 +61,7 @@ class ActorRenderer(private val atlas: Atlas) {
     /** Weapon, its empty-magazine-well picture, and its magazine, found once and quietly. */
     private fun gun(id: String): Array<Sprite?> = guns.getOrPut(id) { arrayOf(atlas.find("wpn/$id"), atlas.find("wpn/${id}_empty"), atlas.find("mag/$id")) }
 
-    /** Lies in the order of the fall: legs, torso, vest, rig, pack, arms, `over` (the Lockkeeper's cape, the player's painted bar), head, helmet; on the back the pack is under everything, face down it is on top. */
+    /** Lies in the order of the fall: legs, torso, vest, rig, pack, arms, `over` (the Lockkeeper's cape, the player's painted bar, a rival's yoke), head, helmet; on the back the pack is under everything, face down it is on top. */
     fun drawBody(v: ActorView, b: SpriteBatch) {
         val a = v.actor
         val wd = wardrobe(a)
@@ -116,9 +115,9 @@ class ActorRenderer(private val atlas: Atlas) {
     }
 
     /** Both ends of a crossfade between two standing views: the upright one, and the bent one drawn over it as [lean] rises. */
-    private fun views(b: SpriteBatch, set: ViewSet, x: Float, y: Float, c: Float, s: Float, at: FloatArray, h: Float, lean: Float) {
-        layer(b, set.up, x, y, c, s, at, h)
-        if (lean > 0.02f && set.lean !== set.up) layer(b, set.lean, x, y, c, s, at, h, lean)
+    private fun views(b: SpriteBatch, set: ViewSet, x: Float, y: Float, c: Float, s: Float, at: FloatArray, h: Float, lean: Float, turn: Float = 0f) {
+        layer(b, set.up, x, y, c, s, at, h, extra = turn)
+        if (lean > 0.02f && set.lean !== set.up) layer(b, set.lean, x, y, c, s, at, h, lean, turn)
     }
 
     /** 0 upright, 1 bent over: only while breathless, healing or looting, with a crossfade as the pose changes. */
@@ -142,7 +141,7 @@ class ActorRenderer(private val atlas: Atlas) {
     fun draw(v: ActorView, b: SpriteBatch) {
         val a = v.actor
         val wd = wardrobe(a)
-        ps = PERSON_SCALE * wd.size
+        ps = PERSON_SCALE * wd.size * (1f + v.rise.pos)
         val cur = wd.pose(v.pose) ?: return
         val fading = !v.poseFade.done
         val before = if (fading) wd.pose(v.prevPose) else null
@@ -165,12 +164,14 @@ class ActorRenderer(private val atlas: Atlas) {
         // Where the body is: a lean and bob into the walk, the push of a hit, the dip of a heavy step, the shove of recoil.
         val heavy = 1f + 1.6f * v.load
         val bob = sin(v.stride * 4f * PI_F) * 0.012f * heavy * v.moving
-        val swayAmp = (0.035f + 0.02f * v.load) * v.moving
+        // Someone who has just seen you goes stiff: no swing in the shoulders, no breath.
+        val still = 1f - v.notice.mark
+        val swayAmp = (0.035f + 0.02f * v.load) * v.moving * still
         val sway = sin(v.stride * 2f * PI_F) * swayAmp
         // Breathing is slow when rested and quick and deep when spent; a heavy pack steadies it a little and swings it wider.
         val breathRate = lerp(1.9f, 4.2f, v.tired) * (1f - 0.18f * v.load)
-        val breath = sin(v.time * breathRate) * (0.012f + 0.016f * v.tired + 0.006f * v.load)
-        val a0 = v.body + sway * (1f - 0.6f * v.raised) + breath + v.twist.pos * 0.35f
+        val breath = sin(v.time * breathRate) * (0.012f + 0.016f * v.tired + 0.006f * v.load) * still
+        val a0 = v.body + sway * (1f - 0.6f * v.raised) + breath + v.twist.pos * 0.35f - v.blade
         val lead = v.lean * LEAN_FORWARD
         val bent = leanView(v)
         val back = v.kick.pos * 0.5f - v.blocked * 0.10f + lead + v.dip.pos * 0.05f
@@ -180,15 +181,13 @@ class ActorRenderer(private val atlas: Atlas) {
         val h = TORSO_HEIGHT * down
         val squash = 1f - v.dip.pos * 0.04f
 
-        // A Runner stands out from the player by his outline: his pack is not drawn while he lives (the round tan pack is the player's), and it is on him again when he lies dead.
-        val slim = a.faction == Faction.PMC
         // Torso: rigid in the newer art, a frame of the pose in the older.
         if (wd.rigid) {
             views(b, wd.torso, x, y, c0, s0, anchors.chest, h, bent)
-            for (slot in BACK_TO_FRONT) { if (slot == Slot.BACKPACK && slim) continue; val it = a.equipment[slot] ?: continue; views(b, wd.gear(it.def.id), x, y, c0, s0, anchors.chest, h + 0.01f * (slot.ordinal), bent) }
+            for (slot in BACK_TO_FRONT) { val it = a.equipment[slot] ?: continue; views(b, wd.gear(it.def.id), x, y, c0, s0, anchors.chest, h + 0.01f * (slot.ordinal), bent) }
         } else {
             crossfade(b, cur.torso, before?.torso, v, t, x, y, c0, s0, h, squash)
-            for (slot in BACK_TO_FRONT) { if (slot == Slot.BACKPACK && slim) continue; val it = a.equipment[slot] ?: continue; layer(b, wd.gear(it.def.id).up, x, y, c0, s0, anchors.chest, h + 0.01f * (slot.ordinal)) }
+            for (slot in BACK_TO_FRONT) { val it = a.equipment[slot] ?: continue; layer(b, wd.gear(it.def.id).up, x, y, c0, s0, anchors.chest, h + 0.01f * (slot.ordinal)) }
         }
         val g = gun(a.weapon?.def?.id ?: "")
         val spec = a.weapon?.def?.weapon
@@ -236,11 +235,11 @@ class ActorRenderer(private val atlas: Atlas) {
         // Head: tilted into the aim in the rigid art; the older art draws it with each pose.
         val hat = a.equipment[Slot.HELMET]
         // Under a helmet the look's own head (a cap, a hood) is not worn: the bare head is.
-        if (wd.rigid) views(b, if (hat != null && wd.bare.up != null) wd.bare else wd.head, x, y, c0, s0, anchors.head, h + 0.2f, bent)
+        if (wd.rigid) views(b, if (hat != null && wd.bare.up != null) wd.bare else wd.head, x, y, c0, s0, anchors.head, h + 0.2f, bent, v.look + v.blade)
         else crossfade(b, cur.head, before?.head, v, t, x, y, c0, s0, h + 0.2f, squash)
         if (hat != null) {
             val set = wd.gear(hat.def.id)
-            if (wd.rigid) views(b, set, x, y, c0, s0, anchors.head, h + 0.22f, bent) else layer(b, set.up, x, y, c0, s0, anchors.head, h + 0.22f)
+            if (wd.rigid) views(b, set, x, y, c0, s0, anchors.head, h + 0.22f, bent, v.look + v.blade) else layer(b, set.up, x, y, c0, s0, anchors.head, h + 0.22f)
         }
         lantern(v, wd, anchors, x, y, a0)
         b.opacity = keep

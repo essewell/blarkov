@@ -230,6 +230,11 @@ class SoundDrill private constructor(private val steps: List<Step>) {
                     val spot = audio.spotFor(w, place)
                     if (spot != null) moveTo(spot[0], spot[1], place.indoors) else audio.mark("weather.place.${place.name}.NOT_ON_THIS_MAP")
                 }
+                // the rain under the player's feet is by ground
+                for (ground in listOf(Surface.GRASS, Surface.MUD, Surface.SHALLOW_WATER, Surface.GRAVEL, Surface.TIMBER)) at("weather.rain.${ground.name}", WEATHER_STEP_SEC) {
+                    val spot = audio.spotOn(w, ground)
+                    if (spot != null) moveTo(spot[0], spot[1], false) else audio.mark("weather.rain.${ground.name}.NOT_ON_THIS_MAP")
+                }
                 at("weather.pumphouse.power", WEATHER_STEP_SEC) { w.powerOn = true; moveTo(92.5f, 59.5f, true) }
                 at("weather.dead_water", WEATHER_STEP_SEC * 2) { w.powerOn = false; w.mood = com.blarkov.game.core.Mood.DEAD_WATER; out(this) }
                 at("weather.restore", 1f) { savedMood?.let { w.mood = it }; w.powerOn = savedPower }

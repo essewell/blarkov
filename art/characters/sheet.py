@@ -27,7 +27,8 @@ SCALE = 1.45                    # people are drawn this much larger than life
 ROOTS = [Path(p) for p in (os.environ.get('ART_OUT'), ART / 'sprites') if p]
 CHUNKS = ART.parent / 'app/src/main/assets/map'
 # look -> (arms and hands, legs, head under a helmet). Same table as LOOKS in outfits.py, which needs Blender.
-LOOKS = {'runner': ('runner', 'runner', 'runner_bare'), 'runner_b': ('runner', 'runner', 'runner_bare'), 'wader': ('wader', 'wader', 'wader_bare'),
+LOOKS = {'runner': ('runner', 'runner', 'runner_bare'),
+         'rival': ('rival', 'runner', 'rival_bare'), 'rival_b': ('rival', 'runner', 'rival_bare'), 'wader': ('wader', 'wader', 'wader_bare'),
          'wader_b': ('wader', 'wader', 'wader_bare'), 'wader_c': ('wader', 'wader', 'wader_bare'), 'keeper': ('keeper', 'guard', 'wader_bare'),
          'lockkeeper': ('keeper', 'keeper', 'wader_bare')}
 PISTOLS = ('w_p9',)              # holstered, so not drawn, when both hands are busy
@@ -73,6 +74,7 @@ def stack(look, anim='ready', i=0, gait='idle', gi=0, gear=(), gun='w_vk74', leg
     view = f'{anim}#{min(i, 17) // 2:02d}' if dead else 'lean' if anim in LEANING else 'up'
     hat = next((g for g in gear if g.startswith('h_')), None)
     worn = lambda p: next((g for g in gear if g.startswith(p)), None)
+    wear = lambda item: f'kit/{fam}/{item}/{view}' if find(f'kit/{fam}/{item}/{view}') else f'gear/{item}/{view}'      # a family may wear an item its own way
     out = [(frame(f'legs/{leg}/{anim}', i), 0, 0, 0) if dead else (frame(f'legs/{leg}/{gait}', gi), 0, 0, legs_turn)]
 
     def on(name, anchor):
@@ -80,7 +82,7 @@ def stack(look, anim='ready', i=0, gait='idle', gi=0, gear=(), gun='w_vk74', leg
         if path:
             out.append((path, *anchor))
 
-    order = [f'torso/{look}/{view}'] + [f'gear/{worn(p)}/{view}' for p in ('bag_', 'ar_', 'rig_')]
+    order = [f'torso/{look}/{view}'] + [wear(worn(p)) for p in ('bag_', 'ar_', 'rig_')]
     if anim == 'back':                       # flat on his back the pack is under everything, face down it is on top
         order = [order[1], order[0], *order[2:]]
     elif anim == 'front':
@@ -104,7 +106,7 @@ def stack(look, anim='ready', i=0, gait='idle', gi=0, gear=(), gun='w_vk74', leg
             out.append((hands, 0, 0, 0))
     on(f'head/{bare if hat else look}/{view}', at['head'])
     if hat:
-        on(f'gear/{hat}/{view}', at['head'])
+        on(wear(hat), at['head'])
     return out
 
 
@@ -151,7 +153,7 @@ def check():
         need(f'torso/{look}', VIEWS)
     for look in {*LOOKS, *(v[2] for v in LOOKS.values())}:
         need(f'head/{look}', VIEWS)
-    for name in ('over/player', 'over/lockkeeper', *(f'gear/{d.name}' for d in sorted((ART / 'sprites/gear').iterdir()) if d.is_dir())):
+    for name in ('over/player', 'over/lockkeeper', 'over/rival', 'over/rival_b', *(f'{g}/{d.name}' for g in ('gear', 'kit/rival') for d in sorted((ART / 'sprites' / g).iterdir()) if d.is_dir())):
         need(name, VIEWS)
     for f in sorted((ART / 'sprites/wpn').glob('*.json')):
         if not {'muzzle', 'eject'} <= set(side(str(f.with_suffix('')))['anchors']):

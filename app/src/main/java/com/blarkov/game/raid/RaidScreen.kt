@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -77,7 +78,7 @@ private fun LoadingCard(mood: Mood, session: RaidSession, modifier: Modifier) {
  * and the pause plate (14). The picture is the renderer's; everything else is drawn here. Back opens the pause plate.
  */
 @Composable
-fun RaidScreen(session: RaidSession, game: GameState) {
+fun RaidScreen(session: RaidSession, game: GameState, onBroken: () -> Unit = {}) {
     val hud by session.hud.collectAsState()
     val loot by session.loot.collectAsState()
     val settings = game.settings
@@ -88,18 +89,26 @@ fun RaidScreen(session: RaidSession, game: GameState) {
     val reduce = rememberReduceMotion()
 
     // The pause plate stands the raid still. Whatever happens to this screen, the raid is let go again.
-    LaunchedEffect(over) { session.paused = over == Over.PAUSE || over == Over.SETTINGS }
-    DisposableEffect(session) { onDispose { session.paused = false } }
-    // A call, another player's sound or pulled headphones take the sound away: the raid stands still until the player lets it go.
     val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(over) {
+        session.paused = over == Over.PAUSE || over == Over.SETTINGS
+        session.covered = over == Over.CHART
+        // However the player comes back to the raid (the key, Back, the start of it), the sound comes back with them.
+        if (over == Over.NONE) com.blarkov.game.audio.AudioEngine.get(context.applicationContext).retakeFocus()
+    }
+    DisposableEffect(session) { onDispose { session.paused = false; session.covered = false } }
+    // A call, another player's sound or pulled headphones take the sound away: the raid stands still until the player lets it go.
     val liveNow by rememberUpdatedState(live)
     DisposableEffect(Unit) {
         val engine = com.blarkov.game.audio.AudioEngine.get(context.applicationContext)
-        engine.onInterrupt = { if (liveNow && over == Over.NONE) over = Over.PAUSE }
+        engine.onInterrupt = { if (liveNow && over != Over.SETTINGS) over = Over.PAUSE }
         onDispose { engine.onInterrupt = null }
     }
     // Coming back to the app finds the raid standing still, not a fight already going on.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (HudRules.live(session.hud.value)) { over = Over.PAUSE; session.paused = true } }
+    // The same when something else takes the window while the raid stays visible: the notification shade, a system dialog, the other half of a split screen.
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(focused) { if (!focused && over != Over.SETTINGS && HudRules.live(session.hud.value)) over = Over.PAUSE }
     // Keys sink to 75% after four quiet seconds, never under fire; any touch brings them back in one frame.
     val latest by rememberUpdatedState(hud)
     LaunchedEffect(Unit) {
@@ -130,7 +139,7 @@ fun RaidScreen(session: RaidSession, game: GameState) {
                     }
                 },
             ) {
-                AndroidView(factory = { ctx -> RaidView(ctx, session) }, modifier = Modifier.fillMaxSize())
+                AndroidView(factory = { ctx -> RaidView(ctx, session, onBroken) }, modifier = Modifier.fillMaxSize(), update = { it.keepScreenOn = over == Over.NONE || over == Over.CHART })
                 // The map takes a few seconds to build. Until the first frame the deploy screen's card stays up, so it never looks like a crash.
                 val cover by animateFloatAsState(if (hud.ready) 0f else 1f, tween(if (reduce) 0 else COVER_FADE_MS), label = "cover")
                 if (cover > 0f) LoadingCard(game.lastMood, session, Modifier.alpha(cover))
@@ -166,7 +175,7 @@ fun RaidScreen(session: RaidSession, game: GameState) {
                             Box(Modifier.align(Alignment.TopEnd)) { RaidClock(hud) }
                         }
                     }
-                    Over.PAUSE -> PausePlate(hud, onGo = { com.blarkov.game.audio.AudioEngine.get(context.applicationContext).retakeFocus(); over = Over.NONE }, onSettings = { over = Over.SETTINGS }, onLeave = { over = Over.NONE; session.abandon() })
+                    Over.PAUSE -> PausePlate(hud, onGo = { over = Over.NONE }, onSettings = { over = Over.SETTINGS }, onLeave = { over = Over.NONE; session.abandon() })
                     Over.SETTINGS -> SettingsPlate(game, onClose = { over = Over.PAUSE }, onStartOver = {}, allowStartOver = false)
                     Over.NONE -> {}
                 }

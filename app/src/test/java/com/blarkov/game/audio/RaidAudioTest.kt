@@ -7,6 +7,7 @@ import com.blarkov.game.core.Fx
 import com.blarkov.game.core.Gait
 import com.blarkov.game.core.Load
 import com.blarkov.game.core.Slot
+import com.blarkov.game.core.RaidStatus
 import com.blarkov.game.core.Spawner
 import com.blarkov.game.core.Surface
 import com.blarkov.game.core.World
@@ -83,7 +84,8 @@ class RecordingOut : AudioOut {
     override fun ring(level: Float, decaySec: Float) { rings++ }
     override fun reverb(preset: ReverbPreset, fadeSec: Float) { reverbs += preset.name }
     override fun playMusic(cue: CueDef, loop: Boolean, fadeSec: Float) { played += Played(cue.name, MusicStreamer.gainFor(cue), 0f, 20000f, 0f, loop) }
-    override fun stopMusic(fadeSec: Float) {}
+    var musicStops = 0
+    override fun stopMusic(fadeSec: Float) { musicStops++ }
     fun names() = played.map { it.cue }
     fun clear() { played.clear(); ducks.clear() }
 }
@@ -119,6 +121,20 @@ class RaidAudioTest {
 
     private fun shot(by: Boolean, x: Float, y: Float, indoors: Boolean = false, weapon: String = "w_p9") =
         Fx.Shot(x = x, y = y, angle = 0f, byPlayer = by, loud = 1f, weaponId = weapon, shooterId = if (by) 0 else 5, indoors = indoors)
+
+    @Test fun theMusicOfTheEndOutlivesTheRaidView() {
+        val w = world(); val a = audio(w)
+        a.consume(w, 1f / 60f)
+        w.status = RaidStatus.SURVIVED
+        w.fx += Fx.ExtractFinished("checkpoint", "Toll Arch", RaidStatus.SURVIVED)
+        a.consume(w, 1f / 60f)
+        assertTrue("music.extract" in out.names())
+        a.close()
+        assertEquals(0, out.musicStops)
+        val left = audio(world())
+        left.close()
+        assertEquals("a raid that is only taken away does stop its music", 1, out.musicStops)
+    }
 
     @Test fun ownShotPlaysTheNearFileAtOnceAndBuzzesThePhone() {
         val w = world(); val a = audio(w)
