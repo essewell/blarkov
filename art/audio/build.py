@@ -8,9 +8,12 @@
 
 Output: app/src/main/assets/audio/<family>/<name>.ogg and app/src/main/assets/audio/cues.json.
 """
+import contextlib
 import fnmatch
 import json
+import os
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -38,7 +41,12 @@ def file_for(name, i, count):
 def load_manifest():
     p = OUT / "cues.json"
     if p.exists():
-        return json.loads(p.read_text())
+        for k in range(10):     # another builder may be replacing the file this instant
+            try:
+                return json.loads(p.read_text())
+            except (json.JSONDecodeError, PermissionError, FileNotFoundError):
+                time.sleep(0.15 * (k + 1))
+        raise RuntimeError("cues.json stays unreadable; if it is damaged, restore it from git and rebuild")
     return {"version": 1, "sampleRate": core.SR, "cues": {}}
 
 
@@ -49,7 +57,37 @@ def save_manifest(m):
     m["weaponAlias"] = WEAPON_ALIAS
     m["cues"] = dict(sorted(m["cues"].items()))
     OUT.mkdir(parents=True, exist_ok=True)
-    (OUT / "cues.json").write_text(json.dumps(m, indent=1, sort_keys=False) + "\n")
+    tmp = OUT / f"cues.json.{os.getpid()}.tmp"
+    tmp.write_text(json.dumps(m, indent=1, sort_keys=False) + "\n")
+    for k in range(10):         # write whole, then swap in: two builders can no longer interleave one file
+        try:
+            os.replace(tmp, OUT / "cues.json")
+            return
+        except PermissionError:
+            time.sleep(0.15 * (k + 1))
+    raise RuntimeError("could not replace cues.json")
+
+
+@contextlib.contextmanager
+def manifest_lock():
+    """One builder at a time between reading the manifest and writing it back (a lock file, created exclusively)."""
+    lock = OUT / "cues.json.lock"
+    OUT.mkdir(parents=True, exist_ok=True)
+    for k in range(200):
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            if time.time() - lock.stat().st_mtime > 30:     # a builder that died holding it
+                lock.unlink(missing_ok=True)
+            time.sleep(0.1)
+    else:
+        raise RuntimeError("cues.json.lock is held")
+    try:
+        yield
+    finally:
+        os.close(fd)
+        lock.unlink(missing_ok=True)
 
 
 def build_cue(name, spec, manifest, png_dir=None, verbose=True):
@@ -159,9 +197,10 @@ def main(argv):
     for n in todo:
         total += build_cue(n, cues[n], manifest, png)
         # Several agents build into one worktree: merge into what is on disk now instead of overwriting it with a stale copy.
-        fresh = load_manifest()
-        fresh["cues"][n] = manifest["cues"][n]
-        save_manifest(fresh)
+        with manifest_lock():
+            fresh = load_manifest()
+            fresh["cues"][n] = manifest["cues"][n]
+            save_manifest(fresh)
         manifest = fresh
     print(f"built {len(todo)} cues, {total / 1024:.0f} KB; all cues now {total_mb(manifest):.2f} MB")
 

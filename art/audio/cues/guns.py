@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..lib import core, env, filt, room, synth
-from ..lib.core import n_, white
+from ..lib.core import SR, n_, white
 from . import cue
 
 
@@ -35,23 +35,31 @@ class Gun:
     slap: float = 1.0            # strength of echoes off the far shore
     ir_length: float = 1.0
     boom: float = 0.0            # extra low blast for the shotgun
+    sig: str = ""                # what only this gun does (see dry_shot): wire | cloud | jacket | twang | cheeks | scope
 
 
 GUNS = {
-    "tern": Gun("tern", 1.4, 900, 0.95, [], 1200, 9, 0.6, (200, 120, 0.032), 0.55, 21, (500, 2800), 0.5, 1, (250, 0.1, 0.02),
-                0.75, 0.8),
-    "adder": Gun("adder", 1.3, 1000, 1.0, [(1800, 0.05, 0.04), (3600, 0.03, 0.035)], 1400, 10, 0.65, (180, 105, 0.038), 0.7, 14,
-                 (400, 2600), 0.5, 4, (180, 0.12, 0.03), 0.9, 0.9),
-    "rook": Gun("rook", 2.6, 300, 0.7, [], 1800, 22, 1.15, (130, 62, 0.09), 1.0, 30, (300, 1800), 0.3, 1, (140, 0.2, 0.05),
-                1.3, 1.1, 1.0, 0.5),
-    "harrier": Gun("harrier", 1.5, 1200, 1.0, [(2900, 0.09, 0.012), (4700, 0.07, 0.009), (7200, 0.05, 0.006)], 1500, 12, 0.7,
-                   (150, 92, 0.048), 0.8, 19, (700, 3200), 0.45, 3, (210, 0.15, 0.03), 1.0, 1.0),
-    "kestrel": Gun("kestrel", 1.3, 1500, 1.0, [(1300, 0.04, 0.03), (2600, 0.03, 0.02)], 1600, 10, 0.6, (140, 88, 0.04), 0.7, 17,
-                   (900, 3600), 0.4, 3, (260, 0.08, 0.022), 0.95, 1.0),
-    "boar": Gun("boar", 1.9, 800, 1.05, [(1900, 0.07, 0.02)], 1100, 16, 0.9, (120, 70, 0.07), 0.95, 22, (300, 2000), 0.5, 3,
-                (150, 0.22, 0.05), 1.15, 1.1),
-    "heron": Gun("heron", 1.7, 1000, 1.15, [(1500, 0.05, 0.03)], 1300, 14, 0.8, (110, 65, 0.08), 0.9, 26, (500, 2800), 0.4, 1,
-                 (170, 0.1, 0.04), 1.5, 1.7, 1.4),
+    # Tern: the smallest. Thin, flat "pap" with almost no body, slide ticking home at once.
+    "tern": Gun("tern", 1.1, 900, 0.6, [(2900, 0.04, 0.03), (5200, 0.025, 0.02)], 1300, 8, 0.7, (240, 150, 0.022), 0.3, 12,
+                (900, 4200), 0.55, 1, (330, 0.06, 0.015), 0.7, 0.8),
+    # Adder: a loose open-bolt SMG. The bolt slams, the wire stock rattles and rings, the sound is all mid and mechanism.
+    "adder": Gun("adder", 1.3, 1000, 0.8, [(650, 0.09, 0.07), (1450, 0.06, 0.05), (3600, 0.03, 0.035)], 1400, 10, 0.7, (180, 108, 0.04),
+                 0.6, 8, (500, 2800), 1.0, 5, (180, 0.1, 0.03), 0.85, 0.9, sig="wire"),
+    # Rook: not a crack but a boom. Wide pellet cloud and gas, huge body, no mechanism worth hearing, a long low tail.
+    "rook": Gun("rook", 2.4, 250, 0.35, [], 800, 32, 1.35, (125, 55, 0.11), 1.35, 30, (300, 1800), 0.2, 1, (130, 0.3, 0.06),
+                1.9, 1.1, 1.1, 1.3, sig="cloud"),
+    # Harrier: a short barrel in a brass slotted jacket. The jacket rings and chatters on every shot.
+    "harrier": Gun("harrier", 1.5, 1100, 1.0, [(2900, 0.14, 0.014), (4700, 0.11, 0.011), (7200, 0.08, 0.008)], 1300, 14, 0.85,
+                   (140, 85, 0.055), 0.95, 19, (700, 3200), 0.55, 3, (210, 0.18, 0.03), 1.1, 1.0, sig="jacket"),
+    # Kestrel: light and bright. A hard thin crack, little body, and the buffer spring twanging after.
+    "kestrel": Gun("kestrel", 1.1, 2000, 1.1, [(1300, 0.04, 0.03), (2600, 0.03, 0.02)], 2300, 7, 0.45, (170, 115, 0.028), 0.3, 16,
+                   (1100, 4200), 0.3, 2, (280, 0.05, 0.02), 0.7, 0.9, sig="twang"),
+    # Boar: heavy and round. Low crack, a thick dull blast, the timber cheeks and heavy carrier answering with a woody thump.
+    "boar": Gun("boar", 1.9, 800, 1.25, [(1900, 0.05, 0.02)], 1250, 20, 0.95, (120, 66, 0.07), 0.95, 22, (260, 1500), 0.9, 4,
+                (150, 0.34, 0.07), 0.95, 1.0, 1.0, 0.0, sig="cheeks"),
+    # Heron: long barrel, the loudest and cleanest crack, a big low report, scope and bipod ringing, a tail that rolls over the river.
+    "heron": Gun("heron", 2.1, 1000, 1.35, [(1500, 0.05, 0.03)], 1300, 16, 0.75, (105, 62, 0.085), 0.95, 26, (500, 2800), 0.4, 1,
+                 (170, 0.1, 0.04), 1.6, 1.8, 1.4, 0.3, sig="scope"),
 }
 
 DRY_LEN = 2.4
@@ -103,6 +111,8 @@ def dry_shot(g: Gun, rng, t0=0.004, mech_gain=1.0):
         bm = filt.lp(white(rng, n_(0.5)), 320, 2) * env.exp_env(n_(0.5), 0.12, 0.003)
         core.mix_into(body, bm / np.abs(bm).max(), t0 + 0.002, g.boom)
 
+    _signature(g, rng, t0, mech, crack, body)
+
     # tail: the diffuse sound that stays when the discrete parts are gone; highs first to go
     ts = g.tail_scale
     tail = synth.band_decay_noise(rng, n, [(70, 300, 1.3 * ts, 1.0), (300, 1200, 0.8 * ts, 0.8), (1200, 4500, 0.35 * ts, 0.4),
@@ -111,6 +121,50 @@ def dry_shot(g: Gun, rng, t0=0.004, mech_gain=1.0):
     tail = np.concatenate([np.zeros(n_(t0 + 0.012)), tail])[:n]
     tail /= np.sqrt(np.mean(tail[:n_(0.3)] ** 2)) + 1e-12
     return mech * mech_gain + crack + body, tail * 0.012
+
+
+def _signature(g, rng, t0, mech, crack, body):
+    """The things that make this gun this gun and not a re-pitched other one."""
+    if g.sig == "wire":
+        # an open bolt shuts hard, and a folding wire stock keeps buzzing against its hinge: irregular buzzing ticks for 80 ms
+        core.mix_into(mech, synth.strike(n_(0.05), 600, 3200, rng, 9, 0.016), t0 + 0.006, 0.7)
+        for k in range(7):
+            core.mix_into(mech, synth.strike(n_(0.02), 1400, 5200, rng, 6, 0.004), t0 + 0.02 + 0.011 * k * (1 + 0.35 * rng.random()),
+                          0.3 * 0.82 ** k)
+    elif g.sig == "cloud":
+        # 8 pellets and a wad leave in a cloud: a wide hiss on top of the blast, and a roar of gas behind it
+        m = n_(0.09)
+        cl = filt.bp(white(rng, m), 600, 7500, 1) * env.exp_env(m, 0.014, 0.0012)
+        core.mix_into(crack, cl / np.abs(cl).max(), t0 + 0.0004, 0.55)
+        gas = filt.bp(white(rng, n_(0.25)), 70, 700, 2) * env.exp_env(n_(0.25), 0.06, 0.004)
+        core.mix_into(body, gas / np.abs(gas).max(), t0 + 0.002, 0.8)
+    elif g.sig == "jacket":
+        # gas pours through the slots of the brass jacket: a metallic buzz laid over the blast, a comb of short delays
+        m = n_(0.07)
+        b = filt.hp(white(rng, m), 1800, 2) * env.exp_env(m, 0.012, 0.0004)
+        d = [int(SR * x) for x in (0.00021, 0.00043, 0.00067)]
+        y = b.copy()
+        for k, dd in enumerate(d):
+            y[dd:] += (0.7 - 0.15 * k) * b[:-dd] * (-1 if k % 2 else 1)
+        core.mix_into(crack, y / np.abs(y).max(), t0 + 0.0006, 0.35)
+        core.mix_into(mech, synth.strike(n_(0.05), 1800, 6500, rng, 8, 0.012), t0 + 0.008, 0.3)   # gas piston strikes its stop
+    elif g.sig == "twang":
+        # the buffer spring: a thin tone that pulses (the coils beating) after the carrier, decaying in ~90 ms
+        m = n_(0.2)
+        t = core.t_(m)
+        f = 175 * (1 + 0.08 * np.sin(2 * np.pi * 38 * t) * np.exp(-t / 0.08)) * (1 + 0.03 * rng.standard_normal())
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        tw = (np.sin(ph) + 0.55 * np.sin(2.01 * ph + 0.5) + 0.3 * np.sin(3.9 * ph)) * np.exp(-t / 0.075) * np.minimum(1.0, t / 0.002)
+        core.mix_into(mech, tw / np.abs(tw).max(), t0 + g.carrier_ms / 1000 + 0.004, 0.4)
+    elif g.sig == "cheeks":
+        # timber cheeks and a heavy carrier: a woody double knock low down, a second, slower thock as the stock settles
+        core.mix_into(mech, synth.modal(n_(0.18), [150, 335 * (1 + 0.04 * rng.standard_normal()), 610], [1, 0.6, 0.3], [0.07, 0.045, 0.03]), t0 + 0.002, 0.5)
+        core.mix_into(mech, synth.thump(n_(0.15), 105, 70, 0.05), t0 + g.carrier_ms / 1000, 0.45)
+    elif g.sig == "scope":
+        # a long, light barrel and a rifle that carries a scope and a folded bipod: both ring faintly, and the bolt clacks late and long
+        core.mix_into(mech, synth.modal(n_(0.5), [1180 * (1 + 0.02 * rng.standard_normal()), 2230, 3610], [1, 0.55, 0.3],
+                                        [0.13, 0.08, 0.05]), t0 + 0.003, 0.2)
+        core.mix_into(mech, synth.strike(n_(0.06), 500, 2600, rng, 9, 0.02), t0 + g.carrier_ms / 1000 + 0.012, 0.4)
 
 
 def _wrap(g, rng, place):
@@ -130,7 +184,7 @@ def _wrap(g, rng, place):
         out = filt.hp(out, 45, 2)
     elif place == "indoor":
         dry, tail = dry_shot(g, rng)
-        dry = filt.peak_eq(dry, 135, 4.0, 1.2)
+        dry = filt.peak_eq(dry, 135, max(0.0, 4.0 - 3.0 * g.boom), 1.2)   # a room adds boom to a gun; one that is all boom already needs none
         ir = room.make_ir("brick", rng, stereo=False)
         out = room.convolve(dry, ir, wet_db=0.5, dry_db=-1.0)[:n] + filt.lp(tail, 5000, 2) * 0.6
     else:
@@ -142,13 +196,20 @@ def _wrap(g, rng, place):
     return core.fade(out[:end], 0, 60)
 
 
+# dB under -1 dBTP: a pistol is quieter than a shotgun at the same distance, whatever the peak of its file would say
+LEVEL = {"tern": -6.0, "adder": -4.0, "rook": 0.0, "harrier": -2.0, "kestrel": -3.0, "boar": -1.0, "heron": 0.0}
+
+
 def _register():
     refs = {"near": 8.0, "far": 80.0, "indoor": 6.0}
     for name, g in GUNS.items():
         for place in ("near", "far", "indoor"):
             def make(rng, i, g=g, place=place):
                 return _wrap(g, rng, place)
-            cue(f"gun.{name}.shot.{place}", "gun.shot", variations=4, ref_m=refs[place])(make)
+            cue(f"gun.{name}.shot.{place}", "gun.shot", variations=4, ref_m=refs[place], trim_db=LEVEL[name])(make)
 
 
 _register()
+
+
+from . import gunmech, impacts  # noqa: E402,F401  (reloads, dry fire, select, spent cases; impacts, misses, bodies; each registers itself)
