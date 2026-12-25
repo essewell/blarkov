@@ -1,12 +1,37 @@
 package com.blarkov.game.render
 
 import android.opengl.GLES30.*
+import android.os.Debug
 import android.util.Log
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 const val GL_TAG = "BlarkovGl"
+
+/** What the GPU was asked for, counted on the game thread and logged with the pass times (see [PassTimer]). Reset at every report. */
+object GlStats {
+    var draws = 0
+    var instances = 0L
+    var programs = 0
+    var binds = 0
+    var uploads = 0
+    var uploadBytes = 0L
+    var bufferBytes = 0L
+    /** Pixels asked for, in screen areas: ground and roof pictures, sprites, and lamp quads. A lamp counts its whole square, not only the circle. */
+    var fillChunks = 0f
+    var fillSprites = 0f
+    var fillLights = 0f
+    /** Area of the view in tiles, so fill can be told in screen areas. Set by the renderer every frame. */
+    var viewArea = 1f
+
+    fun reset() {
+        draws = 0; instances = 0; programs = 0; binds = 0; uploads = 0; uploadBytes = 0; bufferBytes = 0
+        fillChunks = 0f; fillSprites = 0f; fillLights = 0f
+    }
+}
 
 fun directFloats(n: Int): FloatBuffer = ByteBuffer.allocateDirect(n * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
 
@@ -15,13 +40,17 @@ fun checkGl(where: String) {
     if (e != GL_NO_ERROR) Log.e(GL_TAG, "GL error 0x${e.toString(16)} at $where")
 }
 
-/** A linked shader program. Uniform locations are found once; a name the shader does not use is -1, which GL ignores. */
-class Program(private val label: String, vertex: String, fragment: String) {
+/**
+ * A linked shader program. Uniform locations are found once; a name the shader does not use is -1, which GL ignores.
+ * With [half] the fragment shader computes in half precision unless it says `highp`: only for shaders that mark every
+ * coordinate, time and map-sized value `highp` themselves.
+ */
+class Program(private val label: String, vertex: String, fragment: String, half: Boolean = false) {
     private val id = glCreateProgram()
     private val locations = HashMap<String, Int>()
 
     init {
-        val shaders = intArrayOf(compile(GL_VERTEX_SHADER, vertex), compile(GL_FRAGMENT_SHADER, fragment))
+        val shaders = intArrayOf(compile(GL_VERTEX_SHADER, vertex, false), compile(GL_FRAGMENT_SHADER, fragment, half))
         for (s in shaders) glAttachShader(id, s)
         glLinkProgram(id)
         val ok = IntArray(1)
@@ -30,9 +59,10 @@ class Program(private val label: String, vertex: String, fragment: String) {
         for (s in shaders) glDeleteShader(s)
     }
 
-    private fun compile(type: Int, body: String): Int {
+    private fun compile(type: Int, body: String, half: Boolean): Int {
         val s = glCreateShader(type)
-        glShaderSource(s, "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n$body")
+        val p = if (half) "mediump" else "highp"
+        glShaderSource(s, "#version 300 es\nprecision $p float;\nprecision highp int;\nprecision $p sampler2D;\n$body")
         glCompileShader(s)
         val ok = IntArray(1)
         glGetShaderiv(s, GL_COMPILE_STATUS, ok, 0)
@@ -40,13 +70,14 @@ class Program(private val label: String, vertex: String, fragment: String) {
         return s
     }
 
-    fun use() = glUseProgram(id)
+    fun use() { GlStats.programs++; glUseProgram(id) }
     fun at(name: String): Int = locations[name] ?: glGetUniformLocation(id, name).also { locations[name] = it }
     fun set(name: String, x: Float) = glUniform1f(at(name), x)
     fun set(name: String, x: Float, y: Float) = glUniform2f(at(name), x, y)
     fun set(name: String, x: Float, y: Float, z: Float) = glUniform3f(at(name), x, y, z)
     fun set(name: String, x: Float, y: Float, z: Float, w: Float) = glUniform4f(at(name), x, y, z, w)
     fun texture(name: String, unit: Int, texture: Int) {
+        GlStats.binds++
         glUniform1i(at(name), unit)
         glActiveTexture(GL_TEXTURE0 + unit)
         glBindTexture(GL_TEXTURE_2D, texture)
@@ -64,8 +95,15 @@ fun newTexture(filter: Int = GL_LINEAR, wrapS: Int = GL_CLAMP_TO_EDGE, wrapT: In
     return t[0]
 }
 
-/** An off-screen framebuffer with one texture per entry of [formats]. */
+/**
+ * An off-screen framebuffer with one texture per entry of [formats]. Only the lower left [scale] of it is drawn to and read
+ * (dynamic resolution), so a change of scale costs nothing: no new memory, no new framebuffer.
+ */
 class Target(val w: Int, val h: Int, vararg formats: Int) {
+    /** 1 to use all of it. Set before [begin]. */
+    var scale = 1f
+    val usedW get() = max(1, (w * scale).roundToInt())
+    val usedH get() = max(1, (h * scale).roundToInt())
     val textures = IntArray(formats.size)
     private val fbo = IntArray(1)
     private val attachments = IntArray(formats.size) { GL_COLOR_ATTACHMENT0 + it }
@@ -85,10 +123,19 @@ class Target(val w: Int, val h: Int, vararg formats: Int) {
 
     /** Binds and clears, which also tells a tiled GPU not to load the old contents. */
     fun begin(r: Float = 0f, g: Float = 0f, b: Float = 0f, a: Float = 0f) {
-        glBindFramebuffer(GL_FRAMEBUFFER, fbo[0])
-        glViewport(0, 0, w, h)
+        bind()
         glClearColor(r, g, b, a)
         glClear(GL_COLOR_BUFFER_BIT)
+    }
+
+    /** Draws to the used part from now on, keeping what is there. */
+    fun bind() { glBindFramebuffer(GL_FRAMEBUFFER, fbo[0]); glViewport(0, 0, usedW, usedH) }
+
+    /** Copies the used part to the window, stretched to [toW] x [toH] with smoothing. */
+    fun blitToWindow(toW: Int, toH: Int) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo[0]); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0)
+        glBlitFramebuffer(0, 0, usedW, usedH, 0, 0, toW, toH, GL_COLOR_BUFFER_BIT, GL_LINEAR)
+        glBindFramebuffer(GL_FRAMEBUFFER, 0)
     }
 
     fun delete() { glDeleteFramebuffers(1, fbo, 0); glDeleteTextures(textures.size, textures, 0) }
@@ -156,18 +203,19 @@ class QuadBatch(private val capacity: Int, private val label: String) {
         glBufferSubData(GL_ARRAY_BUFFER, 0, count * STRIDE, buffer)
         glBindVertexArray(vao[0])
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, count)
+        GlStats.draws++; GlStats.instances += count; GlStats.bufferBytes += count * STRIDE
         count = 0
     }
 
     /** [n] instances for a shader that works everything out from the instance number. */
-    fun drawCorners(n: Int) { glBindVertexArray(vao[1]); glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, n) }
+    fun drawCorners(n: Int) { glBindVertexArray(vao[1]); glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, n); GlStats.draws++; GlStats.instances += n }
 
     private companion object { const val FLOATS = 20; const val STRIDE = FLOATS * 4 }
 }
 
 /**
  * Times passes on the CPU (recording) and, where the driver has timer queries, on the GPU. Logs averages every [PERIOD]
- * frames. GPU results are read three frames late, so nothing waits. On tile-based GPUs a pass's time is approximate.
+ * frames, with what [GlStats] counted and how much the process allocated per frame. GPU results are read three frames late, so nothing waits. On tile-based GPUs a pass's time is approximate.
  */
 class PassTimer(private val names: Array<String>, extensions: String) {
     private val gpu = extensions.contains("GL_EXT_disjoint_timer_query")
@@ -183,6 +231,7 @@ class PassTimer(private val names: Array<String>, extensions: String) {
     private var started = 0L
     private var lastFrame = 0L
     private var open = -1
+    private var allocAtStart = allocated()
 
     init { if (gpu) glGenQueries(queries.size, queries, 0) }
 
@@ -216,7 +265,11 @@ class PassTimer(private val names: Array<String>, extensions: String) {
         report()
         frame = 0
         cpuNs.fill(0); gpuNs.fill(0); gpuSamples.fill(0)
+        GlStats.reset(); allocAtStart = allocated()
     }
+
+    /** Bytes the runtime has handed out so far, all threads: close to the game thread's share while the rest of the app is idle. */
+    private fun allocated(): Long = Debug.getRuntimeStat("art.gc.bytes-allocated")?.toLongOrNull() ?: 0L
 
     private fun report() {
         val sorted = intervals.sortedArray()
@@ -226,8 +279,15 @@ class PassTimer(private val names: Array<String>, extensions: String) {
             s.append(' ').append(names[i]).append(' ').append(ms(cpuNs[i] / PERIOD))
             if (gpu) s.append('/').append(if (gpuSamples[i] > 0) ms(gpuNs[i] / gpuSamples[i]) else "-")
         }
-        Log.i("BlarkovPerf", s.append(if (gpu) " (cpu/gpu ms)" else " (cpu ms, driver has no GPU timer)").toString())
+        s.append(if (gpu) " (cpu/gpu ms)" else " (cpu ms, driver has no GPU timer)")
+        val g = GlStats; val n = PERIOD.toFloat(); val area = g.viewArea
+        s.append(" | per frame: draws ${g.draws / PERIOD} programs ${g.programs / PERIOD} texture binds ${g.binds / PERIOD}")
+        s.append(" instances ${g.instances / PERIOD} instance KB ${g.bufferBytes / PERIOD / 1024} uploads ${"%.2f".format(java.util.Locale.ROOT, g.uploads / n)}")
+        s.append(" upload KB ${"%.1f".format(java.util.Locale.ROOT, g.uploadBytes / n / 1024f)}")
+        s.append(" | fill (screens) ground+roof ${"%.2f".format(java.util.Locale.ROOT, g.fillChunks / n / area)} sprites ${"%.2f".format(java.util.Locale.ROOT, g.fillSprites / n / area)} lamps ${"%.2f".format(java.util.Locale.ROOT, g.fillLights / n / area)}")
+        s.append(" | allocated KB/frame ${(allocated() - allocAtStart) / PERIOD / 1024}")
+        Log.i("BlarkovPerf", s.toString())
     }
 
-    private companion object { const val LATE = 4; const val PERIOD = 180; const val TIME_ELAPSED = 0x88BF }
+    private companion object { const val LATE = 4; const val PERIOD = 60; const val TIME_ELAPSED = 0x88BF }
 }
