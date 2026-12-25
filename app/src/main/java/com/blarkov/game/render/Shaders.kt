@@ -280,7 +280,7 @@ void main() {
 """
     const val SHADOW_F = """
 in float vH; out vec4 o;
-void main() { o = vec4(vH * 0.125); }
+void main() { o = vec4(vH * 0.125, 0.0, 0.0, 0.0); }
 """
 
     /** Shadows of people and tree crowns. a0 foot xy, height, width. a1.x kind: 0 person, 1 crown (a1.y = crown height, a1.z seed). a1.w opacity of the gun line. */
@@ -313,20 +313,20 @@ void main() {
     float reach = max(vA.z * length(uSun), 0.01);
     float t = clamp(vL.x / reach, 0.0, 1.0);
     // Legs, then coat, then shoulders, then a head.
-    float w = mix(0.24, 0.36, smoothstep(0.0, 0.35, t));
-    w = mix(w, 0.50, smoothstep(0.35, 0.72, t));
-    w = mix(w, 0.21, smoothstep(0.78, 0.86, t));
+    float w = mix(0.15, 0.24, smoothstep(0.0, 0.35, t));
+    w = mix(w, 0.33, smoothstep(0.35, 0.72, t));
+    w = mix(w, 0.14, smoothstep(0.78, 0.86, t));
     w *= vA.w;
-    float end = max(vL.x - reach, 0.0);
+    float end = max(max(vL.x - reach, -vL.x), 0.0);
     float d = length(vec2(end, vL.y));
     if (d > w) discard;
-    o = vec4(vA.z * (1.0 - t) * 0.125);
+    o = vec4(vA.z * (1.0 - t) * 0.125, 0.0, 0.0, 0.0);
   } else {
     vec4 n = texture(uNoise, vL * 0.13 + vB.z);
     vec4 f = texture(uNoise, vL * 0.5 + vB.z);
     float d = length(vL) / vA.w + (n.a - 0.5) * 0.7 + (f.a - 0.5) * 0.5;
     if (d > 0.86) discard;
-    o = vec4(vB.y * 0.125 * smoothstep(0.86, 0.70, d) * 0.5);
+    o = vec4(vB.y * 0.125 * smoothstep(0.86, 0.70, d) * 0.5, 0.0, 0.0, 0.0);
   }
 }
 """
@@ -344,12 +344,12 @@ void main() {
     const val ROOFSHADE_F = """
 in vec2 vC; in vec2 vWorld; flat in vec4 vB; flat in vec4 vR; out vec4 o;
 void main() {
-  if (vB.y > 0.5) { o = vec4(vB.x * 0.125); return; }
+  if (vB.y > 0.5) { o = vec4(vB.x * 0.125, 0.0, 0.0, 0.0); return; }
   if (any(lessThan(vWorld, vR.xy)) || any(greaterThan(vWorld, vR.zw))) discard;
   // One bar down the middle of the window, soft at the far end.
   float bar = smoothstep(0.02, 0.05, abs(vC.x - 0.5));
   float in_ = bar * smoothstep(0.0, 0.05, vC.x) * smoothstep(1.0, 0.95, vC.x) * smoothstep(1.0, 0.7, vC.y) ;
-  o = vec4((1.0 - in_) * vB.x * 0.125);
+  o = vec4((1.0 - in_) * vB.x * 0.125, 0.0, 0.0, 0.0);
 }
 """
 
@@ -390,7 +390,7 @@ void main() { vL = corner * 2.0 - 1.0; vS = a0.w; gl_Position = clip(a0.xy + vL 
 """
     const val BLOB_F = """
 in vec2 vL; flat in float vS; out vec4 o;
-void main() { float d = max(0.0, 1.0 - length(vL)); o = vec4(0.0, 0.0, d * d * vS, 0.0); }
+void main() { float d = max(0.0, 1.0 - length(vL)); o = vec4(0.0, 0.0, smoothstep(0.0, 0.55, d) * vS, 0.0); }
 """
 
     /**
@@ -437,7 +437,7 @@ void main() {
   // Noise of one step hides the rings that ten bits would leave in the dark.
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
   oColor = vec4(max(vB.rgb * w * uScale + grain / 1023.0 * step(0.0001, w), 0.0), 0.0);
-  oDir = vec4(dir * 0.5 + 0.5, 1.0) * lum * uScale;
+  oDir = max(vec4(dir * 0.5 + 0.5, 1.0) * lum * uScale + grain / 255.0 * step(0.0001, w), 0.0);
 }
 """
 
@@ -452,6 +452,7 @@ uniform vec4 uMist;      // density near, density far, start, end of the limited
 uniform vec4 uHurt;      // toward the shooter xy, strength, how close to death 0..1
 uniform highp vec3 uEye;
 uniform highp float uTime;
+uniform float uBeat, uCrown, uUnder;
 uniform float uInvScale, uSoft, uCold, uFade, uCloud, uGlint;
 uniform highp vec2 uWindDir;
 uniform highp vec3 uDyn;   // how much of the targets is in use, and the last coordinate inside it on each axis
@@ -496,7 +497,7 @@ void main() {
   float under = field.g * (1.0 - smoothstep(2.9, 3.2, height));     // under a roof, unless this is the roof
   float corner = field.b * (1.0 - smoothstep(0.8, 2.2, height));
   float open = 1.0 - 0.42 * corner - 0.55 * mask.b * (1.0 - smoothstep(0.3, 0.9, height));
-  vec3 amb = uSky * (0.72 + 0.28 * n.z - 0.22 * n.y) * open * (1.0 - 0.30 * under);
+  vec3 amb = uSky * (0.72 + 0.28 * n.z - 0.22 * n.y) * open * (1.0 - uUnder * under);
 
   // Sky in wet things: a slow cloud pattern slides over them, so a puddle looks like a puddle. Standing water is rougher on purpose:
   // its ripples break the reflection up and throw sun and lamps back as glitter.
@@ -517,10 +518,12 @@ void main() {
   vec3 lamp = texture(uLight, tuv).rgb * uInvScale;
   vec4 dd = texture(uDir, tuv);
   // Where light is faint eight bits cannot hold its direction, so it fades to straight down.
-  vec3 to = normalize(mix(vec3(0.0, 0.0, 1.0), dd.xyz / max(dd.w, 0.004) * 2.0 - 1.0 + vec3(0.0, 0.0, 0.05), smoothstep(0.012, 0.06, dd.w)));
-  float reach = 1.0 - 0.9 * smoothstep(2.6, 3.4, height);           // lamps stand below the roofs
+  vec3 to = normalize(mix(vec3(0.0, 0.0, 1.0), dd.xyz / max(dd.w, 0.004) * 2.0 - 1.0 + vec3(0.0, 0.0, 0.05), smoothstep(0.03, 0.12, dd.w)));
+  float reach = 1.0 - smoothstep(2.6, 3.4, height);           // lamps stand below the roofs
   float lndl = max(dot(n, to) * 0.92 + 0.08, 0.0);
   lit += lamp * lndl * reach;
+  lit *= 1.0 - 0.35 * mask.b * (1.0 - smoothstep(0.3, 0.9, height));
+  spec += uSky * 0.07 * pow(1.0 - n.z, 2.0) * step(0.001, misc.b) * open;   // sky rim: people stay readable against the ground
   vec3 lh = normalize(to + vec3(0.0, 0.0, 1.0));
   spec += lamp * pow(max(dot(n, lh), 0.0), power) * gain * lndl * reach;
 
@@ -537,12 +540,13 @@ void main() {
   c += lamp * 0.012 * (0.5 + bank);
 
   c = film(c) * (1.0 + LIFT * misc.b);
+  c += 0.015 * misc.b / 0.33;   // a floor, so a person is never pure black in the dark
 
   // What you cannot see now: colder, flatter, darker, still readable. Roofs, wall tops and crowns stay in view.
   float seen = max(mask.g, 0.62 * smoothstep(2.4, 3.0, height));
-  seen = mix(seen, 0.82, smoothstep(3.1, 3.3, height));             // no sight cones drawn across roofs and crowns
+  seen = mix(seen, uCrown, smoothstep(3.1, 3.3, height));             // no sight cones drawn across roofs and crowns
   float grey = dot(c, vec3(0.30, 0.55, 0.15));
-  vec3 lost = mix(vec3(grey) * vec3(0.90, 1.0, 1.09), c, 0.30) * 0.55;
+  vec3 lost = mix(vec3(grey) * vec3(0.90, 1.0, 1.09), c, 0.30) * mix(0.55, 0.88, air);
   c = mix(lost, c, seen);
 
   // Grade: cold shadows, lifted black, a small vignette.
@@ -556,7 +560,7 @@ void main() {
   float side = smoothstep(0.1, 1.0, dot(normalize(sv + 0.0001), uHurt.xy)) * smoothstep(0.35, 1.05, length(sv));
   // Badly wounded: the colour drains, the edges close in, and the vignette beats with the heart (a double thump, faster as it gets worse).
   float low = uHurt.w;
-  float ph = fract(uTime * (1.1 + 0.9 * low));
+  float ph = uBeat;
   float beat = exp(-ph * 14.0) + 0.55 * exp(-abs(ph - 0.28) * 22.0);
   c = mix(c, vec3(dot(c, vec3(0.30, 0.55, 0.15))) * vec3(0.96, 1.0, 1.02), 0.55 * low);
   c *= 1.0 - low * (0.10 + 0.16 * beat) * smoothstep(0.15, 1.4, dot(v, v));
@@ -610,7 +614,7 @@ void main() {
     float hot = exp(-dot(vP - vec2(-0.85, 0.0), vP - vec2(-0.85, 0.0)) * 14.0);
     float glow = exp(-r * r * 3.0) * 0.28;
     vec3 c = vec3(1.0, 0.56, 0.20) * (f * 0.9 + vent * 0.8 + glow) + vec3(1.0, 0.93, 0.75) * (smoothstep(0.12, 0.35, tongue) + hot);
-    o = vec4(c * vColor.a, 0.0);
+    o = vec4(c * vColor.a * smoothstep(0.05, 0.4, texture(uMask, vS * uDyn).g), 0.0);
   } else if (kind == 2) {
     vec4 nz = texture(uNoise, vP * 0.11 + vA.w * vec2(0.53, 0.29));
     float a = smoothstep(1.0, 0.15, r + (nz.a - 0.5) * 1.1) * vColor.a;
@@ -629,11 +633,12 @@ void main() {
     float a = q.x * q.y * vColor.a;
     o = vec4(vColor.rgb * a, a);
   } else if (kind == 5) {
-    float a = exp(-vP.y * vP.y * 5.0) * smoothstep(-1.0, 0.9, vP.x) * smoothstep(1.0, 0.85, vP.x);
+    float a = exp(-vP.y * vP.y * 5.0) * smoothstep(-1.0, 0.9, vP.x) * smoothstep(1.0, 0.85, vP.x) * smoothstep(0.05, 0.4, texture(uMask, vS * uDyn).g);
     o = vec4(vColor.rgb * a * vColor.a, 0.0);
-  } else if (kind == 6) {
+  } else if (kind == 6 || kind == 8) {
     float ring = exp(-pow((r - 0.2 - 0.7 * vX.x) * 11.0, 2.0)) * (1.0 - vX.x);
-    float a = ring * vColor.a;
+    // Edge pulses (kind 8) are for what you cannot see; a ring on the ground only shows where you can.
+    float a = ring * vColor.a * (kind == 8 ? 1.0 : smoothstep(0.05, 0.4, texture(uMask, vS * uDyn).g));
     o = vec4(vColor.rgb * a, a * 0.5);
   } else {
     float a = max(0.0, 1.0 - r); a *= a;
@@ -647,7 +652,7 @@ void main() {
 layout(location=0) in vec2 corner;
 uniform vec4 uView, uFrame;
 uniform float uTime, uAmount;
-out vec2 vP; flat out float vKind; flat out float vAge; out vec2 vWorld;
+out vec2 vP; flat out float vKind; flat out float vAge; out vec2 vWorld; out vec2 vS;
 float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 void main() {
   float id = float(gl_InstanceID);
@@ -677,11 +682,13 @@ void main() {
     vWorld = at + vP * (0.06 + 0.10 * hash(id + 3.0));
   }
   gl_Position = vec4(vWorld * uView.xy + uView.zw, 0.0, 1.0);
+  vS = gl_Position.xy * 0.5 + 0.5;
 }
 """
     const val RAIN_F = """
-in vec2 vP; flat in float vKind; flat in float vAge; in vec2 vWorld; out vec4 o;
-uniform sampler2D uMap;
+in vec2 vP; flat in float vKind; flat in float vAge; in vec2 vWorld; in vec2 vS; out vec4 o;
+uniform sampler2D uMap, uSurface, uMisc;
+uniform float uDyn;
 uniform vec2 uMapSize;
 uniform vec3 uTint;
 uniform float uAmount, uInside;
@@ -689,8 +696,13 @@ void main() {
   // No rain under a roof you can see through; a closed roof is rained on.
   float dry = texture(uMap, vWorld / uMapSize).g * uInside;
   float a;
-  if (vKind < 0.5) a = smoothstep(1.0, 0.3, abs(vP.x)) * smoothstep(1.0, 0.0, abs(vP.y)) * 0.20 * smoothstep(0.0, 0.3, vAge);
-  else { float r = length(vP); a = exp(-pow((r - 0.25 - 0.6 * vAge) * 7.0, 2.0)) * (1.0 - vAge) * 0.22; }
+  if (vKind < 0.5) a = smoothstep(1.0, 0.3, abs(vP.x)) * smoothstep(1.0, 0.0, abs(vP.y)) * 0.32 * smoothstep(0.0, 0.3, vAge);
+  else {
+    // Rings only on the ground and on water: leaves, roofs and people are not wet pools.
+    if (texture(uMisc, vS * uDyn).g * 8.0 > 0.3) discard;
+    float wet = smoothstep(0.35, 0.62, texture(uSurface, vS * uDyn).b);
+    float r = length(vP); a = exp(-pow((r - 0.25 - 0.6 * vAge) * 7.0, 2.0)) * (1.0 - vAge) * 0.22 * mix(0.5, 1.0, wet);
+  }
   a *= (1.0 - dry) * uAmount;
   o = vec4(uTint * a, a * 0.4);
 }

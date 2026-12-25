@@ -16,6 +16,8 @@ import com.blarkov.game.core.World
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.ceil
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.floor
@@ -91,6 +93,10 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     private val sightRays = directFloats(SIGHT_RAYS * 2)
     private val lampRays = directFloats(LAMP_RAYS * 2 * MAX_LIGHTS)
     private val rays = FloatArray(SIGHT_RAYS * 2)
+    private val shaded = FloatArray(LAMP_RAYS * 2)
+    /** People who can throw a shadow from a lamp: the player and everyone he can see. */
+    private val shadowX = FloatArray(MAX_SHADOWERS); private val shadowY = FloatArray(MAX_SHADOWERS)
+    private var shadowers = 0
 
     private val trees = tilesOf(Tile.TREE)
     private val bushes = tilesOf(Tile.BUSH)
@@ -115,6 +121,9 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     private var viewW = 1f
     private var viewH = 1f
     private var time = 0f
+    private var beatPhase = 0f
+    private val focus = FloatArray(64)
+    private var focusCount = 0
     private var shownFor = 0f
     private var frameDt = 0f
     private var holeX = 0f
@@ -255,7 +264,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     fun close() = chunks.close()
 
     private fun setMood(m: Mood) {
-        linear(m.skyColor, m.skyIntensity * SKY_GAIN, sky); linear(m.keyColor, m.keyIntensity * KEY_GAIN, key)
+        linear(m.skyColor, m.skyIntensity * SKY_GAIN * skyBoost(m), sky); linear(m.keyColor, m.keyIntensity * KEY_GAIN, key)
         val lit = m.keyIntensity > 0f
         sunX = if (lit) -m.keyFromX / sunSlope(m) else 0f; sunY = if (lit) -m.keyFromY / sunSlope(m) else 0f
         rain = if (m.weather == Weather.RAIN) 1f else 0f
@@ -268,6 +277,9 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
 
     /** Sun and moon glitter on water: the faint moon needs help to show at all. */
     private fun glint(m: Mood) = when (m.weather) { Weather.NIGHT -> 4.5f; Weather.DUSK -> 1.5f; else -> 1f }
+
+    /** Night and the last light are too dark to play in at the bible's values: lift the sky, leave the moods alone. */
+    private fun skyBoost(m: Mood) = when (m) { Mood.DEAD_WATER -> 1.7f; Mood.LAST_LIGHT -> 1.3f; else -> 1f }
 
     private fun linear(c: Int, gain: Float, out: FloatArray) { for (i in 0..2) out[i] = channel(c, 16 - 8 * i) * gain }
     private fun channel(c: Int, shift: Int) = srgbToLinear((c shr shift and 255) / 255f)
@@ -309,6 +321,13 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
 
     private fun gatherLights(world: World) {
         lightCount = 0
+        shadowers = 0
+        for (i in 0 until world.actors.size) {
+            val a = world.actors[i]
+            if (!a.alive || shadowers == MAX_SHADOWERS) continue
+            val v = scene.actors.of(a)
+            if (a.isPlayer || v.seen > 0.5f) { shadowX[shadowers] = v.x; shadowY[shadowers] = v.y; shadowers++ }
+        }
         val d = scene.effects.flashes.data
         scene.effects.flashes.each { i -> if (d[i] > 0f) addLight(d[i + 1], d[i + 2], 0.7f, 6.5f, 1f, 0.52f, 0.2f, 1.5f * d[i + 4] * d[i] / Effects.FLASH_SEC) }
         if (world.mood.weather == Weather.NIGHT && world.player.alive) {
@@ -348,9 +367,10 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         glBindTexture(GL_TEXTURE_2D, lampTexture)
         for (n in 0 until lightCount) {
             val src = lightSource[n]
-            val key = if (src >= 0 && !RenderConfig.baseline) src.toLong() * ROW_KEY_STEP + version else -1L
-            if (key != -1L && lampRow[n] == key) continue
             val i = n * 10
+            val shadeCount = peopleNear(lights[i], lights[i + 1], lights[i + 3])
+            val key = if (src >= 0 && shadeCount == 0 && !RenderConfig.baseline) src.toLong() * ROW_KEY_STEP + version else -1L
+            if (key != -1L && lampRow[n] == key) continue
             val kept = if (src >= 0) lampRays1[src] else null
             val out = kept ?: rays
             if (kept == null || lampCastAt[src] != version || RenderConfig.baseline) {
@@ -361,10 +381,40 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
                 }
                 if (src >= 0) lampCastAt[src] = version
             }
-            lampRays.position(0); lampRays.put(out, 0, LAMP_RAYS * 2).position(0)
+            var upload = out
+            if (shadeCount > 0) { System.arraycopy(out, 0, shaded, 0, LAMP_RAYS * 2); shadePeople(lights[i], lights[i + 1], lights[i + 3]); upload = shaded }
+            lampRays.position(0); lampRays.put(upload, 0, LAMP_RAYS * 2).position(0)
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, n, LAMP_RAYS, 1, GL_RG, GL_FLOAT, lampRays)
             GlStats.uploads++; GlStats.uploadBytes += LAMP_RAYS * 8
             lampRow[n] = key
+        }
+    }
+
+    /** How many people stand within reach of this lamp, not counting whoever carries it. */
+    private fun peopleNear(lx: Float, ly: Float, radius: Float): Int {
+        var n = 0
+        for (k in 0 until shadowers) { val d = hypotF(shadowX[k] - lx, shadowY[k] - ly); if (d < radius && d > CARRIER_DIST) n++ }
+        return n
+    }
+
+    /** A person is a post of light blocking: rays that cross him stop being full strength there. Only the thin distance is cut, so the shadow stays soft. */
+    private fun shadePeople(lx: Float, ly: Float, radius: Float) {
+        for (k in 0 until shadowers) {
+            val dx = shadowX[k] - lx; val dy = shadowY[k] - ly; val dist = hypotF(dx, dy)
+            if (dist >= radius || dist <= CARRIER_DIST) continue
+            val half = asin(min(1f, PERSON_RADIUS / dist)); val centre = atan2(dy, dx)
+            val per = 2f * PI_F / LAMP_RAYS
+            val first = floor((centre - half) / per - 0.5f).toInt(); val last = ceil((centre + half) / per - 0.5f).toInt()
+            for (rr in first..last) {
+                val r = Math.floorMod(rr, LAMP_RAYS)
+                val a = (r + 0.5f) * per
+                val ux = cos(a); val uy = sin(a)
+                val along = dx * ux + dy * uy
+                val across = abs(dx * uy - dy * ux)
+                if (along <= 0f || across >= PERSON_RADIUS) continue
+                val hit = along - sqrt(PERSON_RADIUS * PERSON_RADIUS - across * across)
+                if (hit < shaded[r * 2 + 1]) shaded[r * 2 + 1] = max(hit, 0.05f)
+            }
         }
     }
 
@@ -416,11 +466,13 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         }
         sprites.opacity = 1f; sprites.lift = 0f
         if (p.alive) people.draw(scene.actors.of(p), sprites)
-        crowns(bushes, bushCrowns, BUSH_HEIGHT, 0f, p.x, p.y, 0.9f)
-        crowns(trees, treeCrowns, CROWN_HEIGHT, CROWN_PARALLAX, p.x, p.y, 1.6f)
+        gatherFocus(world)
+        crowns(bushes, bushCrowns, BUSH_HEIGHT, 0f, 0.9f)
+        crowns(trees, treeCrowns, CROWN_HEIGHT, CROWN_PARALLAX, 1.6f)
         sprites.opacity = 1f
         sprites.flush()
         roofs()
+        coveredPeople(world)
     }
 
     private fun mapSize(p: Program) = p.set("uMapSize", map.w.toFloat(), map.h.toFloat())
@@ -457,13 +509,52 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         }
     }
 
-    private fun crowns(tiles: IntArray, art: Array<Sprite>, height: Float, parallax: Float, px: Float, py: Float, clear: Float) {
+    /** The player and everyone he can see: leaves thin out over all of them, so nobody visible stands under a crown. */
+    private fun gatherFocus(world: World) {
+        var n = 0
+        val p = world.player
+        focus[n++] = p.x; focus[n++] = p.y
+        for (i in 0 until world.actors.size) {
+            val a = world.actors[i]
+            if (a.isPlayer || !a.alive || n >= focus.size) continue
+            val v = scene.actors.of(a)
+            if (v.seen > 0.5f && inView(v.x, v.y, 3f)) { focus[n++] = v.x; focus[n++] = v.y }
+        }
+        focusCount = n / 2
+    }
+
+    /** Seen people at an eave or under a roof are drawn again on top, half see-through, so a roof never cuts someone you can see in half. */
+    private fun coveredPeople(world: World) {
+        val p = world.player
+        var any = false
+        for (i in 0 until world.actors.size) {
+            val a = world.actors[i]
+            if (a === p || !a.alive) continue
+            val v = scene.actors.of(a)
+            if (v.seen <= 0.5f || !inView(v.x, v.y, 2f)) continue
+            var under = false
+            for (k in scene.roofShown.indices) {
+                if (scene.roofShown[k] < 0.1f) continue
+                val r = map.roofs[k]; val m = EAVES + 0.5f
+                if (v.x > r.x - m && v.x < r.x + r.w + m && v.y > r.y - m && v.y < r.y + r.h + m) { under = true; break }
+            }
+            if (!under) continue
+            sprites.opacity = COVERED_OPACITY * v.seen; sprites.lift = if (a.hostileTo(p)) HOSTILE_LIFT * v.seen else 0f
+            people.draw(v, sprites)
+            any = true
+        }
+        sprites.opacity = 1f; sprites.lift = 0f
+        if (any) sprites.flush()
+    }
+
+    private fun crowns(tiles: IntArray, art: Array<Sprite>, height: Float, parallax: Float, clear: Float) {
         for (n in tiles) {
             val x = n % map.w + 0.5f; val y = n / map.w + 0.5f
             if (!inView(x, y, 3f)) continue
             val r = scatter(n)
             // Leaves thin out over the player, and stir in the wind.
-            val d = hypotF(x - px, y - py)
+            var d = Float.MAX_VALUE
+            for (k in 0 until focusCount) d = min(d, hypotF(x - focus[k * 2], y - focus[k * 2 + 1]))
             sprites.opacity = 0.32f + 0.68f * ((d - clear * 0.6f) / (clear * 0.7f)).coerceIn(0f, 1f)
             // A gust crosses the map downwind, so neighbouring crowns lean one after another; each also flutters on its own.
             val gust = Wind.gust(time - (x * Wind.DIR_X + y * Wind.DIR_Y) * 0.35f)
@@ -541,6 +632,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             roofShadeShader.use(); view(roofShadeShader); quads.draw()
             daylight()
             edges(scene.field.indoorFrom, scene.field.edges.size / 5)
+            props(world)
             casters(world)
         }
         // Contact shade under people.
@@ -574,6 +666,25 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         quads.draw()
     }
 
+    /** Things that stand in the sun and are not walls: containers and the leaves of doors. */
+    private fun props(world: World) {
+        for (b in world.boxes) {
+            if (b.kind == ContainerKind.GROUND || !inView(b.x, b.y, 3f)) continue
+            val h = BOX_SHADOW
+            quads.add(b.x - h, b.y - h, b.x + h, b.y - h, BOX_HEIGHT, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+            quads.add(b.x + h, b.y - h, b.x + h, b.y + h, BOX_HEIGHT, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+            quads.add(b.x + h, b.y + h, b.x - h, b.y + h, BOX_HEIGHT, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+            quads.add(b.x - h, b.y + h, b.x - h, b.y - h, BOX_HEIGHT, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+        }
+        for (d in scene.doors) {
+            if (!inView(d.hingeX, d.hingeY, 2f)) continue
+            quads.add(d.hingeX, d.hingeY, d.hingeX + cos(d.angle), d.hingeY + sin(d.angle), DOOR_HEIGHT, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+        }
+        if (quads.count == 0) return
+        shadowShader.use(); view(shadowShader); shadowShader.set("uSun", sunX, sunY)
+        quads.draw()
+    }
+
     private fun roofShade(r: Roof, x0: Float, y0: Float, x1: Float, y1: Float, solid: Float, dx: Float, dy: Float) =
         quads.add(x0, y0, x1, y1, ROOF_SHADE, solid, dx, dy, r.x + ROOM_IN, r.y + ROOM_IN, r.x + r.w - ROOM_IN, r.y + r.h - ROOM_IN, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
 
@@ -602,7 +713,9 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     private fun casters(world: World) {
         for (i in 0 until world.actors.size) {
             val v = scene.actors.of(world.actors[i])
-            if (!v.actor.alive || v.seen < 0.5f || !inView(v.x, v.y, 6f)) continue
+            if (v.seen < 0.5f || !inView(v.x, v.y, 6f)) continue
+            // A body on the ground is low, but it is not weightless.
+            if (!v.actor.alive) { val slide = (v.deadFor * 3f).coerceIn(0f, 1f); caster(v.x + v.fallX * slide, v.y + v.fallY * slide, DEAD_HEIGHT, 1f, 0f, 0f, 0f); continue }
             caster(v.x, v.y, if (v.actor.gait == Gait.CREEP) 1.05f else 1.75f, 1f, 0f, 0f, 0f)
         }
         for (n in trees) {
@@ -666,6 +779,12 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         val v = scene.actors.of(p)
         c.set("uEye", v.x, v.y, 0f)
         c.set("uCloud", cloudShade(m)); c.set("uGlint", glint(m)); c.set("uWindDir", Wind.DIR_X, Wind.DIR_Y)
+        beatPhase += frameDt * (1.1f + 0.9f * pulse)
+        c.set("uBeat", beatPhase - floor(beatPhase))
+        var roofOpen = 0f
+        for (shown in scene.roofShown) roofOpen = max(roofOpen, 1f - shown)
+        c.set("uCrown", CROWN_SEEN + (CROWN_SEEN_INDOORS - CROWN_SEEN) * roofOpen)
+        c.set("uUnder", if (m.weather == Weather.NIGHT) 0.15f else 0.30f)
         c.set("uTime", time); c.set("uInvScale", LIGHT_RANGE); c.set("uCold", 0.8f)
         c.set("uSoft", if (m.weather == Weather.RAIN) 0.20f else 0.055f); c.set("uFade", min(1f, shownFor / FADE_IN_SEC))
         // Stay half a texel inside the used part, so smoothing never reaches what is outside it.
@@ -711,6 +830,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         if (rain <= 0f) return
         rainShader.use(); view(rainShader); frame(rainShader); mapSize(rainShader)
         rainShader.set("uTime", time); rainShader.set("uAmount", rain); rainShader.set("uTint", 0.72f, 0.80f, 0.84f); rainShader.texture("uMap", 7, mapTexture)
+        rainShader.texture("uSurface", 1, surface.textures[1]); rainShader.texture("uMisc", 2, surface.textures[2]); rainShader.set("uDyn", dyn)
         var open = 0f
         for (shown in scene.roofShown) open = max(open, 1f - shown)
         rainShader.set("uInside", open)
@@ -725,7 +845,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         val x = v.x + cos(v.aim) * far; val y = v.y + sin(v.aim) * far
         val r = max(0.17f, tan(world.spreadDeg(world.player) * PI_F / 180f) * far + 0.08f)
         val a = if (aiming) 0.75f else 0.28f
-        over(x, y, v.aim, r, r, RING, 0.035f, CHALK_R, CHALK_G, CHALK_B, a)
+        over(x, y, v.aim, r, r, RING, RETICLE_LINE / r, CHALK_R, CHALK_G, CHALK_B, a * (1f - 0.47f * ((r - 0.2f) / 0.5f).coerceIn(0f, 1f)))
         over(x, y, 0f, 0.022f, 0.022f, BAR, 0f, CHALK_R, CHALK_G, CHALK_B, a)
         if (e.hitMarker <= 0f) return
         val k = e.hitMarker / Effects.HIT_SEC
@@ -758,8 +878,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
                 RippleKind.SHOT -> EDGE_SHOT; RippleKind.BELL -> EDGE_BELL; RippleKind.BARK -> EDGE_BARK; else -> EDGE_CHALK
             }
             val x = v.x + dx * k; val y = v.y + dy * k
-            over(x, y, 0f, big, big, Effects.RIPPLE, 0f, r, g, b, 0.55f * strength * fade, life)
-            if (kind == RippleKind.SHOT || kind == RippleKind.BELL) over(x, y, 0f, big, big, Effects.RIPPLE, 0f, r, g, b, 0.35f * strength * fade, (life * 0.7f).coerceAtMost(0.99f))
+            over(x, y, 0f, big, big, Effects.EDGE_RIPPLE, 0f, r, g, b, 0.55f * strength * fade, life)
+            if (kind == RippleKind.SHOT || kind == RippleKind.BELL) over(x, y, 0f, big, big, Effects.EDGE_RIPPLE, 0f, r, g, b, 0.35f * strength * fade, (life * 0.7f).coerceAtMost(0.99f))
         }
     }
 
@@ -780,6 +900,17 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     private companion object {
         // Match art/preview.py, so the game looks like the previews the art was judged by.
         const val SKY_GAIN = 2.6f
+        const val DEAD_HEIGHT = 0.3f
+        const val BOX_HEIGHT = 0.6f
+        const val BOX_SHADOW = 0.4f
+        const val DOOR_HEIGHT = 2.0f
+        const val MAX_SHADOWERS = 24
+        const val PERSON_RADIUS = 0.3f
+        const val CARRIER_DIST = 0.9f
+        const val CROWN_SEEN = 0.82f
+        const val CROWN_SEEN_INDOORS = 0.35f
+        const val COVERED_OPACITY = 0.6f
+        const val RETICLE_LINE = 0.006f
         const val KEY_GAIN = 1.7f
         const val LAMP_GAIN = 2.2f
         const val LIGHT_RANGE = 6f
