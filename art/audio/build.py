@@ -158,7 +158,11 @@ def main(argv):
     total = 0
     for n in todo:
         total += build_cue(n, cues[n], manifest, png)
-        save_manifest(manifest)
+        # Several agents build into one worktree: merge into what is on disk now instead of overwriting it with a stale copy.
+        fresh = load_manifest()
+        fresh["cues"][n] = manifest["cues"][n]
+        save_manifest(fresh)
+        manifest = fresh
     print(f"built {len(todo)} cues, {total / 1024:.0f} KB; all cues now {total_mb(manifest):.2f} MB")
 
 
