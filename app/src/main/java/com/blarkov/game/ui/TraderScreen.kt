@@ -126,7 +126,7 @@ fun TraderScreen(game: GameState, traderId: String, tab: TraderTab, setTab: (Tra
                             BrassTab("Sell", tab == TraderTab.SELL, { setTab(TraderTab.SELL) })
                             BrassTab("Tasks", tab == TraderTab.TASKS, { setTab(TraderTab.TASKS) }, count = ready)
                             Box(Modifier.weight(1f))
-                            MarksBadge(p)
+                            MarksBadge(game)
                         }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             when (tab) {
@@ -302,7 +302,7 @@ private fun TasksTab(game: GameState, t: Trader, say: (String) -> Unit) {
         if (rows.isEmpty()) Plate(Modifier.fillMaxWidth(), texture = Tex.Steel, fixings = false) { Text(TraderLines.noTasks(t), style = Type.Body) }
         for ((i, r) in rows.withIndex()) Box(Modifier.arrives(minOf(i, 2))) {
             when (r) {
-                is Docket.Task -> TaskDocket(p, r.def) { open = r }
+                is Docket.Task -> TaskDocket(game, r.def) { open = r }
                 Docket.Order -> OrderDocket(order) { open = r }
             }
         }
@@ -315,7 +315,8 @@ private fun TasksTab(game: GameState, t: Trader, say: (String) -> Unit) {
 }
 
 @Composable
-private fun TaskDocket(p: Profile, def: TaskDef, onClick: () -> Unit) {
+private fun TaskDocket(game: GameState, def: TaskDef, onClick: () -> Unit) {
+    val p = game.profile
     val st = p.taskLog.state(def.id)
     val isDone = st?.status == com.blarkov.game.core.TaskStatus.DONE
     val progressed = st != null

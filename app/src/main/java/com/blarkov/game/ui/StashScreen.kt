@@ -163,7 +163,7 @@ private fun TopBar(game: GameState, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         IconKey("back", "Back", onBack)
         Text("Stash", style = Type.Heading)
-        MarksBadge(p)
+        MarksBadge(game)
         Box(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (load != StashOps.Load.FREE) Glyph("warning", size = 18.dp)

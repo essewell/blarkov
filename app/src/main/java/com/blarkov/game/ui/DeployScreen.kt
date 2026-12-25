@@ -130,7 +130,7 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onGo: (
                             val active = Tasks.active(p)
                             Text("Open tasks", style = Paper.Title)
                             if (active.isEmpty()) Text("None.", style = Paper.Small, modifier = Modifier.padding(top = 6.dp))
-                            for (t in active) TaskLine(p, t)
+                            for (t in active) TaskLine(game, t)
                         }
                     }
                 }
@@ -181,7 +181,8 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onGo: (
 
 /** An open task and how far it is: "Clean linen, 2 of 4". */
 @Composable
-private fun TaskLine(p: com.blarkov.game.core.Profile, t: com.blarkov.game.core.TaskDef) {
+private fun TaskLine(game: GameState, t: com.blarkov.game.core.TaskDef) {
+    val p = game.profile
     val done = t.objectives.indices.sumOf { Tasks.progress(p, t, it) }
     val total = t.objectives.sumOf { it.target }
     val met = Tasks.isMet(p, t)

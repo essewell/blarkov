@@ -24,8 +24,10 @@ class GameState(
     private val prefs: SharedPreferences,
     private val saveProfile: (Profile) -> Unit,
 ) {
-    var profile: Profile = profile
-        private set
+    private var current = profile
+
+    /** Reading it subscribes the reader to [rev], so a child handed `game` redraws after an action even though the Profile instance is the same. */
+    val profile: Profile get() { rev; return current }
 
     var rev by mutableIntStateOf(0)
         private set
@@ -44,7 +46,7 @@ class GameState(
     val notices = Notices()
 
     /** Call after every change to [profile]. */
-    fun changed() { rev++; saveProfile(profile) }
+    fun changed() { rev++; saveProfile(current) }
 
     fun update(s: Settings) {
         settings = s
@@ -68,7 +70,7 @@ class GameState(
 
     /** Wipes the save: the cottage, the stash and every mark. */
     fun startOver() {
-        profile = Profile.fresh()
+        current = Profile.fresh()
         lastMood = Mood.LOW_TIDE
         if (persist) prefs.edit().putString(KEY_MOOD, Mood.LOW_TIDE.id).apply()
         changed()

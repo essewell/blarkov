@@ -68,7 +68,7 @@ fun HideoutScreen(game: GameState, sheet: Station?, go: (Dest) -> Unit, onDeploy
             }
         }
         if (sheet == null) SafeFrame {
-            Row(Modifier.align(Alignment.TopStart).arrives(0)) { MarksBadge(p) }
+            Row(Modifier.align(Alignment.TopStart).arrives(0)) { MarksBadge(game) }
             Box(Modifier.align(Alignment.TopEnd).arrives(1)) { IconKey("settings", "Settings", { go(Dest.Settings) }) }
             Row(Modifier.align(Alignment.BottomStart).arrives(2), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PlateKey("Stash", { go(Dest.Stash) }, Modifier.size(120.dp, 56.dp), glyph = "bag")

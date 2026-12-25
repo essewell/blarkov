@@ -82,7 +82,7 @@ fun StationSheet(game: GameState, s: Station, plateOnRight: Boolean, onClose: ()
                             Text(s.blurb, style = Type.Body.copy(color = Ink.Pewter))
                             LineRow("Now", Stations.now(s, level))
                             Stations.next(s, level)?.let { LineRow("Next", it) }
-                            if (level < Hideout.MAX_LEVEL) CostTray(p, s)
+                            if (level < Hideout.MAX_LEVEL) CostTray(game, s)
                             when (s) {
                                 Station.BENCH -> if (level > 0) BenchRows(game)
                                 Station.STOVE -> if (level > 0) StoveRow(game)
@@ -115,7 +115,8 @@ private fun LineRow(label: String, text: String) {
 
 /** What the next level takes, with what you hold: "2 of 4". The ones you are short of say so in Oxide, with a glyph. */
 @Composable
-private fun CostTray(p: Profile, s: Station) {
+private fun CostTray(game: GameState, s: Station) {
+    val p = game.profile
     Plate(Modifier.fillMaxWidth(), texture = Tex.Steel, fixings = false, contentPadding = PaddingValues(10.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("It takes", style = Type.Small.copy(color = Ink.Pewter))

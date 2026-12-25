@@ -112,7 +112,8 @@ fun PlateKey(
 
 /** Marks and level, upper left of the cottage: an enamel plate 48 high, with the way to the next level as a tide line. */
 @Composable
-fun MarksBadge(p: Profile, modifier: Modifier = Modifier) {
+fun MarksBadge(game: GameState, modifier: Modifier = Modifier) {
+    val p = game.profile
     val shown = countedMarks(p.roubles.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
     val level = p.level
     val next = Leveling.xpForNext(level)
