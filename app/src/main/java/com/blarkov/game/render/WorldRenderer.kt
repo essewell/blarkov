@@ -638,7 +638,10 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         // Contact shade under people.
         for (i in 0 until world.actors.size) {
             val v = scene.actors.of(world.actors[i])
-            if (v.seen > 0f && inView(v.x, v.y, 1f)) quads.add(v.x, v.y, if (v.actor.alive) 0.8f else 0.95f, 0.85f * v.seen, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+            if (v.seen > 0f && inView(v.x, v.y, 1f)) {
+                val alive = v.actor.alive; val slide = (v.deadFor * 3f).coerceIn(0f, 1f)
+                quads.add(if (alive) v.x else v.chestX(slide), if (alive) v.y else v.chestY(slide), if (alive) 0.8f else 0.95f, 0.85f * v.seen, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+            }
         }
         blobShader.use(); view(blobShader); quads.draw()
         val p = scene.actors.of(world.player)

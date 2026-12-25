@@ -1,6 +1,7 @@
 package com.blarkov.game.render
 
 import com.blarkov.game.core.Actor
+import com.blarkov.game.core.DeathFall
 import com.blarkov.game.core.Gait
 import com.blarkov.game.core.Tuning
 import com.blarkov.game.core.World
@@ -116,10 +117,15 @@ class ActorView(val actor: Actor) {
         seen = (seen + (if (canSee) dt else -dt) * SEEN_RATE).coerceIn(0f, 1f)
         if (!a.alive) {
             if (deadFor < 0f) { deadFor = 0f; findRoom(grid) }
-            else if (deadFor < POOL_AT && deadFor + dt >= POOL_AT) effects.pool(a.x + fallX + cos(a.aim) * 0.15f, a.y + fallY + sin(a.aim) * 0.15f)
+            else if (deadFor < POOL_AT && deadFor + dt >= POOL_AT) effects.pool(chestX(1f), chestY(1f))
             deadFor += dt
         }
     }
+
+    /** Where the chest of a body lies: the body's origin is at the feet, and a fall backward lies away from the way he faced, forward toward it. */
+    fun chestX(slide: Float) = actor.x + fallX * slide + cos(actor.aim) * chestAlong()
+    fun chestY(slide: Float) = actor.y + fallY * slide + sin(actor.aim) * chestAlong()
+    private fun chestAlong() = when (actor.deathFall ?: DeathFall.SIDE) { DeathFall.BACK -> -CHEST_AT; DeathFall.FRONT -> CHEST_AT; DeathFall.SIDE -> 0.15f }
 
     /** Weight and breath change slowly: look at them twice a second. */
     private fun burden(dt: Float) {
@@ -243,6 +249,7 @@ class ActorView(val actor: Actor) {
         private const val BLOCKED_FULL = 0.7f
         private const val SEEN_RATE = 7f
         private const val POOL_AT = 0.7f
+        private const val CHEST_AT = 0.6f
     }
 }
 
