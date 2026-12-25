@@ -186,6 +186,7 @@ class AudioEngine private constructor(context: Context) : AudioOut {
                 DEBUG_FOCUS_GAIN -> onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
                 DEBUG_NOISY -> onNoisy()
                 DEBUG_STATE -> trace("state foreground=$foreground focus=$focusOk voices=${mixer.voiceCount()} effects=${settings.effects} music=${settings.music} vibration=${settings.vibration} musicNow=${resumeMusic?.name}")
+                DEBUG_UI -> debugUi()
                 DEBUG_VIBRATION -> { settings.vibration = i.getFloatExtra("level", 1f); haptics.thunk(); haptics.hurt(30f) }
             }
         }
@@ -193,9 +194,21 @@ class AudioEngine private constructor(context: Context) : AudioOut {
 
     init {
         if (debug) androidx.core.content.ContextCompat.registerReceiver(
-            app, drillReceiver, IntentFilter().apply { addAction(DEBUG_FOCUS_LOSS); addAction(DEBUG_FOCUS_GAIN); addAction(DEBUG_NOISY); addAction(DEBUG_STATE); addAction(DEBUG_VIBRATION) },
+            app, drillReceiver, IntentFilter().apply { addAction(DEBUG_FOCUS_LOSS); addAction(DEBUG_FOCUS_GAIN); addAction(DEBUG_NOISY); addAction(DEBUG_STATE); addAction(DEBUG_VIBRATION); addAction(DEBUG_UI) },
             androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
         )
+    }
+
+    /** Debug only: every menu sound and every item class, half a second apart, for the screens a drill cannot tap through (trader, loot panel, result). */
+    private fun debugUi() {
+        val ui = UiSounds(this, cues, haptics)
+        val calls = ArrayList<Pair<String, () -> Unit>>()
+        calls += "tick" to ui::tick; calls += "thunk" to ui::thunk; calls += "rustle" to ui::rustle; calls += "latch.on" to { ui.latch(true) }; calls += "latch.off" to { ui.latch(false) }
+        calls += "deny" to ui::deny; calls += "buy" to ui::buy; calls += "sell" to ui::sell; calls += "tag" to ui::tag; calls += "leave" to ui::leave
+        for (k in listOf("deploy", "extract", "dead")) calls += "stamp.$k" to { ui.stamp(k) }
+        for (item in listOf("w_vk74", "v_rope", "v_ledger", "v_wires", "v_lamp", "v_sextant", "a_9_fmj", "v_eelskins")) { calls += "pick.$item" to { ui.pick(item) }; calls += "drop.$item" to { ui.drop(item) } }
+        calls += "progress.on" to { ui.progress(true) }; calls += "progress.off" to { ui.progress(false) }
+        for ((i, c) in calls.withIndex()) main.postDelayed({ trace("ui ${c.first}"); c.second() }, 600L * i)
     }
 
     private fun registerNoisy() { if (!noisyRegistered) { app.registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)); noisyRegistered = true } }
@@ -260,6 +273,7 @@ class AudioEngine private constructor(context: Context) : AudioOut {
         const val DEBUG_NOISY = "com.blarkov.audio.NOISY"
         const val DEBUG_STATE = "com.blarkov.audio.STATE"
         const val DEBUG_VIBRATION = "com.blarkov.audio.VIBRATION"
+        const val DEBUG_UI = "com.blarkov.audio.UI"
         private const val NOISY_STEP_MS = 150L; private const val NOISY_RETURN_STEPS = 10
         const val MASTER = 0.85f
         private const val MUSIC_RESUME_FADE_SEC = 1.5f
