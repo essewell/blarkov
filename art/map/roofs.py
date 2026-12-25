@@ -454,7 +454,7 @@ def _felt(seed, wet=0.0, roll=1.0, axis='x', moss=0.25):
         c = c * (0.84 + g.rand(t.floor()) * 0.3)                                                   # every roll a different age
         c = g.mix(c, shade(PAL['soot'], 0.8), seam * 0.85)
         c = g.mix(c, shade(PAL['sedge'], 0.55), g.step(g.noise(g.p, 3, 6), 0.78, 1.0) * moss)
-        pond = g.step(g.noise(g.p, 0.2, 3), 0.64, 0.95) * (0.6 + 0.4 * g.noise(g.p, 3, 3))      # two or three soft puddles to a roof, dark with a pale scum at the rim
+        pond = g.step(g.noise(g.p, 0.2, 3), 0.58, 0.8) * (0.6 + 0.4 * g.noise(g.p, 3, 3))      # two or three soft puddles to a roof, dark with a pale scum at the rim
         c = g.mix(c, shade(PAL['soot'], 0.5), pond * 0.55)
         c = g.mix(c, shade(PAL['silt'], 0.7), g.step(pond, 0.05, 0.25) * (1.0 - g.step(pond, 0.3, 0.5)) * 0.35)
         lime = g.step(g.noise(g.p, 9, 3), 0.78, 0.9) * g.step(g.noise(g.p, 1.3, 3), 0.55, 0.75)    # bird lime
@@ -475,7 +475,7 @@ def flat(bounds, eave, seed, st, kind='bitumen'):
     x0, y0, x1, y1 = bounds
     cx, cy, w, h = (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0
     kit = _frame_mats(seed)
-    felt = _felt(seed % 6, wet=0.7)
+    felt = _felt(seed % 6, wet=0.55)
     out = [model.grid((w, h), _deck_z(seed, w, h, cx, cy, 0.09), felt, 12, (cx, cy, eave))]
     t, up = 0.2, 0.3
     trim = kit['conc']

@@ -144,7 +144,7 @@ def crown(kind, radius, height, leaf_mat, dark_mat, bark, seed=0):
         reach = R * rng.uniform(0.7, 1.0)
         z0 = height * 0.8
         path = _bough(rng, a, reach, z0, height + rng.uniform(-0.2, 0.5), spec['droop'] * rng.uniform(0.5, 1.3), spec['wiggle'])
-        objs.append(model.loft(path, np.linspace(0.05, 0.012, len(path)) * R, bark, 7, name='limb'))
+        objs.append(model.loft(path, np.linspace(0.026, 0.007, len(path)) * R, bark, 7, name='limb'))
         dead = rng.random() < spec['dead']
         twigs = [path]
         for _ in range(int(rng.integers(*spec['twigs']))):
@@ -155,16 +155,16 @@ def crown(kind, radius, height, leaf_mat, dark_mat, bark, seed=0):
             L = R * rng.uniform(0.18, 0.4) * (1.2 if kind == 'willow' else 1.0)
             t = _bough(rng, h, L, path[j][2], path[j][2] + 0.15, spec['droop'] * (2.5 if kind == 'willow' else 1.0), spec['wiggle'] * 1.5, 2)
             t = t + path[j] * np.array([1, 1, 0])
-            objs.append(model.loft(t, np.linspace(0.016, 0.005, len(t)) * R, bark, 5, name='twig'))
+            objs.append(model.loft(t, np.linspace(0.009, 0.0035, len(t)) * R, bark, 5, name='twig'))
             twigs.append(t)
             if kind == 'bare' and rng.random() < 0.7:                       # a fork on the twig
                 t2 = _bough(rng, h + rng.choice((-1, 1)) * 0.7, L * 0.55, t[-3][2], t[-3][2] + 0.05, 0.0, 0.5, 2) + t[-3] * np.array([1, 1, 0])
                 objs.append(model.loft(t2, np.linspace(0.008, 0.003, len(t2)) * R, bark, 4, name='twig'))
         if not dead and spec['leaves'] > 0:
             for t in twigs:
-                n = int(spec['leaves'] * (110 if t is path else 70) * rng.uniform(0.6, 1.3) * (np.linalg.norm(t[-1] - t[0]) / R) ** 0.8)
-                leafy.append(_sprays(rng, t, n, spec['small'], spec['big'], spec['big_share'], spec['spread'], spec['lean'],
-                                     spec['narrow'], 0.25 if t is path else 0.0))
+                n = int(spec['leaves'] * (260 if t is path else 190) * rng.uniform(0.7, 1.3) * (np.linalg.norm(t[-1] - t[0]) / R) ** 0.8)
+                leafy.append(_sprays(rng, t, n, spec['small'] * 1.5, spec['big'] * 1.5, spec['big_share'], spec['spread'], spec['lean'],
+                                     spec['narrow'], 0.2 if t is path else 0.0))
     if leafy:
         root, head, size, width, lean = _gather(leafy)
         inner = np.hypot(root[:, 0], root[:, 1]) < R * 0.5
@@ -189,7 +189,7 @@ def bramble(kind, radius, leaf_mat, cane_mat, seed=0):
                    (math.cos(a + rng.normal(0, 0.25)) * reach, math.sin(a + rng.normal(0, 0.25)) * reach, rng.uniform(0.1, 0.45))]
             path = model.smooth_path(pts, 6)
             objs.append(model.loft(path, np.linspace(0.016, 0.006, len(path)), cane_mat, 5, name='cane'))
-            leafy.append(_sprays(rng, path, int(rng.integers(14, 26)), 0.06, 0.12, 0.3, 1.2, 1.2, 0.5, 0.3))
+            leafy.append(_sprays(rng, path, int(rng.integers(30, 48)), 0.09, 0.17, 0.3, 1.2, 1.2, 0.5, 0.25))
         root, head, size, width, lean = _gather(leafy)
         objs.append(blades(root, head, size, width, lean, leaf_mat, rng, 2, 'leaves'))
     elif kind == 'reed':

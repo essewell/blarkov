@@ -311,7 +311,7 @@ REEDS = ('reed', 'reed', 'reed', 'reed')
 def _canopy(kind, i):
     render.reset()
     seed = 40 + i * 7
-    bark = mats.worn_wood(wear=0.9, grime=0.8, seed=i, space='object')
+    bark = mats.worn_wood(wear=0.9, grime=1.0, seed=i, space='object', color='soot')
     if kind == 'tree':
         what = TREES[i]
         radius = (1.9, 2.2, 1.7, 2.3, 2.0, 1.8, 2.1, 2.0)[i]
