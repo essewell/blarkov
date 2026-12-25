@@ -11,8 +11,8 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | Lane | Worktree | Done | Still to do |
 |---|---|---|---|
 | core | `core` | finished, reviewed and landed: 17 defects fixed, each with a test | nothing; balance is measured on simulated raids only |
-| map | `building` | layout, all props, terrain, shells; the whole map is baked (140 chunks, 26 MB) and reviewed once | fixes from the first review are written and being rendered (tree crowns, bushes, boats, wall tops), then landing the bake, second review |
-| people | `people` | seven looks with every animation, seven guns, all gear, icons, small sprites; first review fixed and landed: the game shows the new people; reviewed twice | fixes from the second review, in progress (aim pose hides the gun, necks and shoulder pads of the dead, packs that float, Kestrel and Heron too thin, Rook icon) |
+| map | `building` | the whole map is baked, corrected after its first review and landed: the full map is in the game | second review and its fixes, in progress |
+| people | `people` | finished, reviewed twice and landed: seven looks, seven guns, all gear and icons | nobody has judged them moving in the game yet; that is part of the joined build |
 | audio | `audio` | finished and landed: 331 cues, music, mixer, haptics | ears: nobody has heard it; items under "For integration" |
 | render | `render` | finished, reviewed and landed | the frame rate on a real phone; low health look, death pool and lamp shadows of people not seen on screen yet |
 | ui | `ui` | finished, reviewed twice and landed (36 findings) | see "loose ends" |

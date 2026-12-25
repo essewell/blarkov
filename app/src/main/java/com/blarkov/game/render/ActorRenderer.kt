@@ -61,7 +61,7 @@ class ActorRenderer(private val atlas: Atlas) {
     /** Weapon, its empty-magazine-well picture, and its magazine, found once and quietly. */
     private fun gun(id: String): Array<Sprite?> = guns.getOrPut(id) { arrayOf(atlas.find("wpn/$id"), atlas.find("wpn/${id}_empty"), atlas.find("mag/$id")) }
 
-    /** Lies in the order of the fall: legs, torso, vest, rig, pack, arms, head, helmet; on the back the pack is under everything, face down it is on top. No `over`: the cape and the painted bar are not drawn in a fall. */
+    /** Lies in the order of the fall: legs, torso, vest, rig, pack, arms, `over` (the Lockkeeper's cape, the player's painted bar), head, helmet; on the back the pack is under everything, face down it is on top. */
     fun drawBody(v: ActorView, b: SpriteBatch) {
         val a = v.actor
         val wd = wardrobe(a)
@@ -89,6 +89,7 @@ class ActorRenderer(private val atlas: Atlas) {
         for (slot in WORN) if (slot != Slot.BACKPACK || !(onBack || onFront)) worn(slot)
         if (onFront) worn(Slot.BACKPACK)
         b.draw(arm, x, y, c, s, ps, h + 0.03f)
+        layer(b, wd.over.falls[fall][k], x, y, c, s, cur.chest, h + 0.05f)
         val hat = a.equipment[Slot.HELMET]
         val head = (if (hat != null) wd.bare.falls[fall][k] else null) ?: wd.head.falls[fall][k]
         layer(b, head, x, y, c, s, cur.head, h + 0.1f)

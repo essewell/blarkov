@@ -80,9 +80,9 @@ def bag_day():
     hide, web, dark = mats.leather(wear=0.35), mats.webbing(color='webbing', wear=0.4), mats.webbing(color='strap_dark', wear=0.4)
     brass, tin = mats.brass(edge=0.004), mats.gunmetal(color='pewter', wear=0.6, grime=0.3, seed=3)
     pad = mats.canvas(color='pack_green', wear=0.4, grime=0.2, seed=5)
-    cx = -0.268
+    cx = -0.225
     body = sack(cx, [(-0.37, 0.068, 0.12, 3.0), (-0.33, 0.085, 0.142, 3.3), (-0.1, 0.092, 0.152, 3.6), (0.09, 0.088, 0.15, 3.6), (0.15, 0.078, 0.14, 3.2)], wax, 4)
-    ob = [body]
+    ob = [body, model.box((0.05, 0.24, 0.44), mats.canvas(color='strap_dark', wear=0.5, grime=0.2, seed=8), at=(-0.155, 0, -0.1), bevel=0.016, segments=3)]       # padded back panel: the pack sits on him
     ob.append(model.cylinder(0.062, 0.31, roll, at=(cx, 0.155, 0.19), rot=(90, 0, 0), bevel=0.02, segments=36))               # roll-top
     for y in (0.1, -0.1):
         ob.append(model.tube([(cx + 0.075, y, 0.12), (cx + 0.07, y, 0.19), (cx, y, 0.258), (cx - 0.07, y, 0.19), (cx - 0.1, y, 0.1), (cx - 0.106, y, -0.03)], 0.013, hide, sides=8, per=5))
@@ -109,10 +109,11 @@ def bag_raid():
     hide, web, dark = mats.leather(wear=0.4), mats.webbing(color='webbing', wear=0.5), mats.webbing(color='strap_dark', wear=0.45)
     brass, steel = mats.brass(edge=0.004), mats.gunmetal(color='pewter', wear=0.6, grime=0.4, seed=9)
     wool, cord = mats.wool(color='roll_wool', rib=0, grime=0.3), mats.rope(color='sedge_dry', wear=0.3)
-    cx = -0.335
+    cx = -0.285
     ob = [sack(cx, [(-0.42, 0.105, 0.158, 3.0), (-0.38, 0.13, 0.189, 3.3), (-0.1, 0.145, 0.207, 3.8), (0.12, 0.14, 0.202, 3.8), (0.2, 0.125, 0.180, 3.4)], can, 6)]
     lid = F.shell([(0.12, 0.148, 0.148, 0.213, 3.6, cx), (0.2, 0.14, 0.14, 0.204, 3.6, cx), (0.255, 0.1, 0.1, 0.176, 3.0, cx), (0.272, 0.05, 0.05, 0.123, 2.8, cx)], can2, 56)
     ob.append(F.cloth(lid, 0.01, 12))
+    ob.append(model.box((0.05, 0.3, 0.56), mats.canvas(color='strap_dark', wear=0.5, grime=0.2, seed=8), at=(-0.155, 0, -0.14), bevel=0.016, segments=3))        # padded back panel
     ob.append(model.box((0.03, 0.264, 0.19), can2, at=(cx - 0.168, 0, -0.34), bevel=0.012, segments=3))                                                  # outside pocket on the back
     ob.append(model.box((0.034, 0.273, 0.05), can, at=(cx - 0.17, 0, -0.17), bevel=0.012, segments=3))
     ob.append(model.box((0.036, 0.05, 0.012), brass, at=(cx - 0.173, 0, -0.205), bevel=0.003))

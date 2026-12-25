@@ -31,14 +31,25 @@ def m_kit():
 
 
 def m_surgery():
+    """An open roll: steel on white linen inside a leather case, so it reads as a tray of tools and not a brown bundle."""
     leather = mats.canvas(color='leather', wear=0.35, edge=0.01)
-    model.box((0.22, 0.12, 0.03), leather, (0, 0, 0), bevel=0.012)
-    poly([(-0.11, -0.06), (0.11, -0.06), (0.11, -0.03), (-0.11, -0.03)], mats.canvas(color='leather', wear=0.4, seed=2), 0.03, 0.036, 0.004)
-    for sx in (-0.05, 0.05):
-        bar(sx - 0.011, -0.075, sx + 0.011, 0.07, mats.canvas(color='leather', wear=0.5, seed=4), 0.03, 0.04, 0.003)
-        bar(sx - 0.012, -0.058, sx + 0.012, -0.046, BRASS(), 0.039, 0.046, 0.002)
-    for i in range(4):                                                                     # steel handles at the open end
-        cyl(0.004, 0.05, STEEL(), (0.09 + i * 0.0, 0.0, 0.0), 'x') if False else cyl(0.0035, 0.05, STEEL(), (0.1, -0.04 + i * 0.026, 0.044), 'x', bevel=0.001, segments=12)
+    linen = mats.canvas(color='chalk', wear=0.12, grime=0.1, edge=0.004)
+    model.box((0.23, 0.15, 0.03), leather, (0, 0, 0), bevel=0.012)
+    bar(-0.105, -0.062, 0.105, 0.062, linen, 0.03, 0.038, 0.003)
+    bar(-0.105, -0.062, 0.105, -0.046, mats.canvas(color='bottle', wear=0.2, edge=0.003), 0.038, 0.0405, 0.001)      # a hemmed edge in bottle thread
+    for sx in (-0.046, 0.046):                                                                                        # the roll's ties, hanging loose
+        bar(sx - 0.007, -0.088, sx + 0.007, -0.062, mats.canvas(color='leather', wear=0.5, seed=4), 0.015, 0.024, 0.002)
+    steel, brass = STEEL(), BRASS()
+    poly([(-0.07, 0.034), (0.02, 0.040), (0.02, 0.046), (-0.07, 0.040)], steel, 0.038, 0.046, 0.001)              # scalpel: brass handle, steel blade
+    bar(-0.095, 0.034, -0.07, 0.045, brass, 0.038, 0.049, 0.002)
+    poly([(0.02, 0.038), (0.075, 0.046), (0.02, 0.050)], steel, 0.038, 0.044, 0.0008)
+    poly([(-0.06, 0.004), (0.07, 0.018), (0.07, 0.024), (-0.06, 0.010)], steel, 0.038, 0.047, 0.001)           # scissors: two blades crossing, two rings
+    poly([(-0.06, 0.018), (0.07, 0.002), (0.07, 0.008), (-0.06, 0.024)], steel, 0.040, 0.049, 0.001)
+    for dy in (0.007, 0.021):
+        ring([(-0.083 + 0.017 * math.cos(a), dy + 0.0125 * math.sin(a), 0.044) for a in np.linspace(0, 2 * math.pi, 14, endpoint=False)], 0.0028, steel, closed=True, sides=8)
+    poly([(-0.09, -0.022), (0.085, -0.016), (0.085, -0.010), (-0.09, -0.016)], steel, 0.038, 0.046, 0.001)      # forceps: two long arms meeting at a tip
+    poly([(-0.09, -0.012), (0.085, -0.016), (0.085, -0.010), (-0.09, -0.006)], steel, 0.040, 0.048, 0.001)
+    cyl(0.011, 0.012, mats.canvas(color='oxide', wear=0.15, edge=0.002), (0.0, -0.044, 0.038), 'z', bevel=0.003, segments=32)      # a cake of waxed thread
 
 
 # ---- keys ------------------------------------------------------------------
