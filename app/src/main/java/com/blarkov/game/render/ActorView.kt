@@ -167,6 +167,7 @@ class ActorView(val actor: Actor) {
             poseFade.restart()
         }
         poseTime += dt
+        if (!poseFade.done) { prevPoseTime += dt; if (prevPose.startsWith("reload")) prevProgress = 1f }
         progress = progressOf(pose)
         poseFade.step(dt)
     }
