@@ -114,6 +114,7 @@ fun uploadTexture(b: Bitmap, srgb: Boolean, levels: Int): Int {
     glTexStorage2D(GL_TEXTURE_2D, levels, if (srgb) GL_SRGB8_ALPHA8 else GL_RGBA8, b.width, b.height)
     GLUtils.texSubImage2D(GL_TEXTURE_2D, 0, 0, 0, b, GL_RGBA, GL_UNSIGNED_BYTE)
     if (levels > 1) glGenerateMipmap(GL_TEXTURE_2D)
+    GlStats.uploads++; GlStats.uploadBytes += b.byteCount.toLong() * (if (levels > 1) 4 else 3) / 3
     b.recycle()
     return t
 }
@@ -132,6 +133,7 @@ class SpriteBatch(private val program: Program) {
 
     fun draw(s: Sprite, x: Float, y: Float, cos: Float, sin: Float, scale: Float = 1f, height: Float = s.height, emissive: Float = 1f, tint: Float = 1f) {
         if (opacity <= 0.004f) return
+        GlStats.fillSprites += (s.x1 - s.x0) * (s.y1 - s.y0) * scale * scale
         if (!s.missing && s.page != page) { flush(); page = s.page }
         quads.add(
             x, y, cos, sin, s.x0 * scale, s.y0 * scale, s.x1 * scale, s.y1 * scale, s.u0, s.v0, s.u1, s.v1,

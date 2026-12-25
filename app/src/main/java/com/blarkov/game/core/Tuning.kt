@@ -81,6 +81,14 @@ object Tuning {
     const val RIPPLE_LIFE_SEC = 1.6f
     const val RIPPLE_MAX = 12
 
+    /** Runners start at least this far from the player, so the first minutes are quiet. */
+    const val RUNNER_SPAWN_MIN_TILES = 55f
+    /** With the Lockkeeper out, the player lands at least this far from the Pump House. */
+    const val KEEPER_SPAWN_MIN_TILES = 45f
+
+    /** What is left of a round's damage when armor stops it. */
+    const val BLOCKED_DAMAGE = 0.3f
+
     // Bots (docs/CONTENT.md sections 1 and 2). Budgets keep 16 bots cheap: whatever a bot cannot afford this tick waits for the next.
     const val AI_PATHS_PER_TICK = 3
     const val AI_COVER_EVALS_PER_TICK = 90
@@ -96,6 +104,21 @@ object Tuning {
     const val GIVE_UP_LEAVE_SEC = 25f
     const val FLANK_MAX_SEC = 12f
     const val SQUAD_TILES = 25f
+
+    // How much there is to find (see docs/BALANCE.md).
+    /** Share of the map's containers that hold anything in a raid. */
+    const val LOOT_BOX_SHARE = 0.5f
+    /** Things priced at or above this turn up this much less often in the ordinary tables. */
+    const val LOOT_DEAR_PRICE = 12_000
+    const val LOOT_DEAR_WEIGHT = 0.03f
+    const val LOOT_MONEY_SCALE = 0.15f
+
+    /** Shots by the same bot at the player closer together than this are one engagement (the balance report counts warnings per engagement). */
+    const val ENGAGEMENT_GAP_SEC = 4f
+
+    // The first raid (docs/CONTENT.md section 6).
+    const val FIRST_RAID_WADERS = 4
+    const val FIRST_RAID_NO_RUNNERS_SEC = 360f
 
     // The Lockkeeper.
     const val BOSS_HEALTH_MULT = 1.6f

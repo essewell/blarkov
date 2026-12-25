@@ -130,7 +130,10 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     val actors = ArrayList<Actor>()
     val boxes = ArrayList<LootBox>()
     val bullets = ArrayList<Bullet>()
+    /** What the bots hear this tick: everything made since the last tick's brains ran. See [update]. */
     val noises = ArrayList<Noise>()
+    /** Collects every noise as it is made, whenever: commands before [update], bots after the bots before them, bullets after the loop. */
+    private val noisesMade = ArrayList<Noise>()
     val fx = ArrayList<Fx>()
     lateinit var player: Actor
 
@@ -174,8 +177,12 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     var xp = 0
     /** What this raid did that progression counts: kills, areas, searches, the wheel, the exit. */
     val log = RaidLog()
-    /** From the forecast: the Lockkeeper walks this raid (a later task spawns him). */
+    /** From the forecast: the Lockkeeper walks this raid. */
     var keeperOut = false
+    /** The first raid: no reinforcements, and [runnersLeft] Runners arrive at [runnersAt]. */
+    var firstRaid = false
+    var runnersLeft = 0
+    var runnersAt = 0f
     private var nextId = 1
     private var nextWaveAt = 240f
 
@@ -215,11 +222,12 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     fun update(dt: Float) {
         if (status != RaidStatus.IN_PROGRESS) return
         time += dt
-        noises.clear()
         ai.reset()
         if (player.alive) autopilot?.update(this, dt)
         for (a in actors) if (a.alive) updateActor(a, dt)
         separateActors()
+        // Hand the bots what was made since they last listened: nothing is lost to a clear at the top of the tick.
+        noises.clear(); noises.addAll(noisesMade); noisesMade.clear()
         // The first bot in the list must not always get the searches: start one further along every tick.
         val n = actors.size
         val start = if (n == 0) 0 else tick++ % n
@@ -228,7 +236,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         updateBullets(dt)
         updateSearch(dt)
         updateExtraction(dt)
-        if (time >= nextWaveAt) { nextWaveAt += 300f; Spawner.scavWave(this) }
+        if (time >= nextWaveAt) { nextWaveAt += 300f; if (!firstRaid) Spawner.scavWave(this) }
+        if (runnersLeft > 0 && time >= runnersAt) { Spawner.spawnRunners(this, runnersLeft); runnersLeft = 0 }
         if (!player.alive) status = RaidStatus.KIA
         else {
             map.areaAt(player.x, player.y)?.let { log.areasVisited += it }
@@ -247,7 +256,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         if (wasSprinting && !a.sprinting) a.fireCooldown = maxOf(a.fireCooldown, Tuning.GUN_UP_SEC)
         if (a.breathless) {
             a.breathTimer -= dt
-            if (a.breathTimer <= 0f) { a.breathTimer = Tuning.BREATH_NOISE_INTERVAL_SEC; noises += Noise(a.x, a.y, Tuning.BREATH_NOISE_RADIUS, a, false) }
+            if (a.breathTimer <= 0f) { a.breathTimer = Tuning.BREATH_NOISE_INTERVAL_SEC; noisesMade += Noise(a.x, a.y, Tuning.BREATH_NOISE_RADIUS, a, false) }
         }
         val sp = a.maxSpeed() * (if (a.sprinting) Tuning.SPRINT_MULT else 1f)
         a.speedNow = hypot(mx, my) * sp
@@ -258,7 +267,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         if (map.circleFree(a.x, ny, a.radius)) a.y = ny
         if (a.speedNow > Tuning.SPRINT_SPEED && !a.crouch) {
             a.footstepTimer -= dt
-            if (a.footstepTimer <= 0f) { a.footstepTimer = Tuning.STEP_NOISE_INTERVAL_SEC; noises += Noise(a.x, a.y, Tuning.STEP_NOISE_RADIUS, a, false) }
+            if (a.footstepTimer <= 0f) { a.footstepTimer = Tuning.STEP_NOISE_INTERVAL_SEC; noisesMade += Noise(a.x, a.y, Tuning.STEP_NOISE_RADIUS, a, false) }
         }
         updatePresentation(a, hypot(a.x - ox, a.y - oy), atan2(a.y - oy, a.x - ox), dt)
 
@@ -283,18 +292,19 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         }
         // Bleeding drains the stomach and spreads once it is blacked.
         if (a.health.bleeding) {
-            if (a.health.damage(Part.STOMACH, 0.9f * dt)) kill(a, a.lastDamagedBy, Part.STOMACH, bleed = true)
+            if (a.health.damage(Part.STOMACH, 0.9f * dt)) kill(a, a.lastDamagedBy, Part.STOMACH, bleed = true, weaponId = a.lastDamageWeaponId)
         }
 
         // Trigger.
-        if (a.triggerHeld && wep != null && spec != null && !a.reloading && !a.healing && !a.sprinting) {
-            val auto = wep.fireMode == FireMode.AUTO
-            if ((auto || !a.triggerWasHeld) && a.fireCooldown <= 0f) {
+        // A press the gun cannot act on yet (sprinting, reloading, gun coming up) stays pending until it can, so it is not lost.
+        if (!a.triggerHeld) a.triggerWasHeld = false
+        else if (wep != null && spec != null && !a.reloading && !a.healing && !a.sprinting && a.fireCooldown <= 0f) {
+            if (wep.fireMode == FireMode.AUTO || !a.triggerWasHeld) {
                 if (wep.magCount > 0) fire(a, wep, spec)
                 else if (!a.triggerWasHeld) { if (a.isPlayer) fx += Fx.DryFire; startReload(a) }
             }
+            a.triggerWasHeld = true
         }
-        a.triggerWasHeld = a.triggerHeld
     }
 
     /** Surface, roof, stride, footsteps and the hit reaction: everything the renderer derives its pose from. */
@@ -367,12 +377,19 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             val round = if (a.penBonus > 0f) ammo.copy(penetration = ammo.penetration + a.penBonus) else ammo
             bullets += Bullet(a.x, a.y, cos(ang) * ammo.speed, sin(ang) * ammo.speed, round, spec.damageMult, a, weaponId = wep.def.id, ammoId = ammoDef.id)
         }
+        if (!a.isPlayer && player.alive && a.brain?.target === player) {
+            val last = lastShotAtPlayer[a.id]
+            if (last == null || time - last > Tuning.ENGAGEMENT_GAP_SEC) log.engagements += EngagementRecord(time, a.id)
+            lastShotAtPlayer[a.id] = time
+        }
         a.bloom = (a.bloom + spec.recoilKick * (if (a.crouch) 0.7f else 1f)).coerceAtMost(spec.recoilMax)
-        noises += Noise(a.x, a.y, spec.loudness, a, true)
+        noisesMade += Noise(a.x, a.y, spec.loudness, a, true)
         fx += Fx.Shot(mx, my, a.aim, a.isPlayer, spec.loudness, wep.def.id, a.id, a.indoors)
         fx += Fx.Eject(a.x, a.y, a.aim + PI.toFloat() / 2f, wep.def.id, a.id, spec.caliber, if (spec.pump) Tuning.PUMP_EJECT_DELAY_SEC else 0f)
         if (a.healing) cancelHeal(a)
     }
+
+    private val lastShotAtPlayer = HashMap<Int, Float>()
 
     fun startReload(a: Actor): Boolean {
         val wep = a.weapon ?: return false
@@ -503,10 +520,11 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             blocked = rng.nextFloat() > chance
             armor.durability = (armor.durability - b.ammo.armorDamage * (if (blocked) 10f else 6f)).coerceAtLeast(0f)
             if (armor.durability <= 0f && armorSlot != null) fx += Fx.ArmorBroken(v.id, armor.def.id, armorSlot)
-            dmg = if (blocked) dmg * 0.22f else dmg * (0.85f - 0.05f * aspec.armorClass).coerceAtLeast(0.5f)
+            dmg = if (blocked) dmg * Tuning.BLOCKED_DAMAGE else dmg * (0.85f - 0.05f * aspec.armorClass).coerceAtLeast(0.5f)
         }
         if (!blocked && rng.nextFloat() < b.ammo.bleedChance) v.health.bleeding = true
         v.lastDamagedBy = b.owner
+        v.lastDamageWeaponId = b.weaponId
         v.lastDamageTime = time
         v.bloom += Tuning.AIM_PUNCH_DEG
         val ang = atan2(b.vy, b.vx)
@@ -514,7 +532,10 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         fx += Fx.Blood(v.x, v.y, ang, v.id, part, blocked)
         val killed = v.health.damage(part, dmg)
         if (b.owner.isPlayer) fx += Fx.HitMarker(killed, part == Part.HEAD, blocked)
-        if (v.isPlayer) fx += Fx.PlayerHurt(ang + PI.toFloat(), dmg)
+        if (v.isPlayer) {
+            fx += Fx.PlayerHurt(ang + PI.toFloat(), dmg)
+            log.hitsOnPlayer += HitRecord(time, b.owner.id, b.owner.faction, b.weaponId, dist(b.owner.x, b.owner.y, v.x, v.y), dmg, killed)
+        }
         v.brain?.onDamaged(this, v, b.owner)
         if (killed) kill(v, b.owner, part, shotAngle = ang, weaponId = b.weaponId)
     }
@@ -552,13 +573,15 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     /** A bot's voice: an event for the sound, and a noise other bots hear. [aboutX], [aboutY] is the enemy it saw, if any. */
     fun bark(a: Actor, kind: BarkKind, radius: Float, aboutX: Float = a.x, aboutY: Float = a.y) {
         fx += Fx.Bark(a.id, a.x, a.y, kind)
-        noises += Noise(a.x, a.y, radius, a, false, bark = kind, aboutX = aboutX, aboutY = aboutY)
+        log.barks += BarkRecord(time, a.id, kind, dist(a.x, a.y, player.x, player.y))
+        noisesMade += Noise(a.x, a.y, radius, a, false, bark = kind, aboutX = aboutX, aboutY = aboutY)
     }
 
     /** The Lockkeeper's handbell: heard over the whole map, and every keeper comes to it. */
     fun ringBell(a: Actor) {
         fx += Fx.Bell(a.x, a.y, a.id)
-        noises += Noise(a.x, a.y, Tuning.BELL_RADIUS, a, true, aboutX = a.x, aboutY = a.y, bell = true)
+        log.barks += BarkRecord(time, a.id, BarkKind.SPOTTED, dist(a.x, a.y, player.x, player.y))
+        noisesMade += Noise(a.x, a.y, Tuning.BELL_RADIUS, a, true, aboutX = a.x, aboutY = a.y, bell = true)
     }
 
     /** The Lockkeeper opened the sluice at ([x], [y]): the lamps near it go out for a while. */
@@ -571,9 +594,13 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     fun startHeal(a: Actor): Boolean {
         if (a.healing || a.reloading) return false
         val needsHp = Part.values().any { a.health[it] < a.health.max[it.ordinal] }
+        val blacked = Part.values().any { a.health.blacked(it) }
         val pick = when {
-            a.health.bleeding && !needsHp -> a.equipment.findMed { it.stopsBleed && it.healPool == 0 } ?: a.equipment.findMed { it.stopsBleed }
-            Part.values().any { a.health.blacked(it) } -> a.equipment.findMed { it.restoresLimb > 0f } ?: a.equipment.findMed { it.fixesBlacked } ?: a.equipment.findMed { it.healPool > 0 }
+            // Bleeding comes first: it eats whatever a splint or a surgery kit just put back.
+            a.health.bleeding && (!needsHp || blacked) ->
+                (if (blacked) a.equipment.findMed { it.stopsBleed && it.fixesBlacked } else null)
+                    ?: a.equipment.findMed { it.stopsBleed && it.healPool == 0 } ?: a.equipment.findMed { it.stopsBleed }
+            blacked -> a.equipment.findMed { it.restoresLimb > 0f } ?: a.equipment.findMed { it.fixesBlacked } ?: a.equipment.findMed { it.healPool > 0 }
             needsHp -> a.equipment.findMed { it.healPool > 0 }
             else -> null
         } ?: (if (a.health.bleeding) a.equipment.findMed { it.stopsBleed } else null)
@@ -638,7 +665,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
                 openBox = i.box; openBody = null
             }
             is Interactable.BodyI -> { openBody = i.body; openBox = null }
-            is Interactable.PowerI -> { powerOn = true; log.wheelTurned = true; fx += Fx.Message("Sluice wheel turned: the Sluice Gate is open"); fx += Fx.PowerOn(map.powerSwitch.first, map.powerSwitch.second); noises += Noise(map.powerSwitch.first, map.powerSwitch.second, Tuning.SWITCH_NOISE_RADIUS, a, true) }
+            is Interactable.PowerI -> { powerOn = true; log.wheelTurned = true; fx += Fx.Message("Sluice wheel turned: the Sluice Gate is open"); fx += Fx.PowerOn(map.powerSwitch.first, map.powerSwitch.second); noisesMade += Noise(map.powerSwitch.first, map.powerSwitch.second, Tuning.SWITCH_NOISE_RADIUS, a, true) }
             is Interactable.PayI -> pay(a, i.extract)
             null -> {}
         }
@@ -661,7 +688,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             d.open = false
         } else d.open = true
         fx += Fx.DoorEvent(d.x, d.y, if (d.open) DoorAction.OPEN else DoorAction.CLOSE, a.id, a.isPlayer)
-        noises += Noise(d.x + 0.5f, d.y + 0.5f, Tuning.DOOR_NOISE_RADIUS, a, false)
+        noisesMade += Noise(d.x + 0.5f, d.y + 0.5f, Tuning.DOOR_NOISE_RADIUS, a, false)
         return true
     }
 
@@ -715,10 +742,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         if (box != null) {
             if (box.grid.items.indexOfFirst { it.stack === stack }.let { it < 0 || it >= box.revealed }) return false
             val before = stack.count
-            val wasFir = stack.foundInRaid
-            if (box.kind != ContainerKind.GROUND) stack.foundInRaid = true
             val left = player.equipment.pickUp(stack)
-            if (left == before) { stack.foundInRaid = wasFir; fx += Fx.Message("No room"); return false }
+            if (left == before) { fx += Fx.Message("No room"); return false }
             if (left == 0) { box.grid.remove(stack); box.revealed-- }
             return true
         }
@@ -785,6 +810,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     /** Drag-and-drop: put an item on an exact cell of one of the player's trays, from another tray or the open box. */
     fun placeInPlayerGrid(stack: ItemStack, target: Grid, x: Int, y: Int, rotated: Boolean): Boolean {
         if (player.healItem === stack) return false
+        // A worn bag or rig dropped on its own tray would be removed and then placed inside itself, and be gone.
+        if (stack.grid === target) return false
         val box = openBox
         val inBox = box != null && box.grid.items.indexOfFirst { it.stack === stack }.let { it in 0 until box.revealed }
         val wasRotated = stack.rotated

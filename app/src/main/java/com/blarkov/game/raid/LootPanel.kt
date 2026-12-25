@@ -70,7 +70,6 @@ import com.blarkov.game.ui.TrayView
 import com.blarkov.game.ui.itemEffects
 import com.blarkov.game.ui.itemKind
 import com.blarkov.game.ui.itemWeight
-import com.blarkov.game.ui.itemWorth
 import com.blarkov.game.ui.label
 import com.blarkov.game.ui.rememberTrayHost
 import com.blarkov.game.ui.theme.EnamelButton
@@ -375,7 +374,7 @@ private fun ItemSlip(st: ItemStack, src: Src, inventoryOnly: Boolean, loot: Loot
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column { Text("Worth", style = Paper.Small); Text(itemWorth(st), style = Paper.Label) }
+                Column { Text("Worth", style = Paper.Small); Text(Words.marks(loot.worth[st.uid] ?: 0), style = Paper.Label) }
                 Column { Text("Weight", style = Paper.Small); Text(itemWeight(st), style = Paper.Label) }
                 Column { Text("Size", style = Paper.Small); Text("${st.def.w} by ${st.def.h}", style = Paper.Label) }
             }

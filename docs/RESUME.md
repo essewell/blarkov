@@ -10,7 +10,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 
 | Lane | Worktree | Done | Still to do |
 |---|---|---|---|
-| core | `core` | progression, items, saves, bot behaviour and the Lockkeeper (landed); first raid and Coach (not landed) | balance, review, fixes |
+| core | `core` | finished, reviewed and landed: 17 defects fixed, each with a test | nothing; balance is measured on simulated raids only |
 | map | `building` | layout with tests, first pass of the props | rest of the props, terrain, building shells, full bake, two judging rounds |
 | people | `people` | people as stacked parts, new Harrier | everything else: looks, six guns, gear, icons, small sprites, judging |
 | audio | `audio` | finished and landed: 331 cues, music, mixer, haptics | ears: nobody has heard it; items under "For integration" |
@@ -20,6 +20,9 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 
 ## For integration
 
+- The Hints switch in Settings saves its own flag, but the raid reads `Profile.hints`: join the two. The results screen must read and clear `Profile.gearReturned` when the new screens merge.
+- The renderer does not call `World.lampOut` yet: check that its own sluice blackout matches the place and the time the rules use (16 tiles round the wheel, 20 s; the renderer uses 45 s).
+- PR 3 lists the choices made. Add new ones there.
 - Title music plays once at launch and then the hideout loop, because there was no title screen yet: tie `music.title` to the new title screen, and start music again after the app was in the background.
 - `MusicStreamer` ignores the `gainDb` in cues.json.
 - Shots, hurt, barks, bell, sluice and power on have not been played on the test phone; the automatic raid ended after about 21 seconds ("Left early"). Re-render the offline sound scenes after the last level changes.

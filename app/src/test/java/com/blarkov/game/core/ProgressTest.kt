@@ -180,6 +180,14 @@ class ForecastTest {
     @Test fun keeperWalksWhileTheTaskIsActive() {
         repeat(20) { assertTrue(Forecast.roll(Random(it), map, 5, true).keeperOut) }
         assertFalse(Forecast.roll(Random(1), map, 1, false).keeperOut)
+        // the forecast the player already sees is cached, so accepting must replace it
+        repeat(20) { seed ->
+            val p = Profile.fresh(); p.raids = 5
+            Tasks.all.take(9).forEach { p.taskLog.states[it.id] = TaskState(it.id, TaskStatus.DONE, IntArray(it.objectives.size)) }
+            p.forecast = (seed..seed + 400).map { Forecast.roll(Random(it), map, 5, false) }.first { !it.keeperOut }
+            assertNull(Tasks.accept(p, "t_slack"))
+            assertTrue(p.nextForecast(map).keeperOut)
+        }
     }
 }
 
@@ -272,6 +280,11 @@ class TasksTest {
         assertTrue(Tasks.isOpen(p, Tasks.get("t_slack")!!)); assertNull(Tasks.accept(p, "t_slack"))
         p.taskLog.state("t_slack")!!.progress[0] = 1
         give(p, Catalog.TIDEBOOK, 1, fir = true)
+        while (p.stash.add(ItemStack(Catalog.WATCH)) == 0) { /* until full */ }
+        assertEquals("Stash is full.", Tasks.complete(p, "t_slack"))
+        assertEquals("the hand-in came back", 1, p.countFir(Catalog.TIDEBOOK)); assertFalse("last_page" in p.lore)
+        assertEquals(TaskStatus.ACTIVE, p.taskLog.state("t_slack")!!.status)
+        p.stash.items.filter { it.stack.def === Catalog.WATCH }.forEach { p.stash.remove(it.stack) }
         assertNull(Tasks.complete(p, "t_slack")); assertTrue("last_page" in p.lore)
         assertEquals(1, p.stash.count(Catalog.KESTREL)); assertEquals(0, p.stash.count(Catalog.TIDEBOOK))
     }

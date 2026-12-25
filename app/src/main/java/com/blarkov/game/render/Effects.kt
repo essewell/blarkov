@@ -66,7 +66,12 @@ class Effects(private val grid: RayGrid) {
             is Fx.Impact -> impact(f)
             is Fx.Blood -> blood(f)
             is Fx.Eject -> eject(f, actors)
-            is Fx.Footstep -> { actors.byId(f.actorId)?.footstep(f.leftFoot); step(f, w) }
+            is Fx.Footstep -> {
+                val v = actors.byId(f.actorId)
+                v?.footstep(f.leftFoot)
+                // What cannot be seen leaves no dust, ripples or prints: they would draw the player a map of where everyone walks.
+                if (v != null && (f.actorId == w.player.id || v.seen > 0.5f)) step(f, w)
+            }
             is Fx.BodyFall -> { if (f.surface == Surface.SHALLOW_WATER) splash(f.x, f.y, 1.0f) else dust(f.x, f.y, f.surface, 9, 0.9f); if (f.actorId == w.player.id) camera.addTrauma(0.6f) }
             is Fx.DoorEvent -> dust(f.x + 0.5f, f.y + 0.5f, Surface.TIMBER, 3, 0.4f)
             is Fx.HitMarker -> { hitMarker = if (f.kill) KILL_SEC else HIT_SEC; hitKill = f.kill; hitArmor = f.armor; hitHead = f.head }
@@ -295,6 +300,7 @@ class Effects(private val grid: RayGrid) {
         const val PUFF = 2f
         const val SPARK = 5f
         const val RIPPLE = 6f
+        const val EDGE_RIPPLE = 8f
         const val GLOW = 7f
         /** Chips are solid, so they are drawn and lit with the ground, not over the picture. */
         const val CHIP = 100f

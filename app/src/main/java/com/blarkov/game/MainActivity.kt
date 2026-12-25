@@ -198,6 +198,7 @@ class MainActivity : ComponentActivity() {
         val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
         val secure = profile.loadout.secure.items.toList()
         player.equipment.moveAllFrom(profile.loadout)
+        profile.rememberFirstRaidGear(player.equipment)
         player.activeSlot = if (player.equipment[Slot.PRIMARY] != null) Slot.PRIMARY else Slot.HOLSTER
         saveLostRaid(secure)
         // The raid is the one the radio described; the forecast and the meal are spent on it.
@@ -211,7 +212,7 @@ class MainActivity : ComponentActivity() {
             // Called on the game thread; hop to the UI thread.
             runOnUiThread { onRaidEnd(result) }
         }
-        val session = RaidSession(map, player, ::saveLostRaid, world, if (scene == null) TaskProbe.of(profile) else null, onEnd)
+        val session = RaidSession(map, player, ::saveLostRaid, world, if (scene == null) TaskProbe.of(profile) else null, onEnd, hints = profile.hints)
         screen = Screen.Raid(session)
     }
 
@@ -221,9 +222,11 @@ class MainActivity : ComponentActivity() {
         val lost = ResultText.items(result.lost)
         val xpBefore = profile.xp
         val changes = profile.applyRaid(result.survivor.equipment, result.status, result.xp, result.log)
+        val returned = profile.gearReturned
+        profile.gearReturned = false
         game.raidEnded()
         game.changed()
         val alive = result.status == RaidStatus.SURVIVED || result.status == RaidStatus.RUN_THROUGH
-        screen = Screen.PostRaid(ResultData(result.copy(taskChanges = changes), home, lost, xpBefore, profile.xp), firstLoss = !alive && profile.deaths == 1)
+        screen = Screen.PostRaid(ResultData(result.copy(taskChanges = changes, gearReturned = returned), home, lost, xpBefore, profile.xp), firstLoss = returned)
     }
 }

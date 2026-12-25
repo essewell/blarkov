@@ -2,6 +2,7 @@ package com.blarkov.game.raid
 
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.ContainerKind
+import com.blarkov.game.core.Coach
 import com.blarkov.game.core.ExtractKind
 import com.blarkov.game.core.Fx
 import com.blarkov.game.core.GameMap
@@ -106,6 +107,8 @@ data class LootState(
     val hidden: List<HiddenCell> = emptyList(),
     /** The latest message, for example why an item would not move. */
     val notice: String? = null,
+    /** What each stack shown is worth, by [ItemStack.uid], worked out on the game thread: the stacks themselves change under the UI. */
+    val worth: Map<Long, Int> = emptyMap(),
 )
 
 data class HiddenCell(val x: Int, val y: Int, val w: Int, val h: Int, val searching: Boolean)
@@ -166,6 +169,8 @@ data class RaidResult(
     val timedOut: Boolean = false,
     /** True the first time the player is lost: Gravik has a word. Filled in by the app. */
     val firstLoss: Boolean = false,
+    /** The first raid was lost and the gear came back ([com.blarkov.game.core.Words.GEAR_RETURNED]). Set by the app after applying the raid. */
+    val gearReturned: Boolean = false,
 )
 
 /**
@@ -188,7 +193,10 @@ class RaidSession(
     /** What accepted tasks asked for before this raid: the HUD ticks them as the raid's log moves. Null in debug scenes. */
     private val tasks: TaskProbe? = null,
     private val onEnd: (RaidResult) -> Unit,
+    /** The first raid's Coach speaks only when hints are on (a setting). */
+    hints: Boolean = true,
 ) {
+    private val coachAi: Coach? = if (world.firstRaid) Coach(hints) else null
     val input = InputState()
     private val cmds = ConcurrentLinkedQueue<Cmd>()
     private val _hud = MutableStateFlow(HudState())
@@ -263,6 +271,7 @@ class RaidSession(
         if (!p.alive || looting) p.sprintHeld = false
         val fxFrom = w.fx.size
         w.update(dt)
+        coachAi?.let { coach = it.update(w, dt) }
         ripples.advance(dt)
         ripples.consume(w, fxFrom)
         // After update, so healing that uses a secure-container med is checkpointed too.
@@ -375,6 +384,11 @@ class RaidSession(
             atRisk = p.equipment.valueAtRisk(),
         )
         lootVersion++
+        val worth = HashMap<Long, Int>()
+        fun note(s: ItemStack) { worth[s.uid] = s.totalValue(); s.grid?.items?.forEach { note(it.stack) } }
+        p.equipment.allStacks().forEach(::note)
+        box?.let { w.visibleItems(it).forEach { pl -> note(pl.stack) } }
+        body?.equipment?.allStacks()?.forEach(::note)
         val notice = messages.lastOrNull()?.first
         _loot.value = when {
             box != null -> LootState(
@@ -383,7 +397,7 @@ class RaidSession(
                 containerItems = w.visibleItems(box).map { uiItem(it.stack, it.x, it.y) },
                 searchTotal = box.grid.items.size, searchDone = box.revealed,
                 hidden = box.grid.items.drop(box.revealed).mapIndexed { i, it -> HiddenCell(it.x, it.y, it.stack.w, it.stack.h, searching = i == 0) },
-                player = playerInv,
+                player = playerInv, worth = worth,
             )
             body != null -> LootState(
                 version = lootVersion, notice = notice, title = body.name,
@@ -393,9 +407,9 @@ class RaidSession(
                     add(uiGrid("Pockets", body.equipment.pockets))
                     body.equipment[Slot.BACKPACK]?.grid?.let { add(uiGrid("Backpack", it)) }
                 },
-                player = playerInv,
+                player = playerInv, worth = worth,
             )
-            else -> LootState(version = lootVersion, notice = notice, title = "Inventory", player = playerInv)
+            else -> LootState(version = lootVersion, notice = notice, title = "Inventory", player = playerInv, worth = worth)
         }
     }
 

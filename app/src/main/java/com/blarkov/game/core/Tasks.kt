@@ -196,6 +196,8 @@ object Tasks {
         val def = byId[id] ?: return "No such task."
         if (!isOpen(p, def)) return "Not open yet."
         p.taskLog.states[id] = TaskState(id, TaskStatus.ACTIVE, IntArray(def.objectives.size))
+        // The forecast already rolled does not know the keeper must walk now; roll it again for the next raid.
+        if (id == "t_slack") p.forecast = null
         return null
     }
 
@@ -215,15 +217,12 @@ object Tasks {
         val st = p.taskLog.state(id) ?: return "You have not taken that one."
         if (st.status == TaskStatus.DONE) return "Already settled."
         if (!isMet(p, def)) return "Not finished yet."
-        val prizes = def.reward.items.map { (itemId, n) -> reward(itemId, n) }
-        // Hand in first, so the room the items leave can hold the prizes; undo if the stash cannot take them.
-        val handed = def.objectives.filterIsInstance<Objective.HandIn>()
-        val taken = handed.map { o -> o to p.takeFir(Catalog.get(o.itemId), o.target) }
-        val placed = ArrayList<ItemStack>()
-        for (s in prizes) { if (p.stash.tryAdd(s)) placed += s else break }
-        if (placed.size < prizes.size) {
-            placed.forEach { p.stash.remove(it) }
-            for ((o, n) in taken) p.stash.add(ItemStack(Catalog.get(o.itemId), n).also { it.foundInRaid = true })
+        val prizes = def.reward.items.flatMap { (itemId, n) -> reward(itemId, n) }
+        // Hand in first, so the room the items leave can hold the prizes; if the stash cannot take them, every stack goes back as it was.
+        val undo = (listOf(p.stash) + p.loadout.carryGrids(true)).map { it.snapshot() }
+        for (o in def.objectives.filterIsInstance<Objective.HandIn>()) p.takeFir(Catalog.get(o.itemId), o.target)
+        if (!prizes.all { p.stash.tryAdd(it) }) {
+            undo.forEach { it() }
             return "Stash is full."
         }
         p.roubles += def.reward.marks
@@ -233,9 +232,11 @@ object Tasks {
         return null
     }
 
-    private fun reward(itemId: String, n: Int): ItemStack {
+    /** A reward of [n] units comes as as many stacks as it takes: the promise is the total, not what one cell holds. */
+    private fun reward(itemId: String, n: Int): List<ItemStack> {
         val d = Catalog.get(itemId)
-        return if (d.weapon != null) ItemStack.loadedWeapon(d) else ItemStack(d, n.coerceAtMost(d.maxStack))
+        if (d.weapon != null) return listOf(ItemStack.loadedWeapon(d))
+        return (0 until (n + d.maxStack - 1) / d.maxStack).map { i -> ItemStack(d, minOf(d.maxStack, n - i * d.maxStack)) }
     }
 
     /**

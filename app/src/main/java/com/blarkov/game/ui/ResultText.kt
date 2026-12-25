@@ -91,7 +91,7 @@ object ResultText {
 
     /** The one line on why a short raid pays less. */
     const val EARLY_NOTE = "You were out before the tide turned. You keep what you carry, but it pays less."
-    const val FIRST_LOSS = "Gravik fished your things out. He won't again."
+    const val FIRST_LOSS = Words.GEAR_RETURNED
 
     /** The part of the body for the figure, from the words the core puts on a hit. */
     fun part(label: String): Part? = Part.values().firstOrNull { it.label == label }

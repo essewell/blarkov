@@ -205,7 +205,8 @@ class BotCoverTest {
         a.run(8f) { w -> worstCoverEvalsLeft = minOf(worstCoverEvalsLeft, w.ai.coverEvals) }
         assertTrue("alive and fighting", b.alive && b.modeName == "COMBAT")
         assertNull(b.brain!!.coverIdx)
-        assertTrue("it searched but never spent more than the budget", worstCoverEvalsLeft >= 0)
+        assertTrue("it searched ($worstCoverEvalsLeft left at the busiest tick)", worstCoverEvalsLeft < Tuning.AI_COVER_EVALS_PER_TICK)
+        assertTrue("and never spent more than the budget", worstCoverEvalsLeft >= 0)
         assertTrue("it still reloaded", (b.weapon?.magCount ?: 0) > 2 || b.reloading)
     }
 
@@ -477,9 +478,10 @@ class BotBudgetTest {
     @Test fun pathAndCoverSearchesAreCappedPerTick() {
         val a = Arena()
         repeat(12) { a.bot(BrainProfile.PMC, 10.5f + it * 0.2f, 5f + it, route = listOf(50.5f to 25.5f - it)) }
-        var worstPaths = 0
-        a.run(5f) { w -> worstPaths = maxOf(worstPaths, Tuning.AI_PATHS_PER_TICK - w.ai.paths) }
-        assertTrue(worstPaths <= Tuning.AI_PATHS_PER_TICK)
+        var busiest = 0; var leastLeft = Int.MAX_VALUE
+        a.run(5f) { w -> busiest = maxOf(busiest, Tuning.AI_PATHS_PER_TICK - w.ai.paths); leastLeft = minOf(leastLeft, w.ai.paths) }
+        assertTrue("the bots did ask for paths", busiest > 0)
+        assertTrue("and no tick spent more than the cap ($leastLeft left)", leastLeft >= 0)
     }
 }
 
