@@ -303,9 +303,21 @@ def ground(open_):
     return parts, 0.1, 0.9
 
 
+# A painted signal tab on the lid of every closed container, so loot is told from scenery crates from the air: x, y, top z, width, depth.
+TABS = {'CRATE': (0.0, 0.0, 0.43, 0.2, 0.08), 'WEAPON_BOX': (0.0, 0.0, 0.23, 0.2, 0.06), 'MED_CASE': (-0.15, 0.1, 0.24, 0.1, 0.05),
+        'TOOLBOX': (0.0, 0.08, 0.225, 0.16, 0.05), 'FILE_CABINET': (0.0, 0.17, 1.3, 0.16, 0.06), 'SAFE': (0.0, -0.14, 0.7, 0.16, 0.06),
+        'DUFFLE': (0.0, 0.0, 0.415, 0.14, 0.06), 'PC': (0.1, 0.2, 0.72, 0.12, 0.06)}
+SHRINK = {'JACKET': 0.75, 'JACKET_V1': 0.75, 'JACKET_V2': 0.75}      # a coat is about 0.75 of its drawn size: it was the biggest thing on the floor
+
+
 def render_box(kind, open_):
     render.reset()
     parts, height, span = BOX[kind](open_)
+    if kind in TABS and not open_:
+        x, y, z, w, d = TABS[kind]
+        parts.append(model.box((w, d, 0.014), mats.enamel(color='signal', wear=0.3, grime=0.35, seed=2, space='object'), (x, y, z - 0.004), bevel=0.003))
+    if kind in SHRINK:
+        model.group(parts, (0, 0, 0), 0).scale = (SHRINK[kind],) * 3
     render.floor(0.0)
     name = f'box/{kind}' + ('_open' if open_ else '')
     render.sprite(name, ppt=128, height=height, anchors={'center': (0.0, 0.0)}, contact=0.3)

@@ -1,9 +1,12 @@
 package com.blarkov.game.render
 
 import com.blarkov.game.core.Brackwater
+import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Mood
+import com.blarkov.game.core.Tile
 import com.blarkov.game.core.Weather
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -80,5 +83,21 @@ class WeatherTest {
         assertTrue(Wind.strength(Mood.EBB_RAIN) > Wind.strength(Mood.FRET))
         for (t in 0..2000) assertTrue(Wind.gust(t * 0.7f) in 0f..1f)
         assertEquals(Weather.RAIN, Mood.EBB_RAIN.weather)
+    }
+
+    @Test fun aRiverRunsOnUnderItsCrossings() {
+        val m = GameMap(9, 3)
+        for (x in 0..8) m[x, 1] = if (x == 0 || x == 8) Tile.WATER else Tile.BRIDGE
+        m[4, 0] = Tile.BRIDGE; m[4, 2] = Tile.BRIDGE
+        assertTrue("a deck between two banks of water", (1..7).all { m.overWater(it, 1) })
+        assertTrue(m.wet(0, 1) && m.wet(4, 1))
+        // The crossing planks at 4,0 and 4,2 run along x and y in turn but have land at both ends.
+        assertFalse(m.overWater(4, 0)); assertFalse(m.overWater(4, 2))
+        // A fence with water on one side only is just a fence, and so is a bridge over dry ground.
+        val d = GameMap(5, 1)
+        d[0, 0] = Tile.WATER; for (x in 1..4) d[x, 0] = Tile.FENCE
+        assertFalse(d.overWater(2, 0))
+        d[4, 0] = Tile.WATER
+        assertTrue(d.overWater(2, 0))
     }
 }

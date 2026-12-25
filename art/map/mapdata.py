@@ -69,6 +69,27 @@ def warp(x, y):
     return x + WARP_AMP * dx, y + WARP_AMP * dy
 
 
+MAX_SPAN = 12           # the longest run of bridge or fence tiles taken to stand over water (GameMap.kt MAX_SPAN)
+
+
+def over_water(rows):
+    """Water tiles as the renderer sees them (GameMap.wet): the water, and every bridge ('g') or fence ('k') tile in a run, along one axis,
+    with water at both ends. The river goes on under a crossing, so it has no round end at every bridge."""
+    h, w = len(rows), len(rows[0])
+    wet = np.array([[c == 'i' for c in r] for r in rows])
+
+    def bounded(x, y, dx, dy):
+        x, y, n = x + dx, y + dy, 0
+        while 0 <= x < w and 0 <= y < h and rows[y][x] in 'gk' and n < MAX_SPAN:
+            x, y, n = x + dx, y + dy, n + 1
+        return n < MAX_SPAN and 0 <= x < w and 0 <= y < h and rows[y][x] == 'i'
+    for y in range(h):
+        for x in range(w):
+            if rows[y][x] in 'gk' and ((bounded(x, y, -1, 0) and bounded(x, y, 1, 0)) or (bounded(x, y, 0, -1) and bounded(x, y, 0, 1))):
+                wet[y, x] = True
+    return wet
+
+
 def fat_water(water_tile):
     """Water tiles that belong to a body at least three tiles across somewhere: its interior (every neighbour water) grown by two
     tiles, so a bump on a pond goes with the pond. Ditches are one tile wide, have no interior, and so are never in it."""
@@ -157,7 +178,7 @@ class Map:
         self.containers, self.props, self.lights = d['containers'], d['props'], d['lights']
         self.roofs, self.areas, self.extracts = d['roofs'], d['areas'], d['extracts']
         self.base = self._resolve_base()
-        self.water_tile = np.array([[c == 'i' for c in r] for r in self.rows])
+        self.water_tile = over_water(self.rows)
         self.moving_tile = np.zeros_like(self.water_tile)                         # the river and its basin; ponds and ditches stand still
         for b in self.water_bodies():
             xs, ys = [t[0] for t in b['tiles']], [t[1] for t in b['tiles']]
@@ -287,7 +308,7 @@ class Map:
         seen, out = set(), []
         for y in range(self.h):
             for x in range(self.w):
-                if self.rows[y][x] != 'i' or (x, y) in seen:
+                if not self.water_tile[y, x] or (x, y) in seen:
                     continue
                 st, tiles = [(x, y)], []
                 seen.add((x, y))
@@ -296,7 +317,7 @@ class Map:
                     tiles.append((cx, cy))
                     for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                         q = (cx + dx, cy + dy)
-                        if self.inside(*q) and q not in seen and self.rows[q[1]][q[0]] == 'i':
+                        if self.inside(*q) and q not in seen and self.water_tile[q[1], q[0]]:
                             seen.add(q)
                             st.append(q)
                 pts = np.array(tiles, float) + 0.5

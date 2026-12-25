@@ -275,10 +275,11 @@ def _slate_mat(seed, moss=1.0):
         su, sv = g.attr('su'), g.attr('sv')
         damp, north, soot = g.attr('damp'), g.attr('north'), g.attr('soot')
         big = g.noise(g.p, 0.9, 5)
-        base = g.mix(shade(PAL['steel'], 0.55), shade(PAL['eel'], 1.15), g.noise(g.p, 3, 3) * 0.55)
-        base = base * (0.75 + 0.5 * g.noise(g.p, 0.28, 3)) * (0.82 + 0.36 * g.noise(g.p, 0.11, 2))               # bands of old slate, and a drift over 8 m
+        base = g.mix(shade(PAL['steel'], 0.55), shade(PAL['eel'], 1.15), g.noise(g.p, 3, 3) * 0.85)
+        base = base * (0.66 + 0.7 * g.noise(g.p, 0.28, 3)) * (0.72 + 0.56 * g.noise(g.p, 0.11, 2))               # bands of old slate, and a drift over 8 m
+        base = g.mix(base, shade(PAL['oxide'], 0.5), g.step(g.noise(g.p, 1.6, 3), 0.68, 0.82) * 0.55)             # a run of newer slate from another quarry, warmer
         base = base * (1.0 - 0.38 * damp)                                                                         # eaves stay wet
-        c = g.mix(base * 0.75, base * 1.25, k)
+        c = g.mix(base * 0.6, base * 1.4, k)
         c = g.mix(c, shade(PAL['pewter'], 0.9), g.step(g.noise(g.p, 18, 4), 0.62, 0.82) * 0.5 * k)                  # silvered, pale lichen
         c = g.mix(c, shade(PAL['sedge'], 0.55), g.step(g.noise(g.p, 4, 5), 0.55 - 0.25 * north - 0.15 * (moss - 1.0), 0.85 - 0.2 * north - 0.1 * (moss - 1.0)) * g.step(big, 0.35 - 0.2 * north - 0.1 * (moss - 1.0), 0.7) * min(1.0, 0.7 * moss))  # moss runs in patches, thickest on the north slope
         c = g.mix(c, shade(PAL['soot'], 0.7), soot * g.step(g.noise(g.p, 6, 3), 0.25, 0.7) * 0.8)                   # soot downwind of a chimney
@@ -286,6 +287,14 @@ def _slate_mat(seed, moss=1.0):
         c = c * (0.62 + 0.38 * g.step(sv, 0.0, 0.18))                                                              # the shadow under the course above
         return Surf(c, sv * 0.01 - g.step((su - 0.5).abs(), 0.46, 0.5) * 0.006, g.mix(0.28, 0.6, k * g.step(sv, 0.2, 0.0)) + damp * 0.25, 0.0)
     return mats.custom(f'slate_{moss:g}', build, wear=0.0, grime=0.5, wet=0.25, seed=seed, **W)
+
+
+def _slate_under(seed):
+    """Dark grey roofing felt, seen through a missing slate."""
+    def build(g):
+        c = shade(PAL['steel'], 0.26) * (0.8 + 0.4 * g.noise(g.p, 12, 3))
+        return Surf(c, 0.0, 0.2)
+    return mats.custom('slate_under', build, wear=0.0, grime=0.5, wet=0.3, seed=seed % 5, **W)
 
 
 def _roof_tarp(seed):
@@ -422,7 +431,18 @@ def slate(bounds, ridge, rise, eave, seed, st):
                             quad(rafter, [at(side, tt - 0.04, h, -0.075), at(side, tt + 0.04, h, -0.075),
                                           at(side, tt + 0.04, h + 0.5, -0.075), at(side, tt - 0.04, h + 0.5, -0.075)])
                     tt += 0.5
-    out = [model.mesh(np.array(cover['V']), cover['F'], _slate_mat(seed % 7, st.get('moss', 1.0)), name='slates', smooth=None,
+    # A grey underlay under the whole slope: a missing slate shows it, not the black of the room below. The cores of torn holes stay open.
+    backing = dict(V=[], F=[])
+    for side in (0, 1):
+        for i in range(int(P.along / 0.5)):
+            for j in range(int(slope / 0.5) + 1):
+                t, h = -P.along / 2 + (i + 0.5) * 0.5, min(slope, (j + 0.5) * 0.5)
+                if any(c['tear'] and c['side'] == side and q(c, t, h) < (0.3 + 0.2 * c['r']) * 0.55 for c in hits):
+                    continue
+                quad(backing, [at(side, t - 0.25, max(h - 0.25, 0.0), -0.1), at(side, t + 0.25, max(h - 0.25, 0.0), -0.1),
+                               at(side, t + 0.25, min(h + 0.25, slope), -0.1), at(side, t - 0.25, min(h + 0.25, slope), -0.1)])
+    out = [model.mesh(np.array(backing['V']), backing['F'], _slate_under(seed), name='slate_under', smooth=None)]
+    out += [model.mesh(np.array(cover['V']), cover['F'], _slate_mat(seed % 7, st.get('moss', 1.0)), name='slates', smooth=None,
                       attrs={'k': cover['K'], 'su': cover['SU'], 'sv': cover['SV'], 'damp': cover['D'], 'north': cover['N'], 'soot': cover['S']})]
     if under['F']:
         out.append(model.mesh(np.array(under['V']), under['F'], _felt(seed % 5 + 40, wet=0.8, moss=0.0), name='underlay', smooth=None))
@@ -676,7 +696,47 @@ def slab(bounds, eave, seed, st):
     return out
 
 
+# One landmark per building: its name painted large on the roof, white on a dark board, so no two big roofs look alike from above.
+SIGNS = (('north house', 'HOSTEL N', 'oxide'), ('south house', 'HOSTEL S', 'steel'), ('chandlery', 'CHANDLERY', 'bottle'),
+         ('hut', 'EELS', 'bottle'), ('cannery', 'CANNERY', 'oxide'), ('cold store', 'COLD STORE', 'eel'), ('pump', 'PUMP', 'oxide'))
+
+
+def _sign_mat(text, size, ground):
+    art = fields.label(text, size)
+
+    def build(g):
+        ink = art.at(g)
+        c = g.mix(shade(PAL[ground], 0.6), shade(PAL['chalk'], 0.85), ink)
+        return Surf(c, ink * 0.002, 0.3)
+    return mats.custom('roof_sign', build, wear=0.55, grime=0.7, wet=0.2, seed=3, space='object')
+
+
+def _sign(r, bounds, ridge, rise, eave, seed):
+    name = (r['name'] or '').lower()
+    hit = next((t for key, *t in SIGNS if key in name), None)
+    if not hit:
+        return []
+    text, ground = hit
+    x0, y0, x1, y1 = bounds
+    P = Pitched(bounds, ridge, rise, eave)
+    width = min(0.62 * P.along, 11.0) if len(text) > 4 else min(0.5 * P.along, 5.0)
+    size = width * 6 / (len(text) * 5.7 + 2)
+    mat = _sign_mat(text, size, ground)
+    across, up = width + 0.5, size * 1.5 + 0.3
+    if rise > 0.0:
+        side = seed % 2
+        d = P.run * 0.5
+        return [P.box_on(mat, side, d, 0.0, across, up, 0.03, 0.05, 0.01)]
+    # flat roofs: low in the picture, clear of the plant that stands in the middle
+    cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    return [model.box((across, up, 0.04), mat, (cx, cy + (y1 - y0) * 0.22, eave + 0.1), 0, 0.01)]
+
+
 def build(r, st, bounds, eave, seed):
+    return _sign(r, bounds, 'x' if r['w'] >= r['h'] else 'y', st.get('rise', 0.0), eave, seed) + _cover(r, st, bounds, eave, seed)
+
+
+def _cover(r, st, bounds, eave, seed):
     kind = st['roof']
     ridge = 'x' if r['w'] >= r['h'] else 'y'
     if kind == 'corrugated':
