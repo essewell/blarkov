@@ -21,7 +21,7 @@ TUBE = (0.024, 0.018)            # the magazine tube below it, on the left: from
 
 
 def build():
-    body, trim, metal, dark = K.paint('gun_dark', 6), K.brass(), K.steel(), K.dark()
+    body, trim, metal, dark = K.paint('gun_bottle', 6), K.brass(), K.steel(), K.dark()
     bright = K.brass_hi(4)
     ob = []
     # receiver: a slab with the ejection slot on the right and a brass loading gate under it
@@ -33,22 +33,24 @@ def build():
     ob += K.rivets([(-0.100, s * 0.0215) for s in (1, -1)] + [(0.070, s * 0.0215) for s in (1, -1)], 0.0835, trim)
     # the two tubes, clamped by brass hoops, with the shorter one capped
     ob.append(K.bar(0.110, 0.690, BARREL[0], BARREL[1], 0.0210, metal))
-    ob.append(K.bar(0.110, 0.620, TUBE[0], TUBE[1], 0.0190, metal))
-    ob.append(K.bar(0.600, 0.632, TUBE[0], TUBE[1], 0.0225, trim))
-    ob.append(K.bar(0.670, 0.700, BARREL[0], BARREL[1], 0.0170, dark))
+    ob.append(K.bar(0.110, 0.690, TUBE[0], TUBE[1], 0.0190, metal))
+    ob.append(K.bar(0.682, 0.702, BARREL[0], BARREL[1], 0.0170, dark))
+    ob.append(model.box((0.034, 0.078, 0.108), trim, at=(0.668, 0, -0.006), bevel=0.009, segments=3))       # one brass yoke ties both tubes at the muzzle
+    ob += K.rivets([(0.668, s * 0.0305) for s in (1, -1)], 0.1015, trim)
     for x in (0.455, 0.545):
         ob.append(K.hoop(x, 0.016, 0.0525, 0.000, 0.104, trim))
     ob.append(model.box((0.012, 0.014, 0.014), trim, at=(0.655, BARREL[0], 0.1015), bevel=0.003))          # bead
     # the pump: a fat timber grip sliding on the tubes, grooved, wide enough to show timber either side of the fist
     ob.append(model.box((0.270, 0.125, 0.064), K.timber('gun_timber', 'x', 11), at=(0.275, 0, 0.002), bevel=0.028, segments=4))
-    ob += [model.box((0.005, 0.127, 0.050), K.dark(), at=(0.190 + i * 0.0225, 0, 0.012), bevel=0.0015) for i in range(8)]
+    ob += [model.box((0.011, 0.131, 0.069), K.cord(), at=(0.200 + i * 0.026, 0, 0.0015), bevel=0.004, segments=2) for i in range(6)]       # cord wound between the two brass hoops
     ob.append(model.box((0.020, 0.090, 0.040), trim, at=(0.152, 0, 0.012), bevel=0.005))
     ob.append(model.box((0.020, 0.090, 0.040), trim, at=(0.398, 0, 0.012), bevel=0.005))
     # paddle butt: a spade of timber with a brass disc let into it
     paddle = [(-0.125, -0.024), (-0.190, -0.021), (-0.235, -0.036), (-0.275, -0.065), (-0.305, -0.055), (-0.305, 0.055),
               (-0.275, 0.065), (-0.235, 0.036), (-0.190, 0.021), (-0.125, 0.024)]
     ob.append(K.plate(paddle, 0.016, 0.060, K.timber('gun_timber', 'x', 13), 0.011))
-    ob.append(model.lathe([(0, 0), (0.026, 0), (0.026, 0.003), (0.022, 0.0042), (0, 0.0042)], trim, at=(-0.265, 0, 0.0598), segments=28))
+    ob.append(model.lathe([(0.027, 0), (0.040, 0), (0.040, 0.004), (0.036, 0.0055), (0.027, 0.0055)], trim, at=(-0.262, 0, 0.0598), segments=36))      # a brass ring round an opening through the butt
+    ob.append(model.cylinder(0.028, 0.002, K.dark(), at=(-0.262, 0, 0.0612), bevel=0.0004, segments=36))
     ob.append(model.box((0.010, 0.118, 0.050), trim, at=(-0.309, 0, 0.012), bevel=0.003))
     ob.append(model.box((0.024, 0.052, 0.030), trim, at=(-0.124, 0, 0.022), bevel=0.005))
     # the neck of the paddle is the grip: no pistol grip under it

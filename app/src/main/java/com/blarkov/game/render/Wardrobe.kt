@@ -26,8 +26,8 @@ object Outfits {
         else -> "runner"
     }
 
-    /** Keepers walk in Waders' legs; the Lockkeeper's coat has its own. */
-    fun legsOf(look: String): String = if (look == "keeper") "wader" else familyOf(look)
+    /** Keepers walk in dark trousers of their own; the Lockkeeper's coat has legs of its own too. */
+    fun legsOf(look: String): String = if (look == "keeper") "guard" else familyOf(look)
 
     /** The head drawn under a helmet: a runner's own, or the plain wader head for everyone else. */
     fun bareOf(look: String): String = if (familyOf(look) == "runner") "runner_bare" else "wader_bare"

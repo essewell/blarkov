@@ -16,7 +16,7 @@ from lib.mats import PAL  # noqa: E402
 from lib.nodes import hexc  # noqa: E402
 
 PAL.setdefault('gun_leather', hexc('#6B4B2F'))
-SCOPE_Y, SCOPE_Z = 0.063, 0.104
+SCOPE_Y, SCOPE_Z = 0.074, 0.104
 SX = 0.080                       # the scope sits this far forward of where it was, so the bell clears the head
 
 
@@ -32,25 +32,25 @@ def build():
     ob += K.rivets([(-0.082, s * 0.0155) for s in (1, -1)] + [(0.176, s * 0.0195) for s in (1, -1)], 0.0695, trim)
     # long thin barrel, a bipod block with the legs folded forward along it, a brass hider
     ob.append(model.box((0.060, 0.058, 0.042), metal, at=(0.215, 0, 0.026), bevel=0.006))
-    ob.append(K.bar(0.200, 0.880, 0, 0.049, 0.0105, metal))
-    ob.append(K.bar(0.250, 0.420, 0, 0.049, 0.0165, dark))
+    ob.append(K.bar(0.200, 0.880, 0, 0.049, 0.0147, metal))
+    ob.append(K.bar(0.250, 0.420, 0, 0.049, 0.0205, dark))
     ob.append(model.box((0.034, 0.074, 0.030), trim, at=(0.455, 0, 0.034), bevel=0.005))
     for s in (1, -1):
         ob.append(model.box((0.300, 0.0105, 0.0105), metal, at=(0.600, s * 0.0345, 0.0425), bevel=0.0025))
         ob.append(model.box((0.014, 0.0145, 0.016), trim, at=(0.464, s * 0.0345, 0.0375), bevel=0.003))
         ob.append(model.cylinder(0.0085, 0.018, trim, at=(0.752, s * 0.0345, 0.0425), rot=(0, 90, 0), bevel=0.003, segments=14))
-    ob.append(K.bar(0.822, 0.905, 0, 0.049, 0.0165, trim))
+    ob.append(K.bar(0.822, 0.905, 0, 0.049, 0.0205, trim))
     ob += [model.box((0.012, 0.040, 0.0045), dark, at=(0.842 + i * 0.020, 0, 0.0598), bevel=0.001) for i in range(3)]
     ob.append(model.box((0.008, 0.008, 0.018), trim, at=(0.78, 0, 0.056), bevel=0.0015))        # foresight
     # telescope on two brackets, to the left of the gun
-    ob.append(K.bar(-0.020 + SX, 0.250 + SX, SCOPE_Y, SCOPE_Z, 0.0165, trim))
-    ob.append(K.bar(-0.062 + SX, -0.018 + SX, SCOPE_Y, SCOPE_Z, 0.0225, K.brass(5)))                       # eyepiece
-    ob.append(model.lathe([(0, 0), (0.0245, 0), (0.0245, 0.004), (0.0225, 0.007), (0, 0.007)], dark, at=(-0.0635 + SX, SCOPE_Y, SCOPE_Z), rot=(0, -90, 0), segments=28))
-    ob.append(K.bar(0.236 + SX, 0.318 + SX, SCOPE_Y, SCOPE_Z, 0.034, K.brass(7)))                          # objective bell
-    ob.append(K.bar(0.316 + SX, 0.332 + SX, SCOPE_Y, SCOPE_Z, 0.0355, leather))                            # leather cap, shut
-    ob.append(model.box((0.010, 0.012, 0.026), leather, at=(0.322 + SX, SCOPE_Y + 0.0355, SCOPE_Z - 0.013), bevel=0.003))   # its strap
+    ob.append(K.bar(-0.020 + SX, 0.250 + SX, SCOPE_Y, SCOPE_Z, 0.0225, trim))
+    ob.append(K.bar(-0.062 + SX, -0.018 + SX, SCOPE_Y, SCOPE_Z, 0.029, K.brass(5)))                       # eyepiece
+    ob.append(model.lathe([(0, 0), (0.031, 0), (0.031, 0.004), (0.029, 0.007), (0, 0.007)], dark, at=(-0.0635 + SX, SCOPE_Y, SCOPE_Z), rot=(0, -90, 0), segments=28))
+    ob.append(K.bar(0.236 + SX, 0.318 + SX, SCOPE_Y, SCOPE_Z, 0.042, K.brass(7)))                          # objective bell
+    ob.append(K.bar(0.316 + SX, 0.332 + SX, SCOPE_Y, SCOPE_Z, 0.0435, leather))                            # leather cap, shut
+    ob.append(model.box((0.010, 0.012, 0.026), leather, at=(0.322 + SX, SCOPE_Y + 0.0435, SCOPE_Z - 0.013), bevel=0.003))   # its strap
     for x in (0.020 + SX, 0.185 + SX):
-        ob.append(model.box((0.026, 0.084, 0.012), trim, at=(x, 0.028, 0.072), bevel=0.003))
+        ob.append(model.box((0.026, 0.100, 0.012), trim, at=(x, 0.036, 0.072), bevel=0.003))
         ob.append(model.box((0.020, 0.020, 0.024), trim, at=(x, SCOPE_Y, 0.074), bevel=0.004))
     ob.append(model.cylinder(0.0105, 0.020, trim, at=(0.105 + SX, SCOPE_Y, SCOPE_Z + 0.014), bevel=0.003, segments=20))            # elevation turret
     ob.append(model.cylinder(0.0095, 0.018, trim, at=(0.105 + SX, SCOPE_Y + 0.016, SCOPE_Z), rot=(-90, 0, 0), bevel=0.003, segments=20))   # windage turret

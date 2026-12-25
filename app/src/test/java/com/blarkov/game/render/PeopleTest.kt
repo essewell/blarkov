@@ -38,7 +38,7 @@ class PeopleTest {
         assertEquals("keeper", Outfits.lookOf(actor(3, Faction.KEEPER)))
         assertEquals("lockkeeper", Outfits.lookOf(actor(3, Faction.KEEPER, boss = true)))
         assertEquals("wader", Outfits.familyOf("wader_c")); assertEquals("runner", Outfits.familyOf("player")); assertEquals("keeper", Outfits.familyOf("lockkeeper"))
-        assertEquals("wader", Outfits.legsOf("keeper")); assertEquals("keeper", Outfits.legsOf("lockkeeper")); assertEquals("runner", Outfits.legsOf("runner_b"))
+        assertEquals("guard", Outfits.legsOf("keeper")); assertEquals("keeper", Outfits.legsOf("lockkeeper")); assertEquals("runner", Outfits.legsOf("runner_b"))
     }
 
     @Test fun aMissingLookFallsBackQuietlyToItsBaseThenItsFamily() {

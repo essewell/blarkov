@@ -16,7 +16,7 @@ from lib import mats, model  # noqa: E402
 from lib.nodes import hexc  # noqa: E402
 
 # The cap is much lighter than the vest: a head has to stand clear of the shoulders whatever is worn together.
-mats.PAL.update(cap_felt=hexc('#8E8C80'), vest_wool=hexc('#5B5F5C'))
+mats.PAL.update(cap_felt=hexc('#8E8C80'), vest_wool=hexc('#7A6A50'))
 
 
 def ar_soft():
@@ -29,9 +29,9 @@ def ar_soft():
     ob = [F.cloth(F.shell(rings, wool, 72), 0.004, 4, False), F.strap(flat, [(-0.298, p) for p in np.linspace(0, 360, 41)], 0.03, bind, 0.0, 0.006, 2)]
     ob.append(F.strap(flat, [(z, 10) for z in (-0.29, -0.15, 0.0, 0.08, 0.12)], 0.036, wool, 0.004, 0.012))
     ob += [model.cylinder(0.011, 0.007, mats.brass(edge=0.004), at=tuple(F.on_ring(flat, z, 10, 0.014)), rot=(0, 80, 10), bevel=0.002, segments=18) for z in (-0.24, -0.15, -0.06, 0.03)]
-    ob += K.armholes(flat, bind, mats.wool(color='runner_mask', rib=0, grime=0))
+    ob += K.armholes(flat, bind, G.O.hole_mat())
     for s in (1, -1):
-        ob.append(F.strap(flat, [(0.05, s * 50), (0.125, s * 66), (0.15, s * 90), (0.125, s * 114), (0.05, s * 130)], 0.058, wool, 0.008, 0.012))
+        ob.append(F.strap(flat, [(0.05, s * 50), (0.125, s * 66), (0.15, s * 90), (0.125, s * 114), (0.05, s * 130)], 0.058, web, 0.008, 0.012))
         ob.append(model.box((0.03, 0.05, 0.012), mats.brass(edge=0.006), at=tuple(F.on_ring(flat, 0.10, s * 56, 0.016)), rot=(0, 30, s * 24), bevel=0.003))
         for z in (-0.13, -0.22):
             ob.append(F.strap(flat, [(z, s * p) for p in (50, 70, 90, 110, 130)], 0.03, web, 0.003, 0.007))
@@ -72,14 +72,14 @@ def rig_chest():
 
 def bag_sling():
     """Canvas satchel worn high on the back, two leather straps over the flap."""
-    canvas, hide = mats.canvas(color='rope_tan', wear=0.5, grime=0.3, seed=12), mats.leather(wear=0.25)
+    canvas, hide = mats.canvas(color='plank', wear=0.5, grime=0.3, seed=12), mats.leather(wear=0.25)
     bag = F.shell([(-0.30, 0.085, 0.06, 0.15, 3.0), (-0.27, 0.10, 0.07, 0.17, 3.2), (-0.05, 0.105, 0.07, 0.172, 3.2), (0.05, 0.09, 0.07, 0.165, 3.0), (0.085, 0.05, 0.05, 0.14, 2.6)], canvas, 48)
     flap = F.shell([(0.0, 0.118, 0.07, 0.180, 3.2), (0.055, 0.105, 0.072, 0.175, 3.0), (0.092, 0.062, 0.056, 0.15, 2.6)], canvas, 48)
     ob = [F.cloth(bag, 0.014, 5), F.cloth(flap, 0.010, 9)]
     for y in (0.075, -0.075):
         ob.append(F.ribbon(model.smooth_path([(0.05, y, 0.092), (-0.03, y, 0.102), (-0.10, y, 0.072), (-0.128, y, 0.0), (-0.125, y, -0.12)], 6), 0.028, hide, 0.007, up=(-0.4, 0, 1)))
         ob.append(model.box((0.014, 0.04, 0.034), mats.brass(edge=0.005), at=(-0.128, y, -0.05), bevel=0.003))
-    ob = [model.group(ob, at=(-0.245, 0, -0.02))]
+    ob = [model.group(ob, at=(-0.215, 0, -0.02))]
     rings = F.grown(G.BODY, 0.034)
     route = [(0.02, 160), (0.12, 118), (0.158, 88), (0.11, 52), (-0.02, 20), (-0.15, -12), (-0.22, -60), (-0.2, -120), (-0.12, -165)]
     ob.append(F.strap(rings, route, 0.044, mats.webbing(color='webbing', wear=0.45), 0.006, 0.009))

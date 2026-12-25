@@ -23,7 +23,7 @@ He still keeps the sluices for an Authority that left. `Faction.KEEPER`, name "T
 
 - 1.6x health, class 4 plates under the coat, Boar with penetrating rounds. Two Waders in Authority oilskins (`KEEPER` too) walk with him.
 - **The bell.** When he first sees you, or hears a shot within 30 tiles, he rings the handbell (`Fx.Bell`, heard over the whole map, 1.6 s in which he does not shoot). Every keeper comes to it.
-- **He walks, never runs.** Phase 1: slow advance, long bursts that pin you behind cover. Under 50%: falls back into the Pump House, shuts the doors, waits by the wheel and heals once (6 s, interruptible). Under 25%: opens the sluice (`Fx.SluiceOpen`): all lamps near the Pump House go out for 20 s and he comes for you by lantern light.
+- **He walks, never runs.** Phase 1: slow advance, long bursts that pin you behind cover. Under 50%: falls back into the Pump House, shuts the doors, waits by the wheel and heals once (6 s, interruptible). What counts is the worse of his whole health and his chest or head, because a chest wound kills while the limbs are whole (by whole health alone the sluice opened in one kill out of five; now in about three). Under 35%: opens the sluice (`Fx.SluiceOpen`): all lamps near the Pump House go out for 20 s and he comes for you by lantern light.
 - He drops the **Lock key** (`k_lock`, opens the new strongroom in the Pump House) and the **Tide book** (`v_tidebook`, 1 x 2, 210,000 mk).
 
 ## 3. New items (ids are final)

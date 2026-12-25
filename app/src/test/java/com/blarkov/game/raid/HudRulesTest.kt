@@ -108,4 +108,17 @@ class KeysAndStripTest {
         assertEquals("Near", marks.first { it.x > 150f }.exit.name)
         assertEquals(1, marks.first { it.x < 150f }.count)
     }
+
+    @Test fun marksNeverOverlapAndEveryExitIsCounted() {
+        val exits = listOf(
+            exit("A", true, 1.25f, 20f), exit("B", false, 1.28f, 30f), exit("C", true, 1.1f, 40f),
+            exit("D", true, 2.4f, 50f), exit("E", false, -1.29f, 60f), exit("F", true, -2f, 70f),
+        )
+        for (step in 0 until 360) {
+            val aim = Math.toRadians(step.toDouble()).toFloat()
+            val marks = HudRules.stripMarks(exits, aim, 1.3f, 150f, 130f, 300f, 22f, 1f)
+            for (a in marks) for (b in marks) if (a !== b) assertTrue("overlap at $step", kotlin.math.abs(a.x - b.x) >= 21.9f)
+            assertEquals("lost an exit at $step", exits.size, marks.sumOf { it.count })
+        }
+    }
 }

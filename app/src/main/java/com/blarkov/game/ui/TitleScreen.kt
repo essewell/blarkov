@@ -96,7 +96,7 @@ fun TitleScreen(game: GameState, onPlay: () -> Unit, onSettings: () -> Unit, onC
                 if (game.cutShort) Box(Modifier.arrives()) {
                     PaperPlate(Modifier.width(300.dp), turn = -0.5f) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(if (game.cutShortReturned) "The last raid was cut short. Gravik fished your things out." else "The last raid was cut short. What you carried is lost.", style = Paper.Body)
+                            Text(game.cutShortLine(), style = Paper.Body)
                             EnamelButton("Understood", { game.cutShortSeen() }, Modifier.align(Alignment.End))
                         }
                     }

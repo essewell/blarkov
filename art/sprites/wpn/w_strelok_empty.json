@@ -1,9 +1,9 @@
 {
  "name": "wpn/w_strelok_empty",
- "w": 170,
- "h": 35,
+ "w": 171,
+ "h": 37,
  "px": 48.0,
- "py": 20.0,
+ "py": 22.0,
  "ppt": 128,
  "height": 1.25,
  "anchors": {

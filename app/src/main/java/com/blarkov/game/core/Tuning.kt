@@ -127,7 +127,7 @@ object Tuning {
     /** The share of full speed he never exceeds: he walks. */
     const val BOSS_WALK = 0.45f
     const val BOSS_RETREAT_AT = 0.5f
-    const val BOSS_SLUICE_AT = 0.25f
+    const val BOSS_SLUICE_AT = 0.35f
     const val BOSS_HEAL_SEC = 6f
     const val BELL_PAUSE_SEC = 1.6f
     /** He rings for a shot heard this close, and not again before this many seconds have passed. */

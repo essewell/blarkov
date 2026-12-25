@@ -1,9 +1,9 @@
 {
  "name": "hands/runner/aim",
- "w": 64,
+ "w": 63,
  "h": 30,
- "px": -17.0,
- "py": 0.0,
+ "px": -20.0,
+ "py": -5.0,
  "ppt": 128,
  "height": 1.7,
  "anchors": {}
