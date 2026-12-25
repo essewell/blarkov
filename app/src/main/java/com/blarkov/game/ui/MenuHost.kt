@@ -10,14 +10,14 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.blarkov.game.ui.theme.LocalNotices
-import com.blarkov.game.ui.theme.ProvideFeedback
 
 /** Every menu screen and what sits over it, one at a time (docs/SCREENS.md 4). The raid and the result are drawn by the activity. */
 @Composable
 fun MenuHost(game: GameState, router: Router, onRaid: () -> Unit, onExit: () -> Unit) {
     game.rev
     CompositionLocalProvider(LocalNotices provides game.notices) {
-        ProvideFeedback(vibrate = game.settings.vibration > 0) {
+        // the sounds and the vibration come from MainActivity's ProvideFeedback; a second one here would replace them with nothing
+        run {
             BackHandler { if (!router.back()) onExit() }
             val overlay = router.overlay
             Box(Modifier.fillMaxSize().background(Color.Black)) {
