@@ -11,6 +11,7 @@ import android.os.Build
 import android.util.Log
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import com.blarkov.game.audio.AudioEngine
 import com.blarkov.game.render.AssetSource
 import com.blarkov.game.render.Egl
 import com.blarkov.game.render.RaidScene
@@ -27,7 +28,8 @@ import kotlin.concurrent.withLock
 @SuppressLint("ViewConstructor")
 class RaidView(context: Context, private val session: RaidSession) : SurfaceView(context), SurfaceHolder.Callback {
     private val source = AssetSource(context)
-    private val sound = SoundFx(context)
+    private val engine = AudioEngine.get(context)
+    private val sound = engine.raid(session.world)
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
 
@@ -97,7 +99,7 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
         var interrupted = false
         while (t?.isAlive == true) try { t.join() } catch (_: InterruptedException) { interrupted = true }
         if (interrupted) Thread.currentThread().interrupt()
-        sound.release()
+        sound.close()
     }
 
     private fun run() {
@@ -169,7 +171,8 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
                         scene.beforeStep(w)
                         session.step(STEP_SEC)
                         scene.afterStep(w, STEP_SEC)
-                        sound.consume(w)
+                        sound.consume(w, STEP_SEC)
+                        engine.tick()
                         w.fx.clear()
                         acc -= STEP_SEC
                     }

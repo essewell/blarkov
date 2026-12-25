@@ -95,7 +95,7 @@ am start -n <package>/com.blarkov.game.MainActivity --es scene <name> [--es mood
    [--ei seed N] [--ef x X --ef y Y] [--ef rscale 0.5] [--ez god true] [--ez auto true] [--ez perf true]
 ```
 
-Scenes: `title`, `hideout`, `stash`, `traders`, `raid`, `loot`, `map`, `death`, `extract`, `result`, `lineup`. `auto` lets a bot play the player: it loots, fights and extracts, for full unattended raids. A screenshot scene must look the same twice for the same seed.
+Scenes: `title`, `hideout`, `stash`, `traders`, `raid`, `loot`, `map`, `death`, `extract`, `result`, `lineup`, `deploy`, `tasks`, `settings`, `chart`. `auto` lets a bot play the player: it loots, fights and extracts, for full unattended raids. A screenshot scene must look the same twice for the same seed.
 
 Build a private copy for testing with `./gradlew assembleDebug -PappSuffix=.yourname`. Never install over `com.blarkov.game`.
 

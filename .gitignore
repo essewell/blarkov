@@ -9,3 +9,6 @@ captures/
 __pycache__/
 .impeccable/
 art-build/
+
+# the machine-wide ignore of dist/ would silently drop the distant gunfire sounds
+!app/src/main/assets/audio/dist/
