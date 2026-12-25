@@ -18,7 +18,8 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | ui | `ui` | finished, reviewed twice and landed (36 findings) | see "loose ends" |
 | loose ends | `core`, `audio`, `ui`, `render` | finished and landed: raids, screens, sound events (366 of 377 staged events sound, 11 are silent by design), README, credits, release build | the 17 pictures of `tools/capture.sh` were never all taken |
 | between raids | `ui` | started 11:03 on 25 December | stash, traders, tasks, stations and deploy played by hand on the test phone |
-| whole review | `render` | started 11:30 on 25 December | four reviewers read the joined code (saves, threads, speed, rules that disagree), then one checks and fixes |
+| whole review | `render` | finished and landed (012e95f2): 35 findings, nearly all true and fixed | Android parts not yet tried on a phone, see the next row |
+| interruptions and loot | `core` | started 11:57 on 25 December | sound loss, shade, chart, screen off, second raid, release build on the test phone; loot value back into its band |
 | in motion | `people` | two reviews, all fixes landed (25 December, 11:00) | see "runner look" |
 | runner look | `people` | started 11:05 on 25 December | Runners get their own outline from above; a sign that shows who noticed you; the new combat values judged in motion |
 | place | `building` | first review done (14 findings), its fixes in progress | then a second review and its fixes |
@@ -29,6 +30,10 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 - Look at these after the full bake: roofs with missing sheets need torn edges and a dark lip, reeds are drawn as leafy bushes, and the Cannery at night is readable but rather blue.
 - The test phone twice said "isn't responding" on older builds under heavy load. Watch for it.
 - PR 3 lists the choices made. Add new ones there.
+- Handed on by the whole review, open until done:
+  - ui: `TraderScreen.kt` "sell" warning, `SellPlan.neededByTask(p, s)` needs `marked` as third argument; the stash slip's Sell key needs the same warning and a second press.
+  - map: `WorldRenderer.castSight` should stop its rays at `RaidScene.sightRange(mood) + SIGHT_FADE + 1`; in `COMPOSE_F` skip the water, cloud and sun taps when they do nothing; `MapField.blur` should reuse its arrays.
+  - later, on the Pixel: the sprite pictures take about 220 MB of graphics memory; packing them as ASTC would make that about 55. Pace frames with Choreographer if a trace shows it is needed. The raid asks for 60 Hz; 120 is not offered.
 - Music levels come from `play_db` in cues.json; `gainDb` only records what the build did (docs/SOUND.md).
 - Sounds took 2 to 3 minutes to load on the busy test phone. Listen to the first seconds of a raid on the Pixel.
 - Survival was measured before the second combat round (50 / 57 / 75%, first raid 70%); measure again when the runner look is in.
