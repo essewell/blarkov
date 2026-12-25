@@ -50,7 +50,7 @@ class SoundRenderTest {
     private val scenes = listOf(
         Scene("rain_last3", Mood.EBB_RAIN, 12.5f, 16.5f, false, 40f, true, listOf(
             Event("enemy shot 20 tiles", 4f, 1.5f) { w, later -> w.fx += shot(w, false, 20f, 0f) },
-            Event("enemy shot 45 tiles", 7f, 2f) { w, later -> w.fx += shot(w, false, 0f, -45f) },
+            Event("enemy shot 45 tiles", 7f, 2f) { w, later -> w.fx += shot(w, false, 45f, 0f) },
             Event("own shots", 10f, 1.5f) { w, later -> for (i in 0 until 3) later.at(i * 0.12f) { w.fx += shot(w, true, 0f, 0f) } },
             Event("enemy steps behind 4 tiles", 14f, 4f) { w, later -> steps(w, -4f, 0f, Gait.WALK, 7, Surface.CONCRETE, false, later) },
             Event("warning bark 14 tiles", 20f, 2f) { w, later -> w.fx += Fx.Bark(9001, w.player.x + 14f, w.player.y, BarkKind.SPOTTED) },

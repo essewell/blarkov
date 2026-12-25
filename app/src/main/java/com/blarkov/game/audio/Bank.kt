@@ -102,7 +102,9 @@ class SampleBank(
     private fun trim(keep: CueDef) {
         if (loadedBytes <= budgetBytes) return
         val now = clock
-        val order = manifest.byIndex.filter { it !== keep && (lastUse[it.index] == 0L || lastUse[it.index] < now - 600) && anyLoaded(it) }.sortedBy { lastUse[it.index] }
+        // Only beds are given back. Everything else is preloaded once and kept: a one-shot dropped here (the bell, a gun nobody has fired yet)
+        // would be silent the first time it is wanted, because decoding it takes longer than the moment it is wanted for.
+        val order = manifest.byIndex.filter { it !== keep && it.group.name.startsWith("bed") && lastUse[it.index] < now - 600 && anyLoaded(it) }.sortedBy { lastUse[it.index] }
         for (c in order) {
             if (loadedBytes <= budgetBytes) break
             for (v in 0 until c.variations) { val s = slots.getAndSet(base[c.index] + v, null); if (s != null) loadedBytes -= s.bytes }

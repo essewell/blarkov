@@ -184,13 +184,15 @@ class AudioEngine private constructor(context: Context) : AudioOut {
                 DEBUG_FOCUS_LOSS -> onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
                 DEBUG_FOCUS_GAIN -> onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
                 DEBUG_NOISY -> onNoisy()
+                DEBUG_STATE -> trace("state foreground=$foreground focus=$focusOk voices=${mixer.voiceCount()} effects=${settings.effects} music=${settings.music} vibration=${settings.vibration} musicNow=${resumeMusic?.name}")
+                DEBUG_VIBRATION -> { settings.vibration = i.getFloatExtra("level", 1f); haptics.thunk(); haptics.hurt(30f) }
             }
         }
     }
 
     init {
         if (debug) androidx.core.content.ContextCompat.registerReceiver(
-            app, drillReceiver, IntentFilter().apply { addAction(DEBUG_FOCUS_LOSS); addAction(DEBUG_FOCUS_GAIN); addAction(DEBUG_NOISY) },
+            app, drillReceiver, IntentFilter().apply { addAction(DEBUG_FOCUS_LOSS); addAction(DEBUG_FOCUS_GAIN); addAction(DEBUG_NOISY); addAction(DEBUG_STATE); addAction(DEBUG_VIBRATION) },
             androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
         )
     }
@@ -255,6 +257,8 @@ class AudioEngine private constructor(context: Context) : AudioOut {
         const val DEBUG_FOCUS_LOSS = "com.blarkov.audio.FOCUS_LOSS"
         const val DEBUG_FOCUS_GAIN = "com.blarkov.audio.FOCUS_GAIN"
         const val DEBUG_NOISY = "com.blarkov.audio.NOISY"
+        const val DEBUG_STATE = "com.blarkov.audio.STATE"
+        const val DEBUG_VIBRATION = "com.blarkov.audio.VIBRATION"
         private const val NOISY_STEP_MS = 150L; private const val NOISY_RETURN_STEPS = 10
         const val MASTER = 0.85f
         private const val MUSIC_RESUME_FADE_SEC = 1.5f

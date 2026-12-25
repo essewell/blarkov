@@ -29,16 +29,21 @@ def db(x):
     return 10 * np.log10(x + 1e-12)
 
 
-def band_levels(x, a, b):
-    """Octave-band power (dB) of a stereo window, summed over the channels."""
+def band_frames(x, a, b):
+    """Octave-band power (dB) of each 46 ms frame of a stereo window, summed over the channels: shape (frames, bands)."""
     seg = x[:, int(a * SR):int(b * SR)]
-    n = seg.shape[1]
-    if n < 1024:
-        return [-120.0] * len(BANDS)
+    n, hop = 2048, 1024
     win = np.hanning(n)
-    spec = sum(np.abs(np.fft.rfft(c * win)) ** 2 for c in seg) / (win ** 2).sum()
     f = np.fft.rfftfreq(n, 1 / SR)
-    return [float(db(spec[(f >= lo) & (f < hi)].sum() / n)) for lo, hi in BANDS]
+    masks = [(f >= lo) & (f < hi) for lo, hi in BANDS]
+    rows = []
+    for s0 in range(0, max(1, seg.shape[1] - n + 1), hop):
+        fr = seg[:, s0:s0 + n]
+        if fr.shape[1] < n:
+            break
+        spec = sum(np.abs(np.fft.rfft(c * win)) ** 2 for c in fr) / (win ** 2).sum()
+        rows.append([db(spec[m].sum() / n) for m in masks])
+    return np.array(rows) if rows else np.full((1, len(BANDS)), -120.0)
 
 
 def short_term_max(x, sec=3.0):
@@ -64,19 +69,19 @@ def main(folder):
             print(f"|  | not decoded: {', '.join(meta['skipped'])} | | | | | | |")
         for e in meta["events"]:
             lo, hi = e["from"], e["to"]
-            le = band_levels(ev, lo, hi)
-            lb = band_levels(bg, lo, hi)
-            # the bands where the event has energy within 15 dB of its strongest
-            top = max(le)
+            fe = band_frames(ev, lo, hi)
+            fb = band_frames(bg, lo, hi)
+            # the event at its loudest frame against the background's average, band by band, for the bands the event really uses
+            le = fe.max(0)
+            lb = db(np.mean(10 ** (fb / 10), axis=0))
+            top = le.max()
             margins = [le[i] - lb[i] for i in range(len(BANDS)) if le[i] > top - 15]
-            seg_e = ev[:, int(lo * SR):int(hi * SR)]
-            seg_b = bg[:, int(lo * SR):int(hi * SR)]
-            whole = db((seg_e ** 2).sum(0).mean()) - db((seg_b ** 2).sum(0).mean())
+            whole = 10 * np.log10((10 ** (fe / 10)).sum(1).max() + 1e-12) - 10 * np.log10((10 ** (fb / 10)).sum(1).mean() + 1e-12)
             best = max(margins)
             verdict = "stands out" if best >= 6 else ("easy to miss" if best >= 3 else "MASKED")
             detail.append((name, e["label"], whole, best, verdict))
     print()
-    print("| Scene | Event | Whole signal over background (dB) | Best octave band over background (dB) | Verdict |")
+    print("| Scene | Event | Loudest frame over background average (dB) | Best octave band over background (dB) | Verdict |")
     print("|---|---|---|---|---|")
     for n, l, w, b, v in detail:
         print(f"| {n} | {l} | {w:+.1f} | {b:+.1f} | {v} |")

@@ -272,7 +272,12 @@ class CuesTest {
         val m = manifest()
         val bank = SampleBank(m, { _, frames, ch -> ShortArray(frames * ch) }, budgetBytes = 8L shl 20)
         for (i in 0 until 700) bank.tick()
+        val bell = m.cues.getValue("bell.hand")
+        bank.load(bell)
+        val beds = m.byIndex.filter { it.group.name.startsWith("bed") }
         for (c in m.byIndex.filter { it.group.name != "ir" }) { bank.load(c); repeat(700) { bank.tick() } }
-        assertTrue("loaded ${bank.loadedBytes}", bank.loadedBytes <= (8L shl 20) + (m.byIndex.maxOf { c -> c.samples.sum() * c.channels * 2L }))
+        val bedBytes = beds.filter { bank.isLoaded(it) }.sumOf { c -> c.samples.sum() * c.channels * 2L }
+        assertTrue("beds still loaded: $bedBytes", bedBytes <= beds.maxOf { c -> c.samples.sum() * c.channels * 2L })
+        assertTrue("a one-shot must stay", bank.isLoaded(bell))
     }
 }

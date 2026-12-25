@@ -162,7 +162,7 @@ fun RaidScreen(session: RaidSession, game: GameState) {
                             Box(Modifier.align(Alignment.TopEnd)) { RaidClock(hud) }
                         }
                     }
-                    Over.PAUSE -> PausePlate(hud, onGo = { over = Over.NONE }, onSettings = { over = Over.SETTINGS }, onLeave = { over = Over.NONE; session.abandon() })
+                    Over.PAUSE -> PausePlate(hud, onGo = { com.blarkov.game.audio.AudioEngine.get(context.applicationContext).retakeFocus(); over = Over.NONE }, onSettings = { over = Over.SETTINGS }, onLeave = { over = Over.NONE; session.abandon() })
                     Over.SETTINGS -> SettingsPlate(game, onClose = { over = Over.PAUSE }, onStartOver = {}, allowStartOver = false)
                     Over.NONE -> {}
                 }
