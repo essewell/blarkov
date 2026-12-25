@@ -99,7 +99,7 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
         for (y in max(0, near[1])..min(rows - 1, near[3])) for (x in max(0, near[0])..min(cols - 1, near[2])) touch(x, y, dt)
         staged?.let { finish(it); staged = null; return }
         var l = done.poll() ?: return
-        // The camera has moved on: asked for again when it is needed. Otherwise a slow phone shows bare ground and holds a megabyte for every picture it is behind.
+        // The camera has moved on: asked for again when it is needed. Otherwise a slow phone holds a megabyte for every picture it is behind.
         while (l.dropped || l.chunk?.let(::passed) == true) {
             l.chunk?.state = State.ABSENT; pending--
             l.a?.recycle(); l.s?.recycle()

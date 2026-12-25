@@ -26,8 +26,9 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 - The test phone twice said "isn't responding" on older builds under heavy load. Watch for it.
 - PR 3 lists the choices made. Add new ones there.
 - `MusicStreamer` ignores the `gainDb` in cues.json.
-- Shots, hurt, barks, bell, sluice and power on have not been played on the test phone; the automatic raid ended after about 21 seconds ("Left early"). Re-render the offline sound scenes after the last level changes.
-- The loot fixes have not been tried on the test phone.
+- Shots, hurt, barks, bell, sluice and power on were not listened to on the test phone. Re-render the offline sound scenes after the last level changes.
+- Real raids: 13 courses (`bash tools/play.sh all`, see ARCHITECTURE "Whole raids") play from start to end on the test phone and in `CoursesTest`. They are played by the autopilot at 10 times speed; nobody has played a whole raid by hand on a real phone.
+- If the raid thread meets 30 broken frames in a row it stops, and the raid stands still without a word (`RaidView`). Never seen; it should end the raid and give the kit back.
 - Opening the chart in a raid: a stall of about 14 s was seen once and not reproduced. The chart no longer rolls a new forecast; its 2200x1600 picture is still uploaded in one go. Trace it on the Pixel.
 - Screens not checked: HUD scale 1.15, left-handed layout, text size 1.3 beyond the main keys.
 
