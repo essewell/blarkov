@@ -44,6 +44,17 @@ class ItemsTest {
         assertFalse(a.health.blacked(Part.LLEG))
     }
 
+    @Test fun aKitIsNotWastedWhenItWouldNotHelp() {
+        val w = World(Brackwater.build(), Random(1))
+        val a = Actor(0, "You", Faction.PLAYER, 10f, 10f); w.player = a; w.addActor(a)
+        val kit = ItemStack(Catalog.MEDKIT); a.equipment.pickUp(kit)
+        w.useItem(kit)
+        assertFalse(a.healing)
+        a.health.damage(Part.CHEST, 20f)
+        w.useItem(kit)
+        assertTrue(a.healing)
+    }
+
     @Test fun tasksCanBeFoundWhereTheyAreMeantToBe() {
         val map = Brackwater.build()
         val found = HashSet<String>()

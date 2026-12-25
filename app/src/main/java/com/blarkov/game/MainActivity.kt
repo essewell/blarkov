@@ -116,7 +116,7 @@ class MainActivity : ComponentActivity() {
               ProvideFeedback(ui.feedback(), vibrate = false) {
                 when (val s = screen) {
                     Screen.Menu -> MenuHost(game, router, onRaid = { ui.stamp("deploy"); deploy() }, onExit = { finish() })
-                    is Screen.Raid -> RaidScreen(s.session, game)
+                    is Screen.Raid -> RaidScreen(s.session, game) { runOnUiThread(::raidBroke) }
                     is Screen.PostRaid -> ResultScreen(s.data, game.lastMood, s.firstLoss) { router.reset(Dest.Hideout); screen = Screen.Menu }
                 }
               }
@@ -240,6 +240,15 @@ class MainActivity : ComponentActivity() {
             hints = profile.hints, onLost = { kept?.decided() }, watch = watch,
         )
         screen = Screen.Raid(session)
+    }
+
+    /** The game's own fault, not the player's: the same as the phone closing it in the background. The kit is back and the title says so. */
+    private fun raidBroke() {
+        val kept = checkpoint ?: return
+        kept.away()
+        kept.close()
+        checkpoint = null
+        recreate()
     }
 
     private fun onRaidEnd(result: RaidResult) {

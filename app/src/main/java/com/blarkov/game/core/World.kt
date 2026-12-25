@@ -836,6 +836,11 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         if (player.healing || player.reloading) return
         if (med.restoresLimb > 0f && Part.values().none { !it.isVital && player.health.blacked(it) }) { fx += Fx.Message("No broken limb"); return }
         if (med.staminaBack > 0 && player.stamina >= player.staminaMax) { fx += Fx.Message("You are not tired"); return }
+        val h = player.health
+        val hurt = Part.values().filter { h[it] < h.max[it.ordinal] }
+        val helps = med.restoresLimb > 0f || med.staminaBack > 0 || (med.stopsBleed && h.bleeding) ||
+            (med.healPool > 0 && hurt.any { !h.blacked(it) }) || (med.fixesBlacked && hurt.any { !it.isVital && h.blacked(it) })
+        if (!helps) { fx += Fx.Message(if (hurt.isEmpty()) "Healthy" else "That would not help"); return }
         player.healItem = stack
         player.healTotal = med.useSec
         player.healLeft = med.useSec

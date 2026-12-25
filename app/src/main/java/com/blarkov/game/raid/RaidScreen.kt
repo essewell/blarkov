@@ -77,7 +77,7 @@ private fun LoadingCard(mood: Mood, session: RaidSession, modifier: Modifier) {
  * and the pause plate (14). The picture is the renderer's; everything else is drawn here. Back opens the pause plate.
  */
 @Composable
-fun RaidScreen(session: RaidSession, game: GameState) {
+fun RaidScreen(session: RaidSession, game: GameState, onBroken: () -> Unit = {}) {
     val hud by session.hud.collectAsState()
     val loot by session.loot.collectAsState()
     val settings = game.settings
@@ -130,7 +130,7 @@ fun RaidScreen(session: RaidSession, game: GameState) {
                     }
                 },
             ) {
-                AndroidView(factory = { ctx -> RaidView(ctx, session) }, modifier = Modifier.fillMaxSize())
+                AndroidView(factory = { ctx -> RaidView(ctx, session, onBroken) }, modifier = Modifier.fillMaxSize())
                 // The map takes a few seconds to build. Until the first frame the deploy screen's card stays up, so it never looks like a crash.
                 val cover by animateFloatAsState(if (hud.ready) 0f else 1f, tween(if (reduce) 0 else COVER_FADE_MS), label = "cover")
                 if (cover > 0f) LoadingCard(game.lastMood, session, Modifier.alpha(cover))

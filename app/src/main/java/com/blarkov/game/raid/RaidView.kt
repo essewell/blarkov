@@ -26,7 +26,12 @@ import kotlin.concurrent.withLock
  * background there is no surface, and both the raid and the drawing stand still.
  */
 @SuppressLint("ViewConstructor")
-class RaidView(context: Context, private val session: RaidSession) : SurfaceView(context), SurfaceHolder.Callback {
+class RaidView(
+    context: Context,
+    private val session: RaidSession,
+    /** The raid cannot go on. Called on the game thread as it ends. */
+    private val onBroken: () -> Unit = {},
+) : SurfaceView(context), SurfaceHolder.Callback {
     private val source = AssetSource(context)
     private val engine = AudioEngine.get(context)
     private val sound = engine.raid(session.world, (context as? Activity)?.intent?.getStringExtra("sounddrill"))
@@ -114,6 +119,7 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
             }
         } catch (e: Exception) {
             Log.e(TAG, "the game thread stopped", e)
+            onBroken()
         } finally {
             game.release()
             lock.withLock { using = false; changed.signalAll() }

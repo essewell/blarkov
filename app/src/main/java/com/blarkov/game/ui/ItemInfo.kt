@@ -38,7 +38,8 @@ fun itemEffects(s: ItemStack): List<String> {
         out += "Goes through armor up to class ${(a.penetration / 10f).toInt()} while the armor is fresh."
     }
     d.armor?.let { a ->
-        out += "Armor class ${a.armorClass}. Slows you by ${(a.speedPenalty * 100).toInt()}%."
+        val slow = (a.speedPenalty * 100).toInt()
+        out += "Armor class ${a.armorClass}." + if (slow > 0) " Slows you by $slow%." else ""
         out += "Condition ${s.durability.toInt()} of ${a.maxDurability.toInt()}. It wears with every hit."
     }
     d.grid?.let { g -> out += "Holds ${g.w} by ${g.h} cells of kit." }
