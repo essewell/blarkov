@@ -451,9 +451,9 @@ def slate(bounds, ridge, rise, eave, seed, st):
                 out.append(P.box_on(kit['wood'], c['side'], d + u * c['r'] * 0.45, c['t'], c['r'] * 2.7, 0.07, 0.05, 0.11, 0.01))
         else:                                                                    # sheets of iron nailed over it, a different grey each
             for j in range(2):
-                out.append(P.box_on(mats.galvanised(rust=0.1 + 0.3 * j, wear=0.4, grime=0.6, seed=(seed + j) % 5, **W), c['side'], d + (j - 0.5) * 0.8, c['t'] + rng.normal(0, 0.3),
+                out.append(P.box_on(mats.rusted_steel(clean=0.25 - 0.15 * j, wear=0.6, grime=0.95, seed=(seed + j) % 4, **W), c['side'], d + (j - 0.5) * 0.8, c['t'] + rng.normal(0, 0.3),
                                     rng.uniform(1.0, 1.6), rng.uniform(1.4, 2.0), 0.02, 0.06, 0.004))
-    out += _patches(P, rng, int(P.along * P.run / 40), kit['ply'], kit['iron'], _felt(seed % 5 + 20, moss=0.1))
+    out += _patches(P, rng, int(P.along * P.run / 40), kit['ply'], kit['steel'], _felt(seed % 5 + 20, moss=0.1))
     return out
 
 
@@ -504,7 +504,7 @@ def timber(bounds, ridge, rise, eave, seed, st):
                             rng.uniform(0.5, 1.1), rng.uniform(0.7, 1.6), 0.012, 0.03, 0.003))
     out += _ridge(P, rng, kit['iron'], 0.0)
     out += _gutters(P, rng, kit['iron'], kit['steel'], breaks=True)
-    out += _patches(P, rng, 2, kit['ply'], kit['iron'], paper)
+    out += _patches(P, rng, 2, kit['ply'], kit['steel'], paper)
     for _ in range(int(rng.integers(0, 3))):                                           # stones and a tyre keep the paper down
         side = int(rng.integers(2))
         x, y, z = P.at(side, rng.uniform(0.4, P.run - 0.4), rng.uniform(-P.along / 2 + 0.4, P.along / 2 - 0.4))
