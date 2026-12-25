@@ -22,8 +22,9 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | interruptions and loot | `core` | started 11:57 on 25 December | sound loss, shade, chart, screen off, second raid, release build on the test phone; loot value back into its band |
 | in motion | `people` | two reviews, all fixes landed (25 December, 11:00) | see "runner look" |
 | runner look | `people` | finished and landed (3132883f): Runner art, people show that they noticed you, all ten findings of the motion review | six of the ten fixes are checked by tests only; look at them in the joined build, see "For integration" |
-| place | `building` | first review's fixes landed (5a0dd1e0) | second review running, then its fixes. Left out of the first: road and rails beyond the map edge, door notches in roofs, lighter container lids |
-| then | main checkout | | merge, play on the emulator, judge, fix, repeat; README, credits, PR text |
+| place | `building` | first review's fixes landed (5a0dd1e0), second review done | its fixes are in progress. Left out of the first: road and rails beyond the map edge, door notches in roofs, lighter container lids |
+| joined build | `people` | started 16:20 on 25 December, run wf_9ce446eb-709 | played as a new player would, judged, fixed, judged again |
+| then | main checkout | | another round if the second verdict asks for one; the 17 pictures of `tools/capture.sh`, README pictures, credits, PR text |
 
 ## For integration
 
@@ -31,7 +32,6 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 - The test phone twice said "isn't responding" on older builds under heavy load. Watch for it.
 - PR 3 lists the choices made. Add new ones there.
 - Handed on by the whole review, open until done:
-  - ui (in the second menu round): `TraderScreen.kt` "sell" warning, `SellPlan.neededByTask(p, s)` needs `marked` as third argument; the stash slip's Sell key needs the same warning and a second press.
   - map: `WorldRenderer.castSight` should stop its rays at `RaidScene.sightRange(mood) + SIGHT_FADE + 1`; in `COMPOSE_F` skip the water, cloud and sun taps when they do nothing; `MapField.blur` should reuse its arrays.
   - later, on the Pixel: the sprite pictures take about 220 MB of graphics memory; packing them as ASTC would make that about 55. Pace frames with Choreographer if a trace shows it is needed. The raid asks for 60 Hz; 120 is not offered.
 - Music levels come from `play_db` in cues.json; `gainDb` only records what the build did (docs/SOUND.md).
@@ -44,7 +44,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 - From the whole review: a killed Wader who had given up costs Mira's hand-ins and order until the next raid is over; exits that open by chance read "not known" in a raid until level 2 of the radio or until the player is near them; losing window focus (notification shade, split screen) pauses the raid.
 - After a merge to main, CI publishes the release build (it used to publish the debuggable one). Both are signed with the key in this repository; a store release needs a secret key.
 - Opening the chart in a raid: a stall of about 14 s was seen once and not reproduced. The chart no longer rolls a new forecast; its 2200x1600 picture is still uploaded in one go. Trace it on the Pixel.
-- Screens not checked: HUD scale 1.15, left-handed layout, text size 1.3 beyond the main keys.
+- Screens not checked: the raid HUD at size Large, left-handed and with text size 1.3 (part of the joined build). The menus hold at text size 1.3.
 
 ## Closed from the last pause
 
