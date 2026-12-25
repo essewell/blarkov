@@ -182,4 +182,4 @@ def main(argv):
         print_report(Path(fpath).name, x)
         xc = x if crop is None else x[..., n_(crop[0] / 1000):n_(crop[1] / 1000)]
         spectrogram_png(xc, out / (Path(fpath).stem + ("" if crop is None else "_crop") + ".png"), title=Path(fpath).name,
-                        nperseg=512 if crop is None else 128)
+                        nperseg=512 if crop is None else (128 if crop[1] - crop[0] < 300 else 2048))

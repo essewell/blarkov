@@ -41,7 +41,7 @@ GUNS = {
     "tern": Gun("tern", 1.4, 900, 0.95, [], 1200, 9, 0.6, (200, 120, 0.032), 0.55, 21, (500, 2800), 0.5, 1, (250, 0.1, 0.02),
                 0.75, 0.8),
     "adder": Gun("adder", 1.3, 1000, 1.0, [(1800, 0.05, 0.04), (3600, 0.03, 0.035)], 1400, 10, 0.65, (180, 105, 0.038), 0.7, 14,
-                 (400, 2600), 0.8, 4, (180, 0.12, 0.03), 0.9, 0.9),
+                 (400, 2600), 0.5, 4, (180, 0.12, 0.03), 0.9, 0.9),
     "rook": Gun("rook", 2.6, 300, 0.7, [], 1800, 22, 1.15, (130, 62, 0.09), 1.0, 30, (300, 1800), 0.3, 1, (140, 0.2, 0.05),
                 1.3, 1.1, 1.0, 0.5),
     "harrier": Gun("harrier", 1.5, 1200, 1.0, [(2900, 0.09, 0.012), (4700, 0.07, 0.009), (7200, 0.05, 0.006)], 1500, 12, 0.7,
@@ -86,7 +86,10 @@ def dry_shot(g: Gun, rng, t0=0.004, mech_gain=1.0):
     c = c + 0.45 * c2
     for f, a, tau in g.rings:
         c += synth.modal(m, [f * (1 + 0.01 * rng.standard_normal())], [a * 3], [tau])
-    core.mix_into(crack, c / (np.abs(c).max() + 1e-9), t0, g.crack_level * 2.2)
+    c = c / (np.abs(c).max() + 1e-9)
+    tp = np.arange(n_(0.0015)) / core.SR
+    c[:len(tp)] += 1.1 * (np.exp(-((tp - 0.00012) / 0.00006) ** 2) - 0.6 * np.exp(-((tp - 0.00042) / 0.00012) ** 2))  # the N-wave itself
+    core.mix_into(crack, c, t0, g.crack_level * 2.2)
 
     # body: blast noise, thump with falling pitch, a second weaker mode
     b = filt.bp(white(rng, n_(0.2)), 180, g.blast_lp * 1.8, 2) * env.exp_env(n_(0.2), g.blast_tau_ms / 1000, 0.0004)

@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "app/src/main/assets"
 OUT = ASSETS / "audio"
 BUDGET_MB = 25.0
+TAIL_PAD = 512
 WEAPON_ALIAS = {"w_p9": "tern", "w_kord": "adder", "w_rook": "rook", "w_vk74": "harrier", "w_kestrel": "kestrel",
                 "w_boar": "boar", "w_strelok": "heron"}
 
@@ -68,14 +69,20 @@ def build_cue(name, spec, manifest, png_dir=None, verbose=True):
         y, gain, lim = loud.normalise(x, mode, level)
         y = y * core.db(trim)
         rel = file_for(name, i, spec["variations"])
-        size = io.write_ogg(ASSETS / rel, y, q)
+        # The OGG decoder may return up to 128 samples more or fewer than were written, so the manifest states the true length
+        # (`samples`) and the engine cuts to it. A loop is written with a little of its own continuation so it is never short.
+        written = np.concatenate([y, y[..., :TAIL_PAD]], axis=-1) if loops else y
+        size = io.write_ogg(ASSETS / rel, written, q)
         back = io.read_audio(ASSETS / rel)
         m = check.measure(y)
         m["bytes"] = size
         m["limited_db"] = round(lim, 2)
-        m["decode_samples_diff"] = int(back.shape[-1] - y.shape[-1])
+        m["samples"] = int(y.shape[-1])
+        m["decode_samples_diff"] = int(back.shape[-1] - written.shape[-1])
+        if back.shape[-1] < y.shape[-1] and loops:
+            raise RuntimeError(f"{name}#{i}: decoded loop is shorter than its source")
         if loops:
-            m["seam"] = loop.seam_report(back)
+            m["seam"] = loop.seam_report(back[..., :y.shape[-1]])
         files.append(rel); arrs.append(y); stats.append(m)
         if png_dir:
             check.spectrogram_png(y, Path(png_dir) / f"{name}_{i}.png", title=f"{name} #{i}")
@@ -87,7 +94,7 @@ def build_cue(name, spec, manifest, png_dir=None, verbose=True):
         if len(arrs) > 1:
             print("   variation spread:", check.variation_spread(arrs))
     entry = {"group": gname, "files": files, "loop": bool(loops), "channels": stats[0]["ch"],
-             "durationMs": int(round(1000 * float(np.mean([s["dur_s"] for s in stats])))),
+             "samples": [s["samples"] for s in stats],
              "peakDb": round(float(np.mean([s["tp_db"] for s in stats])), 1), "lufs": round(float(np.mean([s["lufs"] for s in stats])), 1)}
     entry.update(meta)
     manifest["cues"][name] = entry

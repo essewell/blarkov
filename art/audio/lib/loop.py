@@ -33,3 +33,12 @@ def variants(fn, name, count, **kw):
     """Call fn(rng, index) count times with seeds derived from name; returns the list."""
     from .core import rng_for
     return [fn(rng_for(name, i), i, **kw) for i in range(count)]
+
+
+def circular(fn, x):
+    """Apply any causal filter to a periodic signal without breaking the period: run it over three copies end to end and keep
+    the middle one, so the filter has already settled when the part we keep begins. (A plain filter on a loop leaves a
+    start-up transient at the seam.)"""
+    n = x.shape[-1]
+    y = fn(np.concatenate([x, x, x], axis=-1))
+    return y[..., n:2 * n]
