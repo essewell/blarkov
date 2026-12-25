@@ -142,7 +142,7 @@ Debug scenes never read or write the player's real save.
 
 ```
 am start -n <package>/com.blarkov.game.MainActivity --es scene <name> [--es mood lowtide|rain|fret|lastlight|deadwater]
-   [--ei seed N] [--ef x X --ef y Y] [--ef rscale 0.5] [--ez god true] [--ez auto true] [--ez perf true] [--ez keeper true] [--ei revealed N] [--es result got|early|lost|left]
+   [--ei seed N] [--ef x X --ef y Y] [--ef rscale 0.5] [--ez god true] [--ez auto true] [--ez perf true] [--ez keeper true] [--ei revealed N] [--ez body true] [--es result got|early|lost|left]
 ```
 
 Scenes: `title`, `hideout`, `stash`, `traders`, `raid`, `loot`, `map`, `death`, `extract`, `result`, `lineup`, `deploy`, `tasks`, `settings`, `chart`. `auto` lets a bot play the player: it loots, fights and extracts, for full unattended raids. A screenshot scene must look the same twice for the same seed. `--es result` picks which outcome the `result` scene shows.

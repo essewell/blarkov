@@ -37,6 +37,8 @@ data class DebugScene(
     val keeper: Boolean = false,
     /** A whole raid that plays itself, see [Courses]; the other staging extras are ignored. */
     val course: Course? = null,
+    /** Loot scene: a dead Runner's things instead of the box. */
+    val body: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_SEED = 7
@@ -44,7 +46,7 @@ data class DebugScene(
         const val MAX_RSCALE = 2f
 
         /**
-         * Reads intent extras (`scene`, `mood`, `seed`, `x`, `y`, `rscale`, `god`, `auto`, `perf`, `revealed`, `keeper`, `course`). Returns null when there is
+         * Reads intent extras (`scene`, `mood`, `seed`, `x`, `y`, `rscale`, `god`, `auto`, `perf`, `revealed`, `keeper`, `course`, `body`). Returns null when there is
          * no `scene` or `course` extra (a normal launch). Throws [IllegalArgumentException] with a readable message for a bad value, so
          * a typo in a test script is caught instead of silently opening the wrong thing.
          */
@@ -65,7 +67,7 @@ data class DebugScene(
             require(revealed == null || revealed >= 0) { "revealed $revealed is below 0" }
             return DebugScene(
                 scene, mood, number(extras, "seed")?.toInt() ?: DEFAULT_SEED, x, y, rscale,
-                flag(extras, "god"), flag(extras, "auto"), flag(extras, "perf"), revealed, flag(extras, "keeper"), course,
+                flag(extras, "god"), flag(extras, "auto"), flag(extras, "perf"), revealed, flag(extras, "keeper"), course, flag(extras, "body"),
             )
         }
 
@@ -123,7 +125,11 @@ object DebugSetup {
 
         val wader = ensureChandleryWader(w, map)
         when (scene.scene) {
-            SceneName.LOOT -> openChandleryCabinet(w, scene.revealed)
+            SceneName.LOOT -> if (scene.body) {
+                val runner = Spawner.spawnPmc(w, px to py)
+                w.kill(runner, player, Part.THORAX, shotAngle = 0f)
+                w.openBody = runner
+            } else openChandleryCabinet(w, scene.revealed)
             SceneName.LINEUP -> lineUp(w, map, px, py)
             SceneName.DEATH -> if (wader != null) {
                 wader.x = px + DEATH_RANGE; wader.y = py
