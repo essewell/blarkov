@@ -77,3 +77,13 @@ class TapSwapTest {
         assertSame(cap, p.loadout[Slot.HELMET])
     }
 }
+
+class CompareTest {
+    @Test fun aRifleIsComparedOnWhatItsRoundsDoToo() {
+        val heron = ItemStack.loadedWeapon(Catalog.STRELOK)
+        val harrier = ItemStack.loadedWeapon(Catalog.VK74)
+        val line = StashOps.compare(heron, harrier).first { it.label == "Hits for" }
+        val want = if (heron.magAmmo!!.ammo!!.damage > harrier.magAmmo!!.ammo!!.damage) StashOps.Verdict.BETTER else StashOps.Verdict.WORSE
+        assertEquals(want, line.verdict)
+    }
+}

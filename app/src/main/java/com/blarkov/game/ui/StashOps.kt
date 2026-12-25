@@ -186,6 +186,9 @@ object StashOps {
         val wa = s.def.weapon; val wb = worn.def.weapon
         if (wa != null && wb != null) {
             out += line("Magazine", wa.magSize.toFloat(), wb.magSize.toFloat(), { "%d".format(java.util.Locale.ROOT, it.toInt()) })
+            val ra = s.magAmmo?.ammo; val rb = worn.magAmmo?.ammo
+            // Without damage the heavy rifles read as worse than a carbine on every line.
+            if (ra != null && rb != null) out += line("Hits for", ra.damage * wa.pellets, rb.damage * wb.pellets, { "%d".format(java.util.Locale.ROOT, it.toInt()) })
             out += line("Rounds a minute", wa.rpm.toFloat(), wb.rpm.toFloat(), { "%d".format(java.util.Locale.ROOT, it.toInt()) })
             out += line("Reload", wa.reloadSec, wb.reloadSec, { "%.1f s".format(java.util.Locale.ROOT, it) }, higherIsBetter = false)
             out += line("Spread", wa.baseSpread, wb.baseSpread, { "%.1f deg".format(java.util.Locale.ROOT, it) }, higherIsBetter = false)
