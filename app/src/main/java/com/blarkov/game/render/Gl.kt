@@ -26,10 +26,22 @@ object GlStats {
     var fillLights = 0f
     /** Area of the view in tiles, so fill can be told in screen areas. Set by the renderer every frame. */
     var viewArea = 1f
+    /** Bytes the renderer's own frame allocated, when timing is on. */
+    var drawAlloc = 0L
+
+    /** Bytes the runtime has handed out so far, all threads. Reading it makes a small string, which is part of what is counted. */
+    fun allocated(): Long = Debug.getRuntimeStat("art.gc.bytes-allocated")?.toLongOrNull() ?: 0L
+
+    /** Bytes this thread has allocated since [startCounting], 0 where the runtime does not count per thread. */
+    @Suppress("DEPRECATION")
+    fun allocatedHere(): Long = Debug.getThreadAllocSize().toLong()
+
+    @Suppress("DEPRECATION")
+    fun startCounting() { Debug.startAllocCounting() }
 
     fun reset() {
         draws = 0; instances = 0; programs = 0; binds = 0; uploads = 0; uploadBytes = 0; bufferBytes = 0
-        fillChunks = 0f; fillSprites = 0f; fillLights = 0f
+        fillChunks = 0f; fillSprites = 0f; fillLights = 0f; drawAlloc = 0L
     }
 }
 
@@ -231,9 +243,10 @@ class PassTimer(private val names: Array<String>, extensions: String) {
     private var started = 0L
     private var lastFrame = 0L
     private var open = -1
-    private var allocAtStart = allocated()
+    private var allocAtStart = GlStats.allocated()
+    private var hereAtStart = GlStats.allocatedHere()
 
-    init { if (gpu) glGenQueries(queries.size, queries, 0) }
+    init { if (gpu) glGenQueries(queries.size, queries, 0); GlStats.startCounting() }
 
     fun begin(pass: Int) {
         end()
@@ -265,11 +278,8 @@ class PassTimer(private val names: Array<String>, extensions: String) {
         report()
         frame = 0
         cpuNs.fill(0); gpuNs.fill(0); gpuSamples.fill(0)
-        GlStats.reset(); allocAtStart = allocated()
+        GlStats.reset(); allocAtStart = GlStats.allocated(); hereAtStart = GlStats.allocatedHere()
     }
-
-    /** Bytes the runtime has handed out so far, all threads: close to the game thread's share while the rest of the app is idle. */
-    private fun allocated(): Long = Debug.getRuntimeStat("art.gc.bytes-allocated")?.toLongOrNull() ?: 0L
 
     private fun report() {
         val sorted = intervals.sortedArray()
@@ -285,9 +295,10 @@ class PassTimer(private val names: Array<String>, extensions: String) {
         s.append(" instances ${g.instances / PERIOD} instance KB ${g.bufferBytes / PERIOD / 1024} uploads ${"%.2f".format(java.util.Locale.ROOT, g.uploads / n)}")
         s.append(" upload KB ${"%.1f".format(java.util.Locale.ROOT, g.uploadBytes / n / 1024f)}")
         s.append(" | fill (screens) ground+roof ${"%.2f".format(java.util.Locale.ROOT, g.fillChunks / n / area)} sprites ${"%.2f".format(java.util.Locale.ROOT, g.fillSprites / n / area)} lamps ${"%.2f".format(java.util.Locale.ROOT, g.fillLights / n / area)}")
-        s.append(" | allocated KB/frame ${(allocated() - allocAtStart) / PERIOD / 1024}")
+        // The first is the whole process (interface and all); then the game thread (simulation and drawing); then the renderer's draw alone.
+        s.append(" | allocated KB/frame: process ${(GlStats.allocated() - allocAtStart) / PERIOD / 1024}, game thread ${(GlStats.allocatedHere() - hereAtStart) / PERIOD / 1024}, render ${"%.2f".format(java.util.Locale.ROOT, g.drawAlloc / n / 1024f)}")
         Log.i("BlarkovPerf", s.toString())
     }
 
-    private companion object { const val LATE = 4; const val PERIOD = 60; const val TIME_ELAPSED = 0x88BF }
+    private companion object { const val LATE = 4; const val PERIOD = 30; const val TIME_ELAPSED = 0x88BF }
 }

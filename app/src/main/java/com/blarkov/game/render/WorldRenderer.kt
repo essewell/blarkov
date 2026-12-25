@@ -177,6 +177,13 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
 
     /** Draws one frame to the current window surface. */
     fun draw(world: World, aiming: Boolean, dt: Float) {
+        if (!RenderConfig.perf) { drawFrame(world, aiming, dt); return }
+        val before = GlStats.allocatedHere()
+        drawFrame(world, aiming, dt)
+        GlStats.drawAlloc += GlStats.allocatedHere() - before
+    }
+
+    private fun drawFrame(world: World, aiming: Boolean, dt: Float) {
         time += dt; frameDt = dt
         holeX = world.player.x; holeY = world.player.y; windStrength = Wind.strength(world.mood)
         val cam = scene.camera
@@ -217,7 +224,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         val now = System.nanoTime()
         val ms = if (lastSwap == 0L) 0f else (now - lastSwap) / 1e6f
         lastSwap = now
-        val s = if (RenderConfig.dynamicResolution) dynamic.frame(ms) else 1f
+        val s = if (RenderConfig.forcedScale > 0f) RenderConfig.forcedScale.coerceIn(dynamic.min, dynamic.max) else if (RenderConfig.dynamicResolution) dynamic.frame(ms) else 1f
         if (s != dyn) { Log.i(GL_TAG, "drawing at $s of the screen (was $dyn), last frame ${"%.1f".format(java.util.Locale.ROOT, ms)} ms"); dyn = s }
         surface.scale = dyn; mask.scale = dyn; light.scale = dyn; small?.scale = dyn
     }

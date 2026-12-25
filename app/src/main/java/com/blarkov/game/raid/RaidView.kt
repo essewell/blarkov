@@ -62,6 +62,7 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
         // The emulator's frames are all long, so it would only ever sit at the lowest scale. `--ez dyn true` turns it on there; `--ez dyn false` off anywhere.
         val emulator = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
         RenderConfig.dynamicResolution = if (debuggable && intent?.hasExtra("dyn") == true) intent.getBooleanExtra("dyn", true) else !emulator
+        RenderConfig.forcedScale = if (debuggable) (intent?.getFloatExtra("dynscale", 0f) ?: 0f).coerceIn(0f, 1f) else 0f
         RenderConfig.baseline = debuggable && intent?.getBooleanExtra("baseline", false) == true
         context.registerComponentCallbacks(memory)
     }
