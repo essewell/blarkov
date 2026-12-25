@@ -182,6 +182,17 @@ class BotCoverTest {
         assertTrue("then leaned out", peeked)
     }
 
+    @Test fun goesBackBehindCoverAfterLeaningOut() {
+        val (a, b) = arena()
+        var returns = 0; var before = ""
+        a.run(20f) {
+            if (b.stanceName == "HIDE" && before == "TO_COVER") { returns++; assertTrue("hides at ${b.x},${b.y}", behindPillar(b)) }
+            assertFalse("sat down where he had leaned out", b.stanceName == "HIDE" && before == "PEEK")
+            before = b.stanceName
+        }
+        assertTrue("he went back ($returns)", returns >= 2)
+    }
+
     @Test fun leansOutToFireAndNotFromTheCoverTile() {
         val (a, b) = arena()
         var shotsWhilePeeking = 0; var shotsWhileHiding = 0

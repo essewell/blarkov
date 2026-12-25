@@ -29,7 +29,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 - Shots, hurt, barks, bell, sluice and power on have not been played on the test phone; the automatic raid ended after about 21 seconds ("Left early"). Re-render the offline sound scenes after the last level changes.
 - The loot fixes have not been tried on the test phone.
 - Opening the chart in a raid: a stall of about 14 s was seen once and not reproduced. The chart no longer rolls a new forecast; its 2200x1600 picture is still uploaded in one go. Trace it on the Pixel.
-- Screens not checked: HUD scale 1.15, left-handed layout, text size 1.3 beyond the main keys. Splint and Tea have no icon.
+- Screens not checked: HUD scale 1.15, left-handed layout, text size 1.3 beyond the main keys.
 
 ## Closed from the last pause
 
@@ -39,6 +39,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 ## Working on this PC
 
 - Builds and renders go through `tools/heavy.sh`. Finished work lands with `tools/land.sh`.
+- The test phone's emulator grows with use: after 14 hours it held 15 GB, filled WSL's memory and froze. Whoever coordinates restarts it about every 6 hours or when it passes 9 GB (`ps -o rss` on qemu): only between jobs, holding its lock. Last start: 07:45 on 25 December.
 - Test phone: `tools/emu.sh boot` inside Ubuntu-24.04 WSL.
 
 ## Waits for Emmett

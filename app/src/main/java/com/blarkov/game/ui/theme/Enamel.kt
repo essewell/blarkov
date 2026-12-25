@@ -105,6 +105,36 @@ private fun DrawScope.chips(sheet: ImageBitmap) {
     }
 }
 
+/** What stands proud throws a soft shadow down and to the right, away from the one light. Rings, not a blur: the same picture on every phone. */
+internal fun DrawScope.castShadow(lift: Dp) {
+    val l = lift.toPx().coerceAtMost(size.minDimension * 0.1f)
+    for (i in 1..4) {
+        val s = l * (i / 4f - 0.25f)
+        drawRoundRect(Color.Black.copy(alpha = 0.15f), Offset(l * 0.35f - s, l * 0.75f - s), Size(size.width + 2 * s, size.height + 2 * s), CornerRadius(Corner.toPx() + s))
+    }
+}
+
+/** The cut edge of a plate: light along the top, dark along the foot. [sunk] turns it over for something pressed in. */
+internal fun DrawScope.bevel(strength: Float = 1f, sunk: Boolean = false) {
+    val w = 1.25.dp.toPx()
+    val hi = Color.White.copy(alpha = 0.34f * strength); val lo = Color.Black.copy(alpha = 0.42f * strength)
+    drawRoundRect(
+        Brush.verticalGradient(0f to (if (sunk) lo else hi), 0.5f to Color.White.copy(alpha = 0.05f), 1f to (if (sunk) hi else lo)),
+        Offset(1.dp.toPx(), 1.dp.toPx()), Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), CornerRadius(Corner.toPx()), style = Stroke(w),
+    )
+}
+
+/** A hollow in steel: dark, shaded under its upper and left edges, with the light caught on its lower lip. */
+private fun DrawScope.well(steel: ShaderBrush) {
+    val r = CornerRadius(Corner.toPx())
+    val d = 12.dp.toPx()
+    drawRoundRect(steel, cornerRadius = r)
+    drawRoundRect(Color.Black.copy(alpha = 0.34f), cornerRadius = r)
+    drawRoundRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.6f), 1f to Color.Transparent, endY = d), cornerRadius = r)
+    drawRoundRect(Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.4f), 1f to Color.Transparent, endX = d * 0.6f), cornerRadius = r)
+    drawLine(Color.White.copy(alpha = 0.16f), Offset(r.x, size.height + 0.5.dp.toPx()), Offset(size.width - r.x, size.height + 0.5.dp.toPx()), 1.dp.toPx())
+}
+
 /**
  * Vitreous enamel plate bolted over whatever is behind it. Real texture, chips at the corners, a fixing in each corner.
  * Never rounded cards: 3 dp corners.
@@ -126,6 +156,7 @@ fun Plate(
     Box(
         modifier.drawBehind {
             val r = CornerRadius(Corner.toPx())
+            castShadow(if (pressed) 1.dp else if (texture == Tex.Paper) 3.dp else 5.dp)
             drawRoundRect(enamel, cornerRadius = r)
             // A small slip of paper (a label, a trader's chit) stays paper: the dark falloff made it read as dirty steel.
             val slip = texture == Tex.Paper && minOf(size.width, size.height) < 96.dp.toPx()
@@ -135,8 +166,7 @@ fun Plate(
             if (texture == Tex.Enamel || texture == Tex.Oxide) clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, r)) }) { chips(flakes) }
             drawRoundRect(steel, cornerRadius = r, style = Stroke(1.dp.toPx()), alpha = 0.55f, blendMode = BlendMode.Multiply)
             drawRoundRect(Ink.Soot.copy(alpha = 0.9f), cornerRadius = r, style = Stroke(1.dp.toPx()))
-            if (pressed) drawRoundRect(Color.Black.copy(alpha = 0.55f), topLeft = Offset(1.dp.toPx(), 1.dp.toPx()), size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), cornerRadius = r, style = Stroke(1.dp.toPx()))
-            else drawRoundRect(Color.White.copy(alpha = 0.10f), topLeft = Offset(1.dp.toPx(), 1.dp.toPx()), size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), cornerRadius = r, style = Stroke(1.dp.toPx()))
+            bevel(sunk = pressed)
             if (fixings && size.width > 160.dp.toPx() && size.height > 60.dp.toPx()) {
                 val f = 9.dp.toPx(); val m = 5.dp.toPx()
                 for (p in listOf(Offset(m, m), Offset(size.width - m - f, m), Offset(m, size.height - m - f), Offset(size.width - m - f, size.height - m - f))) {
@@ -156,6 +186,7 @@ fun StampedTag(text: String, modifier: Modifier = Modifier) {
         modifier.defaultMinSize(minWidth = 14.dp).drawBehind {
             val r = CornerRadius(2.dp.toPx())
             drawRoundRect(brass, cornerRadius = r)
+            drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.25f), 0.5f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.22f)), cornerRadius = r)
             drawRoundRect(Ink.Soot.copy(alpha = 0.8f), cornerRadius = r, style = Stroke(1.dp.toPx()))
         }.padding(horizontal = 3.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center,
@@ -178,6 +209,7 @@ fun EnamelButton(
     LaunchedEffect(pressed) { if (pressed) fb.tick() }
     val face = tile(texture)
     val enamelFace = tile(Tex.Enamel)
+    val flakes = ImageBitmap.imageResource(R.drawable.ui_chips)
     val grain = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
     // Chalk on brass is 2.3 to 1; Soot is 6 to 1. Brass and paper keys, like the primary one, are lettered dark.
     val ink = if (primary || texture == Tex.Brass || texture == Tex.Paper) Ink.Soot else Ink.Chalk
@@ -192,24 +224,30 @@ fun EnamelButton(
             Modifier.offset(y = dy).matchParentSize()
                 .drawBehind {
                     val r = CornerRadius(Corner.toPx())
+                    castShadow(if (pressed) 1.dp else 5.dp)
+                    // The side of the key, seen until it is pushed in.
+                    if (!pressed && enabled) {
+                        val side = if (primary) Color(0xFF6B6718) else if (texture == Tex.Brass) Color(0xFF55431F) else Ink.Soot
+                        drawRoundRect(side, Offset(0f, 2.5.dp.toPx()), size, r)
+                    }
                     if (primary) {
-                        // The shared drop shadow, then the enamel itself at full strength dyed Signal, so it has the plate's grain and not a flat fill.
-                        if (!pressed) drawRoundRect(Color.Black.copy(alpha = 0.4f), topLeft = Offset(0f, 2.dp.toPx()), size = size, cornerRadius = r)
                         // The tile's own grain, taken as light and dark only, laid over Signal: yellow enamel, not green enamel dyed yellow.
                         drawRoundRect(Ink.Signal, cornerRadius = r)
                         drawRoundRect(enamelFace, cornerRadius = r, alpha = 0.9f, colorFilter = grain, blendMode = BlendMode.Overlay)
-                        val e = 1.5.dp.toPx()
-                        drawRoundRect(Color.White.copy(alpha = 0.45f), topLeft = Offset(r.x, 1.dp.toPx()), size = Size(size.width - 2 * r.x, e), cornerRadius = CornerRadius(e / 2))
-                        drawRoundRect(Color.Black.copy(alpha = 0.38f), topLeft = Offset(r.x, size.height - 1.dp.toPx() - e), size = Size(size.width - 2 * r.x, e), cornerRadius = CornerRadius(e / 2))
-                        val n = 5.dp.toPx()
-                        for ((cx, cy, dx, dy2) in listOf(listOf(0f, 0f, 1f, 1f), listOf(size.width, size.height, -1f, -1f), listOf(size.width, 0f, -1f, 1f))) {
-                            drawPath(Path().apply { moveTo(cx, cy); lineTo(cx + dx * n, cy); lineTo(cx, cy + dy2 * n); close() }, Ink.Pewter.copy(alpha = 0.85f))
+                        // Lettered like the Authority's signs: a painted line inside the edge, and the glass gone from two corners.
+                        val i = 4.5.dp.toPx()
+                        drawRoundRect(Ink.Soot.copy(alpha = 0.7f), Offset(i, i), Size(size.width - 2 * i, size.height - 2 * i), CornerRadius(1.5.dp.toPx()), style = Stroke(1.25.dp.toPx()))
+                        val c = IntSize(flakes.height, flakes.height); val f = 15.dp.roundToPx()
+                        clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, r)) }) {
+                            drawImage(flakes, IntOffset(c.width * 2, 0), c, dstSize = IntSize(f, f))
+                            withTransform({ scale(-1f, -1f, center) }) { drawImage(flakes, IntOffset(c.width, 0), c, dstSize = IntSize(f, f)) }
                         }
                     } else drawRoundRect(face, cornerRadius = r)
+                    val gleam = if (primary || texture == Tex.Brass) 0.16f else 0.08f
+                    drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = gleam), 0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.18f)), cornerRadius = r)
                     if (!primary && !enabled) drawRoundRect(Color.Black.copy(alpha = 0.25f), cornerRadius = r)
                     drawRoundRect(Ink.Soot, cornerRadius = r, style = Stroke(1.dp.toPx()))
-                    if (!primary) drawRoundRect(Ink.Pewter.copy(alpha = 0.7f), topLeft = Offset(1.5.dp.toPx(), 1.5.dp.toPx()), size = Size(size.width - 3.dp.toPx(), size.height - 3.dp.toPx()), cornerRadius = r, style = Stroke(1.dp.toPx()))
-                    if (pressed) drawRoundRect(Color.Black.copy(alpha = 0.5f), topLeft = Offset(1.dp.toPx(), 1.dp.toPx()), size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), cornerRadius = r, style = Stroke(1.dp.toPx()))
+                    bevel(if (primary || texture == Tex.Brass) 1.6f else 1f, sunk = pressed)
                 },
         )
         Row(Modifier.offset(y = dy).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
@@ -276,8 +314,7 @@ fun GridTray(w: Int, h: Int, cell: Dp, modifier: Modifier = Modifier, content: @
     Box(
         modifier.size(cell * w + 4.dp, cell * h + 4.dp).drawBehind {
             val r = CornerRadius(Corner.toPx())
-            drawRoundRect(steel, cornerRadius = r)
-            drawRoundRect(Color.Black.copy(alpha = 0.3f), cornerRadius = r)
+            well(steel)
             val c = cell.toPx(); val o = 2.dp.toPx()
             for (i in 0..w) { val x = o + i * c; drawLine(Color.Black.copy(alpha = 0.85f), Offset(x, o), Offset(x, o + h * c), 1.dp.toPx()); drawLine(Ink.Pewter.copy(alpha = 0.22f), Offset(x + 1.dp.toPx(), o), Offset(x + 1.dp.toPx(), o + h * c), 1.dp.toPx()) }
             for (j in 0..h) { val y = o + j * c; drawLine(Color.Black.copy(alpha = 0.85f), Offset(o, y), Offset(o + w * c, y), 1.dp.toPx()); drawLine(Ink.Pewter.copy(alpha = 0.22f), Offset(o, y + 1.dp.toPx()), Offset(o + w * c, y + 1.dp.toPx()), 1.dp.toPx()) }
@@ -384,10 +421,7 @@ fun SteelWell(modifier: Modifier = Modifier, content: @Composable BoxScope.() ->
     Box(
         modifier.drawBehind {
             val r = CornerRadius(Corner.toPx())
-            drawRoundRect(steel, cornerRadius = r)
-            drawRoundRect(Color.Black.copy(alpha = 0.3f), cornerRadius = r)
-            // The inner shadow at the top says it is sunk in.
-            drawRoundRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.22f to Color.Transparent), cornerRadius = r)
+            well(steel)
             drawRoundRect(Ink.Soot, cornerRadius = r, style = Stroke(2.dp.toPx()))
         }.padding(2.dp),
         content = content,

@@ -545,6 +545,8 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1), or
         repathIn -= dt
         if (path.isEmpty() || pathIdx >= path.size || repathIn <= 0f) {
             path = w.map.findPath(p.x.toInt(), p.y.toInt(), tx.toInt(), ty.toInt(), maxNodes = PATH_NODES)
+            // On the right tile already, but not at the spot: findPath has nothing to say about that.
+            if (path.isEmpty() && p.x.toInt() == tx.toInt() && p.y.toInt() == ty.toInt()) path = listOf(tx to ty)
             pathIdx = 0
             repathIn = REPATH_SEC
             if (path.isEmpty()) { gaveUp[g.key] = clock; goal = null; return }

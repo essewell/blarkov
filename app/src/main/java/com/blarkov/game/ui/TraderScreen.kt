@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.blarkov.game.core.ItemStack
@@ -66,6 +68,7 @@ import com.blarkov.game.ui.theme.Paper
 import com.blarkov.game.ui.theme.PaperPlate
 import com.blarkov.game.ui.theme.Plate
 import com.blarkov.game.ui.theme.Stamp
+import com.blarkov.game.ui.theme.SteelWell
 import com.blarkov.game.ui.theme.Tex
 import com.blarkov.game.ui.theme.TideGauge
 import com.blarkov.game.ui.theme.Type
@@ -160,7 +163,7 @@ private fun Portrait(id: String, modifier: Modifier) {
             pic, null,
             Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
                 drawContent()
-                drawRect(Brush.horizontalGradient(0f to Color.Black, 0.6f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
+                drawRect(Brush.horizontalGradient(0f to Color.Black, 0.82f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
                 drawRect(Brush.verticalGradient(0.6f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
             },
             contentScale = ContentScale.Crop, alignment = Alignment.TopCenter,
@@ -180,8 +183,8 @@ private fun GoodsTab(game: GameState, t: Trader, say: (String) -> Unit) {
     // Two cards across on a timber shelf: the goods are things on a counter, not rows in a list.
     Plate(Modifier.fillMaxSize(), texture = Tex.Timber, contentPadding = PaddingValues(8.dp)) {
         Column(Modifier.fillMaxSize().edgeFade(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((r, pair) in orderedOffers(p, t).chunked(2).withIndex()) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (o in pair) GoodsCard(game, t, o, Modifier.weight(1f).arrives(minOf(r, 2)), say) { slip = o }
+            for ((r, pair) in orderedOffers(p, t).chunked(2).withIndex()) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (o in pair) GoodsCard(game, t, o, Modifier.weight(1f).fillMaxHeight().arrives(minOf(r, 2)), say) { slip = o }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
@@ -190,8 +193,8 @@ private fun GoodsTab(game: GameState, t: Trader, say: (String) -> Unit) {
 }
 
 private val ART_W = 112.dp
-private val ART_W_BIG_FONT = 80.dp
-private val ART_H = 56.dp
+private val ART_W_TIGHT = 76.dp
+private val ART_H = 96.dp
 private val TAG_W = 96.dp
 private const val BIG_FONT = 1.15f
 
@@ -203,17 +206,19 @@ private fun GoodsCard(game: GameState, t: Trader, o: Offer, modifier: Modifier, 
     val fb = LocalFeedback.current
     val state = offerState(p, o)
     Plate(
-        modifier.alpha(if (state == OfferState.LOCKED) 0.6f else 1f).semantics { role = Role.Button }
+        modifier.semantics { role = Role.Button }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { fb.tick(); onSlip() },
-        texture = Tex.Steel, fixings = false, contentPadding = PaddingValues(8.dp),
+        texture = Tex.Steel, deep = state == OfferState.LOCKED, fixings = false, contentPadding = PaddingValues(8.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                ItemTile(ItemStack(o.def), "", Modifier.size(if (LocalDensity.current.fontScale > BIG_FONT) ART_W_BIG_FONT else ART_W, ART_H))
-                Column(Modifier.weight(1f)) {
-                    Text(o.def.name + if (o.count > 1) " x ${o.count}" else "", style = Type.Label, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text(offerLine(o), style = Type.Note.copy(color = Ink.PewterLight), maxLines = 3, overflow = TextOverflow.Ellipsis)
-                }
+        // The card itself stays solid: a see-through one showed the nails of the counter.
+        Row(Modifier.alpha(if (state == OfferState.LOCKED) 0.65f else 1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+          // Large letters and narrow phones need the width for the words and the price.
+          val tight = LocalDensity.current.fontScale > BIG_FONT || LocalConfiguration.current.screenWidthDp < 800
+          SteelWell(Modifier.size(if (tight) ART_W_TIGHT else ART_W, ART_H)) { ItemTile(ItemStack(o.def), "", Modifier.fillMaxSize()) }
+          Column(Modifier.weight(1f).heightIn(min = ART_H), verticalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.padding(bottom = 4.dp)) {
+                Text(o.def.name + if (o.count > 1) " x ${o.count}" else "", style = Type.Label, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Text(offerLine(o), style = Type.Note.copy(color = Ink.PewterLight), maxLines = 3, overflow = TextOverflow.Ellipsis)
             }
             when (state) {
                 OfferState.LOCKED -> Row(Modifier.height(48.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -224,6 +229,7 @@ private fun GoodsCard(game: GameState, t: Trader, o: Offer, modifier: Modifier, 
                     EnamelButton(marksText(o.price.toLong()), { if (buyNow(game, t, o, notices, say)) fb.coin() }, Modifier.widthIn(min = TAG_W).heightIn(min = 48.dp), texture = Tex.Brass)
                 }
             }
+          }
         }
     }
 }

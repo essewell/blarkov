@@ -24,7 +24,7 @@ courses=$2
 play() {
   local course=$1 out=$3 bad=0 end=""
   mkdir -p "$out"; rm -f "$out"/*.png "$out"/*.txt "$out"/run.log
-  local since; since=$(adb shell date '+%m-%d %H:%M:%S.000' | tr -d '\r')
+  local since; since=$(adb shell "date '+%m-%d %H:%M:%S.000'" | tr -d '\r')
   adb shell am force-stop "$PKG"
   # shellcheck disable=SC2086
   adb shell am start -W -n "$PKG/com.blarkov.game.MainActivity" --es course "$course" --ef speed "$SPEED" $EXTRA > /dev/null
