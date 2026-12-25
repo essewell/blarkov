@@ -120,7 +120,10 @@ fun Glyph(name: String, modifier: Modifier = Modifier, size: Dp = 24.dp, tint: C
 class Notices {
     var text by mutableStateOf<String?>(null)
     var serial by mutableIntStateOf(0)
-    fun say(t: String) { text = t; serial++ }
+    /** Whether the last line was a refusal (it gets the refusal sound) or only information. */
+    var refusal = true
+        private set
+    fun say(t: String, refusal: Boolean = true) { text = t; this.refusal = refusal; serial++ }
 }
 
 val LocalNotices = staticCompositionLocalOf { Notices() }
@@ -131,6 +134,8 @@ private const val NOTICE_MS = 2500L
 fun NoticeStrip(notices: Notices, modifier: Modifier = Modifier) {
     val t = notices.text
     val serial = notices.serial
+    val fb = LocalFeedback.current
+    LaunchedEffect(serial) { if (serial > 0 && notices.refusal) fb.deny() }
     LaunchedEffect(serial) { delay(NOTICE_MS); if (notices.serial == serial) notices.text = null }
     if (t != null) Plate(modifier.defaultMinSize(minHeight = 40.dp), deep = true, fixings = false, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         Text(t, style = Type.Label, modifier = Modifier.semantics { contentDescription = t })
@@ -163,11 +168,11 @@ fun countedMarks(target: Int): Int {
 
 /** The thing the Authority stamped: it comes down from 1.25 to 1.0 and the paper shakes once. */
 @Composable
-fun Stamp(text: String, color: Color, modifier: Modifier = Modifier, angle: Float = -4f, scale: Float = 1f) {
+fun Stamp(text: String, color: Color, modifier: Modifier = Modifier, angle: Float = -4f, scale: Float = 1f, sound: String = "deploy") {
     val reduce = rememberReduceMotion()
     val a = remember { Animatable(if (reduce) 1f else 0f) }
     val fb = LocalFeedback.current
-    LaunchedEffect(Unit) { if (!reduce) { a.animateTo(1f, tween(160, easing = FastOutSlowInEasing)); fb.stamp() } }
+    LaunchedEffect(Unit) { if (!reduce) { a.animateTo(1f, tween(160, easing = FastOutSlowInEasing)); fb.stamp(sound) } }
     Box(
         modifier.graphicsLayer { val k = 1.25f - 0.25f * a.value; scaleX = k; scaleY = k; alpha = a.value }.rotate(angle)
             .drawBehind { drawRoundRect(color, cornerRadius = CornerRadius(3.dp.toPx()), style = Stroke(3.dp.toPx())) }

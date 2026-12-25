@@ -155,19 +155,20 @@ fun SlideRow(label: String, value: Int, onChange: (Int) -> Unit) {
 /** Two halves that both show their word, so the state is never only a colour. */
 @Composable
 fun SwitchRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
-    RowShell(label) { TwoWay(listOf("Off", "On"), if (on) 1 else 0, label) { onChange(it == 1) } }
+    val fb = LocalFeedback.current
+    RowShell(label) { TwoWay(listOf("Off", "On"), if (on) 1 else 0, label, thrown = { fb.latch(it == 1) }) { onChange(it == 1) } }
 }
 
 @Composable
 fun ChoiceRow(label: String, words: List<String>, selected: Int, onChange: (Int) -> Unit) {
-    RowShell(label) { TwoWay(words, selected, label, onChange) }
+    RowShell(label) { TwoWay(words, selected, label, onChange = onChange) }
 }
 
 @Composable
-private fun TwoWay(words: List<String>, selected: Int, label: String, onChange: (Int) -> Unit) {
+private fun TwoWay(words: List<String>, selected: Int, label: String, thrown: ((Int) -> Unit)? = null, onChange: (Int) -> Unit) {
     val fb = LocalFeedback.current
     Row(Modifier.semantics { contentDescription = label; stateDescription = words[selected] }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        for ((i, w) in words.withIndex()) com.blarkov.game.ui.theme.BrassTab(w, i == selected, { if (i != selected) { fb.thunk(); onChange(i) } })
+        for ((i, w) in words.withIndex()) com.blarkov.game.ui.theme.BrassTab(w, i == selected, { if (i != selected) { if (thrown != null) thrown(i) else fb.thunk(); onChange(i) } })
     }
 }
 

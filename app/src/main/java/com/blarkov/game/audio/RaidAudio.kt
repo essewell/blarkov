@@ -2,6 +2,7 @@ package com.blarkov.game.audio
 
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.Catalog
+import com.blarkov.game.core.BarkKind
 import com.blarkov.game.core.Category
 import com.blarkov.game.core.ContainerKind
 import com.blarkov.game.core.DeathFall
@@ -29,12 +30,24 @@ import kotlin.random.Random
  * exist yet are skipped (and logged once). See docs/SOUND.md for the rules this follows.
  */
 class RaidAudio(
-    private val out: AudioOut,
+    output: AudioOut,
     private val cues: Cues,
     private val haptics: HapticOut,
     private val world: World,
     seed: Int = 7,
+    /** Debug builds only: gets one line per event (what, where, how far, how many walls) and one when an event made no sound. */
+    private val trace: ((String) -> Unit)? = null,
 ) {
+    private class Counting(val inner: AudioOut) : AudioOut by inner {
+        var plays = 0
+        override fun play(cue: CueDef, gain: Float, pan: Float, lowpassHz: Float, send: Float, pitch: Float, delaySec: Float, startSec: Float, fadeInSec: Float, loop: Boolean, side: Int): Int {
+            plays++
+            return inner.play(cue, gain, pan, lowpassHz, send, pitch, delaySec, startSec, fadeInSec, loop, side)
+        }
+        override fun playMusic(cue: CueDef, loop: Boolean, fadeSec: Float) { plays++; inner.playMusic(cue, loop, fadeSec) }
+    }
+    private val counting = if (trace != null) Counting(output) else null
+    private val out: AudioOut = counting ?: output
     private val rng = Random(seed)
     private val map = world.map
     private val occ = Occlusion(map)
@@ -64,6 +77,10 @@ class RaidAudio(
     private val medDone = CueTable(cues, 3) { "med.${CueNames.MEDS[it]}.done" }
     private val voice = CueTable(cues, 54) { "voice.${CueNames.VOICES[it / 9]}.${CueNames.BARKS[it % 9]}" }
     private val keeperDeath = CueTable(cues, 1) { "voice.keeper.death" }
+    private val keeperVoice = CueTable(cues, 3) { "voice.keeper.${KEEPER_SOUNDS[it]}" }
+    private val wheelTurn by lazy { cues.find("sluice.wheel.turn") }
+    private val wheelDone by lazy { cues.find("sluice.wheel.done") }
+    private val bellFar by lazy { cues.find("bell.hand.far") }
     private val uiHit = CueTable(cues, 4) { "ui.hit.${CueNames.HITS[it]}" }
     private val armor by lazy { cues.find("body.armor") }
     private val playerHurtCue by lazy { cues.find("body.player.hurt") }
@@ -106,10 +123,46 @@ class RaidAudio(
         px = p.x; py = p.y; pIn = p.indoors
         occ.beginFrame()
         val fx = w.fx
-        for (i in 0 until fx.size) handle(w, fx[i])
+        for (i in 0 until fx.size) traced(w, fx[i])
+        drill?.step(this, w, dt)
         if (!deployed) { deployed = true; music("music.deploy") }
         timers(w, p, dt)
     }
+
+    /** One event, with a debug line before it and another if it made no sound. Without [trace] this is just [handle]. */
+    private fun traced(w: World, f: Fx) {
+        val t = trace
+        if (t == null || f is Fx.Tracer || f is Fx.Message) { handle(w, f); return }
+        scoped(f.toString().take(TRACE_MAX)) { handle(w, f) }
+    }
+
+    /** The engine writes one line per sound; the line after them says which event they were for and where the listener stood. */
+    private fun scoped(what: String, block: () -> Unit) {
+        val t = trace ?: run { block(); return }
+        val before = counting?.plays ?: 0
+        seenD = -1f; seenWalls = -1f
+        t("begin")
+        block()
+        val n = (counting?.plays ?: 0) - before
+        t("${if (injecting) "drill-event" else "event"} $what plays=$n d=${"%.1f".format(seenD)} walls=${"%.2f".format(seenWalls)} listener=${"%.1f".format(px)},${"%.1f".format(py)}${if (pIn) " in" else " out"}")
+    }
+
+    /** What the last decision saw: distance to the source and how many walls were in the way (-1 when it did not look). */
+    private var seenD = -1f
+    private var seenWalls = -1f
+
+    /** Debug: injects an event as if the simulation had made it. Used by [SoundDrill]. */
+    internal fun inject(w: World, f: Fx) = injectCall { traced(w, f) }
+
+    /** Debug: runs something the game would run in one place, as an injected event. */
+    internal fun injectCall(block: () -> Unit) { injecting = true; try { block() } finally { injecting = false } }
+
+    internal fun injectNamed(what: String, block: () -> Unit) = injectCall { scoped(what, block) }
+    private var injecting = false
+
+    /** Debug: the drill's own actors, so barks and healing find a person to come from. */
+    internal val drillActors = HashMap<Int, Actor>()
+    internal var drill: SoundDrill? = null
 
     private fun handle(w: World, f: Fx) {
         when (f) {
@@ -125,13 +178,14 @@ class RaidAudio(
             is Fx.HealStart -> healStart(w, f)
             is Fx.HealEnd -> healEnd(w, f)
             is Fx.SearchReveal -> searchReveal(f)
-            is Fx.PowerOn -> positional(powerOnCue, f.x, f.y, 14f, 120f, send = 0.2f)
+            is Fx.PowerOn -> powerOn(f)
+            is Fx.StaminaOut -> staminaOut(w, f)
             is Fx.HitMarker -> hitMarker(f)
             is Fx.PlayerHurt -> playerHurt(f)
             is Fx.DryFire -> dryFire(w)
             is Fx.Bark -> bark(w, f)
             is Fx.Bell -> ringBell(f)
-            is Fx.SluiceOpen -> { sluiceOpened = true; sluiceAt = f.x to f.y; positional(sluiceOpenCue, f.x, f.y, 14f, 140f) }
+            is Fx.SluiceOpen -> sluiceOpen(f)
             is Fx.ExtractStarted -> { extractLoop?.let { extractVoice = out.play(it, 0.7f, loop = true, fadeInSec = 0.2f) }; haptics.tick() }
             is Fx.ExtractAborted -> { out.stop(extractVoice, 0.2f); extractVoice = 0 }
             is Fx.ExtractFinished -> extractFinished(f)
@@ -167,6 +221,7 @@ class RaidAudio(
             }
             if (ver != DIST) lp = Spatial.combineCutoff(lp, min(Spatial.airCutoff(d), Spatial.wallCutoff(walls * 0.6f)))
         }
+        seenD = d; seenWalls = walls
         val cue = (if (ver == DIST) distGun[distClass(ai)] ?: gunShot[ai * 3 + FAR] else gunShot[ai * 3 + ver]) ?: gunShot[ai * 3 + NEAR] ?: return
         val ref = if (ver == INDOOR) cue.refM(6f) else NEAR_REF
         // the near and far files already carry their distance, so the law is gentle for them
@@ -192,10 +247,19 @@ class RaidAudio(
         out.muffle(2200f, 0.2f, 1.4f)
     }
 
-    private fun dryFire(w: World) {
-        val ai = aliasIndex(w.player.weapon?.def?.id ?: return); if (ai < 0) return
+    private fun dryFire(w: World) { dryFireOf(w.player.weapon?.def?.id ?: return) }
+
+    internal fun dryFireOf(weaponId: String) {
+        val ai = aliasIndex(weaponId); if (ai < 0) return
         gunDry[ai]?.let { out.play(it, 0.7f) }
     }
+
+    internal fun soundReady() = out.ready()
+
+    internal fun mark(label: String) { trace?.invoke("DRILL $label") }
+
+    /** Debug: the drill stood the player somewhere else. */
+    internal fun listenAt(w: World, indoors: Boolean) { px = w.player.x; py = w.player.y; pIn = indoors; occ.beginFrame() }
 
     private fun weaponSwap(w: World, f: Fx.WeaponSwap) {
         val ai = aliasIndex(f.toId); if (ai < 0) return
@@ -219,10 +283,13 @@ class RaidAudio(
     }
 
     // ───────────────────────────── hits ─────────────────────────────
+    /** About one hit in three whines off hard surfaces. The drill sets it to 1 to hear them on purpose. */
+    internal var ricochetChance = 0.3f
+
     private fun impactAt(f: Fx.Impact) {
         positional(impact[f.surface.ordinal], f.x, f.y, 5f, 50f, send = 0.1f)
         val ri = when (f.surface) { Surface.CONCRETE -> 0; Surface.METAL -> 1; Surface.GRAVEL -> 2; else -> -1 }
-        if (ri >= 0 && rng.nextFloat() < 0.3f) positional(ricochet[ri], f.x, f.y, 5f, 60f, delay = 0.05f)
+        if (ri >= 0 && rng.nextFloat() < ricochetChance) positional(ricochet[ri], f.x, f.y, 5f, 60f, delay = 0.05f)
     }
 
     private fun nearMiss(w: World, f: Fx.NearMiss) {
@@ -267,6 +334,7 @@ class RaidAudio(
         val d = dist(px, py, f.x, f.y)
         if (d > STEP_RANGE) return
         val walls = occ.walls(px, py, f.x, f.y, pIn, f.indoors)
+        seenD = d; seenWalls = walls
         val g = Spatial.fadeOut(d, 5f, STEP_RANGE) * Spatial.wallGain(walls)
         if (g < 0.01f) return
         val lp = Spatial.combineCutoff(Spatial.airCutoff(d), Spatial.wallCutoff(walls))
@@ -277,17 +345,49 @@ class RaidAudio(
 
     private fun bark(w: World, f: Fx.Bark) {
         val a = actor(w, f.actorId) ?: return
-        val vi = when (a.faction) {
+        val cue = if (a.faction == Faction.KEEPER) keeperVoice[keeperBark(f.kind)] else voice[(when (a.faction) {
             Faction.SCAV -> a.id % 3
             Faction.PMC, Faction.PLAYER -> 3 + a.id % 2
             Faction.KEEPER -> 5
-        }
-        positional(voice[vi * 9 + f.kind.ordinal], f.x, f.y, 6f, 45f, send = 0.2f, pitch = vary(0.03f))
+        }) * 9 + f.kind.ordinal]
+        positional(cue, f.x, f.y, 6f, 45f, send = 0.2f, pitch = vary(0.03f))
+    }
+
+    /** The Lockkeeper has four sounds, not nine: he calls out when he sees or hears you, grunts when hurt, laughs when he hunts. -1 is silence. */
+    private fun keeperBark(kind: BarkKind) = when (kind) {
+        BarkKind.SPOTTED, BarkKind.HEARD -> 0
+        BarkKind.HURT, BarkKind.ALLY_DOWN, BarkKind.BREATHLESS -> 1
+        BarkKind.LOST, BarkKind.SEARCHING -> 2
+        BarkKind.RELOADING, BarkKind.GIVE_UP -> -1
+    }
+
+    private fun staminaOut(w: World, f: Fx.StaminaOut) {
+        // the player's own gasping is the breath loop in updateBody; a bot out of breath gets his wordless gasp
+        if (f.actorId == w.player.id) return
+        val a = actor(w, f.actorId) ?: return
+        bark(w, Fx.Bark(a.id, a.x, a.y, BarkKind.BREATHLESS))
+    }
+
+    private fun powerOn(f: Fx.PowerOn) {
+        // the wheel turns, stops against its stop, and the contactor takes over; each waits for the one before
+        val turn = wheelTurn; val done = wheelDone
+        positional(turn, f.x, f.y, 14f, 120f, send = 0.2f)
+        val t = turn?.let { it.samples[0] / SR } ?: 0f
+        positional(done, f.x, f.y, 14f, 120f, delay = t, send = 0.2f)
+        positional(powerOnCue, f.x, f.y, 14f, 120f, delay = t + (done?.let { it.samples[0] / SR } ?: 0f) * 0.6f, send = 0.2f)
+    }
+
+    private fun sluiceOpen(f: Fx.SluiceOpen) {
+        sluiceOpened = true; sluiceAt = f.x to f.y
+        positional(wheelTurn, f.x, f.y, 14f, 140f)
+        positional(sluiceOpenCue, f.x, f.y, 14f, 140f, delay = wheelTurn?.let { it.samples[0] / SR } ?: 0f)
     }
 
     private fun ringBell(f: Fx.Bell) {
-        val cue = bell ?: return
         val d = dist(px, py, f.x, f.y)
+        seenD = d
+        // from across the water the estuary takes the highs and slaps the rest back
+        val cue = (if (d > BELL_FAR_TILES) bellFar else null) ?: bell ?: return
         // the bell carries over the whole map: it only thins out to a fraction, and loses its highs
         val g = max(0.18f, Spatial.distanceGain(d, 10f))
         out.play(cue, g, Spatial.pan(f.x - px, f.y - py), min(17000f, Spatial.airCutoff(d * 0.4f)), 0.2f, delaySec = min(Spatial.delaySec(d), 1.5f))
@@ -344,15 +444,7 @@ class RaidAudio(
     }
 
     private fun itemDropped(f: Fx.ItemDropped) {
-        val ci = when (Catalog.find(f.itemId)?.category) {
-            Category.WEAPON, Category.KEY, Category.VALUABLE -> 0
-            Category.ARMOR, Category.RIG, Category.BACKPACK -> 1
-            Category.FOOD, Category.MONEY -> 2
-            Category.MEDS, Category.HELMET, null -> 3
-            Category.BARTER -> 4
-            Category.AMMO -> 6
-        }
-        positional(itemDrop[ci], f.x, f.y, 4f, 30f, delay = 0.12f)
+        positional(itemDrop[CueNames.itemClass(f.itemId)], f.x, f.y, 4f, 30f, delay = 0.12f)
     }
 
     private fun container(kind: ContainerKind, x: Float, y: Float, open: Boolean) {
@@ -378,14 +470,7 @@ class RaidAudio(
             rustleTimer -= dt
             if (rustleTimer <= 0f) {
                 rustleTimer = 0.38f + rng.nextFloat() * 0.2f
-                val ri = when (box.kind) {
-                    ContainerKind.JACKET, ContainerKind.DUFFLE -> 0
-                    ContainerKind.TOOLBOX, ContainerKind.MED_CASE, ContainerKind.SAFE -> 1
-                    ContainerKind.FILE_CABINET, ContainerKind.PC -> 2
-                    else -> 3
-                }
-                rustle[ri]?.let { out.play(it, 0.8f, pitch = vary(0.04f)) }
-                haptics.search()
+                searchTick(box.kind)
             }
         } else rustleTimer = 0f
 
@@ -404,6 +489,18 @@ class RaidAudio(
         ambient(w, p)
     }
 
+    /** One rustle for one search step, by what the box is made of. */
+    internal fun searchTick(kind: ContainerKind) {
+        val ri = when (kind) {
+            ContainerKind.JACKET, ContainerKind.DUFFLE -> 0
+            ContainerKind.TOOLBOX, ContainerKind.MED_CASE, ContainerKind.SAFE -> 1
+            ContainerKind.FILE_CABINET, ContainerKind.PC -> 2
+            else -> 3
+        }
+        rustle[ri]?.let { out.play(it, 0.8f, pitch = vary(0.04f)) }
+        haptics.search()
+    }
+
     private fun updatePlace(p: Actor) {
         val tile = (p.y.toInt() shl 16) or p.x.toInt()
         if (tile == placeTile) return
@@ -412,7 +509,7 @@ class RaidAudio(
         if (np != place) { place = np; out.reverb(np.reverb, 1.2f) }
     }
 
-    private fun music(name: String) { if (cues.has(name)) cues.find(name)?.let { out.playMusic(it, it.loop, 0.5f) } else cues.find(name) }
+    internal fun music(name: String) { if (cues.has(name)) cues.find(name)?.let { out.playMusic(it, it.loop, 0.5f) } else cues.find(name) }
 
     private fun updateBody(p: Actor) {
         // heartbeat: faster and louder as health goes
@@ -462,6 +559,9 @@ class RaidAudio(
         drive("bed.water.lap", water * 0.5f * wetMul, wetLp)
         drive("bed.water.river_far", 0.3f * (1f - water * 0.6f) * wetMul, wetLp)
         val sluiceG = if (sluiceOpened) Spatial.fadeOut(dist(p.x, p.y, sluiceAt.first, sluiceAt.second), 6f, 70f) * 0.9f * (if (indoors) 0.5f else 1f) else 0f
+        // the Storm Drain trickles in its tube: you hear it before you see the exit
+        val drain = map.extracts.firstOrNull { it.id == DRAIN_EXIT }
+        drive("bed.water.drain", if (drain != null) Spatial.fadeOut(dist(p.x, p.y, drain.cx, drain.cy), 4f, DRAIN_RANGE) * 0.7f else 0f, if (indoors) 900f else 20000f)
         drive("bed.water.sluice_roar", sluiceG, if (indoors) 1200f else 20000f)
 
         // rain by the surface under the player, or the roof over the head
@@ -516,6 +616,11 @@ class RaidAudio(
         ambientTimer -= BED_STEP
         if (ambientTimer > 0f) return
         ambientTimer = 7f + rng.nextFloat() * 14f
+        // Dead Water: a fight somewhere up the creek that is none of your business, for dread
+        if (w.mood == Mood.DEAD_WATER && rng.nextFloat() < RIPPLE_CHANCE) {
+            val c = cues.find(if (rng.nextBoolean()) "ripple.near" else "ripple.far")
+            if (c != null) out.play(c, 0.6f + 0.4f * rng.nextFloat(), rng.nextFloat() * 2f - 1f, if (p.indoors) 1500f else 6000f, 0.3f, 1f, rng.nextFloat())
+        }
         if (p.indoors) return
         val ang = rng.nextFloat() * 6.283f; val d = 22f + rng.nextFloat() * 40f
         val x = p.x + cos(ang) * d; val y = p.y + sin(ang) * d
@@ -532,7 +637,7 @@ class RaidAudio(
     // ───────────────────────────── helpers ─────────────────────────────
     private fun vary(amount: Float) = 1f + (rng.nextFloat() - 0.5f) * 2f * amount
 
-    private fun actor(w: World, id: Int): Actor? { val a = w.actors; for (i in 0 until a.size) if (a[i].id == id) return a[i]; return null }
+    private fun actor(w: World, id: Int): Actor? { val a = w.actors; for (i in 0 until a.size) if (a[i].id == id) return a[i]; return drillActors[id] }
 
     /**
      * A sound at a place on the map: distance gain, air, walls, pan, travel time and a send to the reverb. [maxRange] is
@@ -546,6 +651,7 @@ class RaidAudio(
         val d = dist(px, py, x, y)
         if (d > maxRange) return
         val walls = if (d < 1.5f) 0f else occ.walls(px, py, x, y, pIn, indoorsSource)
+        seenD = d; seenWalls = walls
         val g = Spatial.fadeOut(d, ref, maxRange) * Spatial.wallGain(walls) * gain
         if (g < 0.01f) return
         val lp = Spatial.combineCutoff(Spatial.airCutoff(d), Spatial.wallCutoff(walls))
@@ -564,6 +670,9 @@ class RaidAudio(
     }
 
     private companion object {
+        const val TRACE_MAX = 230
+        const val SR = 44100f
+        val KEEPER_SOUNDS = listOf("spotted", "hurt", "laugh")
         val G = CueNames.GUNS
         val V = CueNames.GUN_VERSIONS
         val RICO = listOf("concrete", "metal", "gravel")
@@ -572,6 +681,8 @@ class RaidAudio(
         const val NEAR_RANGE = 30f; const val FAR_RANGE = 120f; const val INDOOR_RANGE = 40f
         const val NEAR_REF = 8f
         const val OWN_SHOT_GAIN = 0.9f
+        const val BELL_FAR_TILES = 70f; const val RIPPLE_CHANCE = 0.6f
+        const val DRAIN_EXIT = "culvert"; const val DRAIN_RANGE = 45f
         const val STEP_RANGE = 28f
         const val BED_STEP = 0.25f; const val BED_FADE = 1.6f; const val BED_ON = 0.004f
         val WIND = listOf("bed.wind.open", "bed.wind.street", "bed.wind.fret", "bed.wind.indoor")

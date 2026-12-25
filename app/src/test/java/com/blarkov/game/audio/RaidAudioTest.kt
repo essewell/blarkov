@@ -19,7 +19,7 @@ import kotlin.random.Random
 
 private fun repoRoot() = File(System.getProperty("blarkov.repoRoot") ?: ".")
 private fun manifestFile() = File(repoRoot(), "app/src/main/assets/audio/cues.json")
-private fun manifest() = Manifest.parse(manifestFile().readText())
+internal fun manifest() = Manifest.parse(manifestFile().readText())
 
 class ManifestTest {
     @Test fun theRealManifestParsesAndHasTheGunsAndSteps() {
@@ -82,7 +82,7 @@ class RecordingOut : AudioOut {
     override fun muffle(cutoffHz: Float, holdSec: Float, releaseSec: Float) { muffles++ }
     override fun ring(level: Float, decaySec: Float) { rings++ }
     override fun reverb(preset: ReverbPreset, fadeSec: Float) { reverbs += preset.name }
-    override fun playMusic(cue: CueDef, loop: Boolean, fadeSec: Float) {}
+    override fun playMusic(cue: CueDef, loop: Boolean, fadeSec: Float) { played += Played(cue.name, MusicStreamer.gainFor(cue), 0f, 20000f, 0f, loop) }
     override fun stopMusic(fadeSec: Float) {}
     fun names() = played.map { it.cue }
     fun clear() { played.clear(); ducks.clear() }

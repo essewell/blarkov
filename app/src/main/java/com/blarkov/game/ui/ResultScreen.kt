@@ -124,7 +124,7 @@ private fun PaperSide(d: ResultData, tasks: Int, beat: Int, firstLoss: Boolean, 
     }
     Plate(modifier.semantics { contentDescription = "${r.status.label}. ${ResultText.how(r)}" }, texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(16.dp)) {
       Box(Modifier.fillMaxSize()) {
-        if (beat >= PAPER_BEATS + tasks) Stamp(r.status.label, stampColor, Modifier.align(Alignment.BottomEnd).padding(bottom = 12.dp), stampAngle, scale = STAMP_SCALE)
+        if (beat >= PAPER_BEATS + tasks) Stamp(r.status.label, stampColor, Modifier.align(Alignment.BottomEnd).padding(bottom = 12.dp), stampAngle, scale = STAMP_SCALE, sound = if (r.status == RaidStatus.SURVIVED || r.status == RaidStatus.RUN_THROUGH) "extract" else "dead")
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (lost && firstLoss) Line(beat >= PAPER_BEATS + tasks) {
                 Plate(Modifier.rotate(0.5f), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(10.dp)) { Text(ResultText.FIRST_LOSS, style = Paper.Body) }

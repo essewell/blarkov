@@ -3800,7 +3800,8 @@
    "gainDb": -18.7,
    "bpm": 60,
    "seconds": 10.0,
-   "key": "D minor"
+   "key": "D minor",
+   "play_db": -3.0
   },
   "music.deploy": {
    "group": "music",
@@ -3817,7 +3818,8 @@
    "gainDb": -6.6,
    "bpm": 60,
    "seconds": 6.0,
-   "key": "D minor"
+   "key": "D minor",
+   "play_db": -3.0
   },
   "music.extract": {
    "group": "music",
@@ -3834,7 +3836,8 @@
    "gainDb": -8.4,
    "bpm": 60,
    "seconds": 8.0,
-   "key": "D minor"
+   "key": "D minor",
+   "play_db": -3.0
   },
   "music.hideout": {
    "group": "music",
@@ -3852,7 +3855,8 @@
    "bpm": 48,
    "bars": 24,
    "key": "D minor",
-   "seconds": 120.0
+   "seconds": 120.0,
+   "play_db": 0.0
   },
   "music.last3": {
    "group": "music",
@@ -3875,7 +3879,8 @@
    "made_of": [
     "music.last3.base",
     "music.last3.pulse"
-   ]
+   ],
+   "play_db": -9.0
   },
   "music.last3.base": {
    "group": "music",
@@ -3894,7 +3899,8 @@
    "bars": 18,
    "key": "D minor",
    "seconds": 60.0,
-   "layer": "base"
+   "layer": "base",
+   "play_db": -9.0
   },
   "music.last3.pulse": {
    "group": "music",
@@ -3914,7 +3920,8 @@
    "key": "D minor",
    "seconds": 60.0,
    "layer": "pulse",
-   "pair_with": "music.last3.base"
+   "pair_with": "music.last3.base",
+   "play_db": -9.0
   },
   "music.title": {
    "group": "music",
@@ -3932,7 +3939,8 @@
    "bpm": 48,
    "bars": 21,
    "key": "D minor",
-   "seconds": 105.0
+   "seconds": 105.0,
+   "play_db": 0.0
   },
   "power.on": {
    "group": "sluice",

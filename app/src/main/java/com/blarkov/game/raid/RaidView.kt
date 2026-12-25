@@ -29,7 +29,7 @@ import kotlin.concurrent.withLock
 class RaidView(context: Context, private val session: RaidSession) : SurfaceView(context), SurfaceHolder.Callback {
     private val source = AssetSource(context)
     private val engine = AudioEngine.get(context)
-    private val sound = engine.raid(session.world)
+    private val sound = engine.raid(session.world, (context as? Activity)?.intent?.getStringExtra("sounddrill"))
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
 
