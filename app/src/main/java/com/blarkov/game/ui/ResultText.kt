@@ -41,7 +41,7 @@ object ResultText {
 
     fun home(e: Equipment): List<HomeItem> = items(e.allStacks(), e.secure.items.map { it.stack })
 
-    fun clock(seconds: Int): String = "%d:%02d".format(seconds / 60, seconds % 60)
+    fun clock(seconds: Int): String = "%d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
 
     /** Eight points of the compass; 0 is east and the angle turns toward the south, as the map's y runs down. */
     fun direction(angle: Float): String {

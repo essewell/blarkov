@@ -68,7 +68,8 @@ class AudioEngine private constructor(context: Context) : AudioOut {
     }
 
     /** Most important groups first. Beds (about 79 MB decoded) are left out: they load on demand and the bed driver retries. */
-    private fun preloadOrder(): List<CueDef> = manifest.byIndex.filter { it.group.name != "ir" && !it.group.name.startsWith("music") && !it.group.name.startsWith("bed") }.sortedByDescending { it.group.priority }
+    /** The menus come first (a second of PCM): they are what the player touches before anything else, and a raid is a minute or more away. */
+    private fun preloadOrder(): List<CueDef> = manifest.byIndex.filter { it.group.name != "ir" && !it.group.name.startsWith("music") && !it.group.name.startsWith("bed") }.sortedWith(compareBy({ !it.group.name.startsWith("ui") }, { -it.group.priority }))
 
     private fun applySettings() {
         val e = settings.effects

@@ -304,10 +304,10 @@ private fun AmmoPlate(hud: HudState) {
         Column(horizontalAlignment = Alignment.End) {
             Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (hud.magSize == 0) Text("—", style = Type.Title) else {
-                    Text("${hud.mag}", style = Type.Title.copy(color = if (hud.mag == 0) Ink.Oxide else Ink.Chalk, fontFeatureSettings = "tnum"))
-                    Text("/ ${hud.reserve}", style = Type.Body.copy(color = Ink.Pewter))
+                    Text("${hud.mag}", style = Type.Title.copy(color = if (hud.mag == 0) Ink.OxideLight else Ink.Chalk, fontFeatureSettings = "tnum"))
+                    Text("/ ${hud.reserve}", style = Type.Body.copy(color = Ink.PewterLight))
                 }
-                if (mode.isNotEmpty()) Text(mode, style = Type.Tag.copy(color = Ink.Pewter), modifier = Modifier.padding(start = 6.dp, bottom = 2.dp))
+                if (mode.isNotEmpty()) Text(mode, style = Type.Tag.copy(color = Ink.PewterLight), modifier = Modifier.padding(start = 6.dp, bottom = 2.dp))
             }
             if (pips > 0) Canvas(Modifier.height(8.dp).width((pips * 4).dp)) {
                 val step = size.width / pips
@@ -501,7 +501,7 @@ private fun HudKey(label: String, glyph: String, size: Dp, deep: Boolean = false
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             // A key that cannot be used now keeps its strength: the glyph and the word go Pewter instead.
             Glyph(glyph, size = 24.dp, tint = if (dimmed) Ink.Pewter else Ink.Chalk)
-            Text(label, style = if (dimmed) Type.Tag.copy(color = Ink.Pewter) else Type.Tag, maxLines = 1, softWrap = false)
+            Text(label, style = if (dimmed) Type.Tag.copy(color = Ink.PewterLight) else Type.Tag, maxLines = 1, softWrap = false)
         }
     }
 }

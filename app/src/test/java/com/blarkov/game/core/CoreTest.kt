@@ -328,8 +328,9 @@ class EconomyTest {
         assertTrue(p.loadout.secure.items.any { it.stack.def == Catalog.CRYPTO })
         p.roubles = 0; p.stash.clear()
         assertTrue(p.needsCharity())
-        p.giveCharity()
+        assertTrue(p.giveCharity())
         assertFalse(p.needsCharity())
+        assertFalse(p.giveCharity())
     }
 
     @Test fun saveRoundTripKeepsNestedItemsAndState() {

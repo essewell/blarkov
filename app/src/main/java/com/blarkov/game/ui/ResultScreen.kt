@@ -96,6 +96,8 @@ fun ResultScreen(data: ResultData, mood: Mood, firstLoss: Boolean, onDone: () ->
     var beat by remember { mutableIntStateOf(if (reduce) total else 0) }
     LaunchedEffect(Unit) { while (beat < total) { delay(BEAT_MS); beat++; if (beat % 2 == 0) fb.tick() } }
     val finished = beat >= total
+    // Back finishes the paper first, then leaves it: it never drops out of the game from here.
+    androidx.activity.compose.BackHandler { if (finished) onDone() else beat = total }
     val far = rememberUiBitmap("ui/title_far.webp")
     val mist = rememberUiBitmap("ui/mist.webp")
 
@@ -126,13 +128,15 @@ private fun PaperSide(d: ResultData, tasks: Int, beat: Int, firstLoss: Boolean, 
     val xp = ResultText.xp(d.xpBefore, d.xpAfter)
     val (stampColor, stampAngle) = when (r.status) {
         RaidStatus.SURVIVED -> Ink.Bottle to -4f
-        RaidStatus.RUN_THROUGH -> Ink.Pewter to 3f
+        // Pewter is 1.7 to 1 on paper; the stamp is lettered in steel so it can be read.
+        RaidStatus.RUN_THROUGH -> Ink.Steel to 3f
         else -> Ink.Oxide to -3f
     }
     Plate(modifier.semantics { contentDescription = "${r.status.label}. ${ResultText.how(r)}" }, texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(16.dp)) {
-      Box(Modifier.fillMaxSize()) {
-        if (beat >= PAPER_BEATS + tasks) Stamp(r.status.label, stampColor, Modifier.align(Alignment.BottomEnd).padding(bottom = 12.dp), stampAngle, scale = STAMP_SCALE, sound = if (r.status == RaidStatus.SURVIVED || r.status == RaidStatus.RUN_THROUGH) "extract" else "dead")
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+      Column(Modifier.fillMaxSize()) {
+        // The stamp has its own strip, so a large font pushes the rows into a scroll instead of under the ink.
+        val scroll = rememberScrollState()
+        Column(Modifier.weight(1f).fillMaxWidth().edgeFade(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (lost && firstLoss) Line(beat >= PAPER_BEATS + tasks) {
                 Plate(Modifier.padding(3.dp).rotate(0.5f), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(10.dp)) { Text(ResultText.FIRST_LOSS, style = Paper.Body) }
             }
@@ -140,7 +144,7 @@ private fun PaperSide(d: ResultData, tasks: Int, beat: Int, firstLoss: Boolean, 
             rows.forEachIndexed { i, (label, value) ->
                 Line(beat >= 2 + i) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(label, style = Paper.Label)
+                        Text(label, Modifier.weight(1f), style = Paper.Label)
                         Text(value, style = Paper.Title.copy(fontFeatureSettings = "tnum"))
                     }
                 }
@@ -172,6 +176,9 @@ private fun PaperSide(d: ResultData, tasks: Int, beat: Int, firstLoss: Boolean, 
                 }
             }
         }
+        Box(Modifier.fillMaxWidth().height(STAMP_STRIP), contentAlignment = Alignment.BottomEnd) {
+            if (beat >= PAPER_BEATS + tasks) Stamp(r.status.label, stampColor, Modifier.padding(bottom = 12.dp), stampAngle, scale = STAMP_SCALE, sound = if (r.status == RaidStatus.SURVIVED || r.status == RaidStatus.RUN_THROUGH) "extract" else "dead")
+        }
       }
     }
 }
@@ -189,6 +196,7 @@ private val CELL_MIN = 56.dp
 /** What came home lies in a tray with room to spare. */
 private const val HOME_ROWS = 3
 private const val STAMP_SCALE = 1.8f
+private val STAMP_STRIP = 80.dp
 
 @Composable
 private fun SteelSide(d: ResultData, beat: Int, modifier: Modifier) {

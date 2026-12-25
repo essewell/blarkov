@@ -66,7 +66,7 @@ import kotlinx.coroutines.withContext
 /** Soot on paper, and the second ink for what is less important (docs/SCREENS.md 2). */
 object Paper {
     val Ink1 = Ink.Soot
-    val Ink2 = Color(0xFF5A5140)
+    val Ink2 = Color(0xFF4E4636)
     val Body = Type.Body.copy(color = Ink1)
     val Small = Type.Note.copy(color = Ink2)
     val Title = Type.Title.copy(color = Ink1)
