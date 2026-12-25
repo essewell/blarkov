@@ -613,8 +613,11 @@ class Ground:
     def trunks(self, bark=None):
         """The trunk and root flare under every tree tile in the window. The crown is a canopy sprite."""
         x0, y0, x1, y1 = self.win
-        bark = mats.custom('bark', lambda g: Surf(g.mix(shade(PAL['rust_dark'], 0.34), shade(PAL['soot'], 0.8), g.noise(g.p, 24, 5)),
-                                                   g.noise(g.p, 34, 4) * 0.012, 0.08), space='world', grime=0.2, seed=5)
+        # Seen from above a trunk is a small disc: dark bark made it read as a hole, so it is paler, with grey lichen and moss.
+        bark = mats.custom('bark', lambda g: Surf(
+            g.mix(g.mix(shade(PAL['rust_dark'], 0.75), shade(PAL['pewter'], 0.5), g.noise(g.p, 24, 5)),
+                  shade(PAL['sedge'], 0.6), g.step(g.noise(g.p, 9, 4), 0.5, 0.75) * 0.6),
+            g.noise(g.p, 34, 4) * 0.012, 0.08), space='world', grime=0.2, seed=5)
         objs = []
         for ty in range(max(0, int(y0)), min(self.m.h, int(y1) + 1)):
             for tx in range(max(0, int(x0)), min(self.m.w, int(x1) + 1)):

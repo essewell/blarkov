@@ -52,14 +52,15 @@ class MapField(val map: GameMap) {
         walls.forEach(::put)
         for (p in map.props) {
             val list = if (map.indoors(p.x, p.y)) inside else out
-            val round = p.kind in ROUND_PROPS
+            val round = p.kind in ROUND_PROPS || p.kind in THIN_PROPS
+            val thin = if (p.kind in THIN_PROPS) THIN_FILL else 1f
             val sides = if (round) 8 else 4
             var px = 0f; var py = 0f
             for (i in 0..sides) {
                 // A rotated rectangle, or an octagon for barrels and posts.
                 val a = (i + 0.5f) * 2f * PI_F / sides
                 val lx: Float; val ly: Float
-                if (round) { lx = cos(a) * p.w / 2f; ly = sin(a) * p.h / 2f }
+                if (round) { lx = cos(a) * p.w / 2f * thin; ly = sin(a) * p.h / 2f * thin }
                 else { lx = (if (cos(a) > 0) 0.5f else -0.5f) * p.w * PROP_FILL; ly = (if (sin(a) > 0) 0.5f else -0.5f) * p.h * PROP_FILL }
                 val x = p.x + lx * cos(p.rot) - ly * sin(p.rot); val y = p.y + lx * sin(p.rot) + ly * cos(p.rot)
                 if (i > 0) list.edge(px, py, x, y, p.height)
@@ -112,7 +113,7 @@ class MapField(val map: GameMap) {
             val c = cos(p.rot); val s = sin(p.rot); val r = max(p.w, p.h)
             for (py in max(0, ((p.y - r) * PX).toInt()) until min(texH, ((p.y + r) * PX).toInt())) for (px in max(0, ((p.x - r) * PX).toInt()) until min(texW, ((p.x + r) * PX).toInt())) {
                 val dx = (px + 0.5f) / PX - p.x; val dy = (py + 0.5f) / PX - p.y
-                if (abs(dx * c + dy * s) < p.w * PROP_FILL / 2 && abs(-dx * s + dy * c) < p.h * PROP_FILL / 2) height[py * texW + px] = max(height[py * texW + px], p.height)
+                if (underProp(p.kind, p.w, p.h, dx * c + dy * s, -dx * s + dy * c)) height[py * texW + px] = max(height[py * texW + px], p.height)
             }
         }
         val occ = blur(FloatArray(near.size) { if (near[it] > 1.5f) 1f else 0f }, AO_RADIUS)
@@ -141,18 +142,24 @@ class MapField(val map: GameMap) {
         for (i in thin.indices) {
             val x = (i % texW + 0.5f) / PX; val y = (i / texW + 0.5f) / PX
             val tx = warpX(x, y).toInt().coerceIn(0, map.w - 1); val ty = warpY(x, y).toInt().coerceIn(0, map.h - 1)
-            if (fat[ty * map.w + tx]) wide[i] = 1f else if (map[tx, ty] == Tile.WATER) thin[i] = 1f
+            if (fat[ty * map.w + tx]) wide[i] = 1f else if (map.wet(tx, ty)) thin[i] = 1f
         }
         val a = blur(thin, WATER_FEATHER); val b = blur(wide, WATER_WIDE)
         for (i in a.indices) a[i] = max(cut(a[i], 0.3f, 0.7f), cut(b[i], 0.38f, 0.62f))
-        return blur(a, WATER_SETTLE)
+        val settled = blur(a, WATER_SETTLE)
+        // The river runs on under a bridge, but the deck is not water: it is cut off along the edge of the deck, a straight line.
+        val deck = FloatArray(texW * texH)
+        for (i in deck.indices) { val tx = i % texW / PX; val ty = i / texW / PX; val t = map[tx, ty]; if (t == Tile.BRIDGE || (t == Tile.FENCE && map.overWater(tx, ty))) deck[i] = 1f }
+        val edge = blur(deck, DECK_FEATHER)
+        for (i in settled.indices) settled[i] *= 1f - edge[i]
+        return settled
     }
 
     private fun cut(v: Float, lo: Float, hi: Float): Float { val t = ((v - lo) / (hi - lo)).coerceIn(0f, 1f); return t * t * (3f - 2f * t) }
 
     /** Water tiles in a body at least three across somewhere: the interior (all eight neighbours water) grown by two tiles, so a bump on a pond goes with the pond. */
     private fun fatWater(): BooleanArray {
-        fun wet(x: Int, y: Int) = map[x.coerceIn(0, map.w - 1), y.coerceIn(0, map.h - 1)] == Tile.WATER
+        fun wet(x: Int, y: Int) = map.wet(x.coerceIn(0, map.w - 1), y.coerceIn(0, map.h - 1))
         val inner = BooleanArray(map.w * map.h)
         for (y in 0 until map.h) for (x in 0 until map.w) inner[y * map.w + x] = (-1..1).all { dy -> (-1..1).all { dx -> wet(x + dx, y + dy) } }
         val fat = BooleanArray(map.w * map.h)
@@ -220,6 +227,7 @@ class MapField(val map: GameMap) {
         private const val AO_RADIUS = 7
         private const val WATER_FEATHER = 6   // texels, 6 of 16 to the tile: art/map/mapdata.py water_mask uses 6/16 of a tile too
         private const val WATER_SETTLE = 4
+        private const val DECK_FEATHER = 1
         private const val WATER_WIDE = 14    // 14 of 16 texels to the tile, as in mapdata.water_mask
         private const val HULL_CLEAR = 0.9f   // no water inside this share of the hull's half-size
         private const val HULL_SOFT = 0.5f    // and it comes back over this much more
@@ -227,7 +235,21 @@ class MapField(val map: GameMap) {
         private const val PROP_FILL = 0.9f
         /** Walls whose outside is open air count as outdoor edges. */
         private const val EDGE_PROBE = 0.6f
-        private val ROUND_PROPS = setOf("barrel", "lamp_post", "bollard", "rope_coil", "hand_pump")
+        private val ROUND_PROPS = setOf(
+            "barrel", "lamp_post", "bollard", "rope_coil", "hand_pump",
+            "water_tower", "cable_spool", "vat", "brazier", "stove", "tar_pot", "smoke_box", "water_butt", "tyre_pile",
+        )
+        /** Thin posts in a tile of their own: the footprint is a small round, not the tile. */
+        private val THIN_PROPS = setOf("telegraph_pole", "signpost")
+        private const val THIN_FILL = 0.4f
+
+        /** True when the point [u], [v] (tiles from the centre, along the prop's own width and depth) is under it: an ellipse for round things, a rectangle for the rest. */
+        internal fun underProp(kind: String, w: Float, h: Float, u: Float, v: Float): Boolean {
+            val hw = w * PROP_FILL / 2; val hh = h * PROP_FILL / 2
+            if (kind in THIN_PROPS) return (u * u) / (hw * hw * THIN_FILL * THIN_FILL) + (v * v) / (hh * hh * THIN_FILL * THIN_FILL) < 1f
+            if (kind in ROUND_PROPS) return (u * u) / (hw * hw) + (v * v) / (hh * hh) < 1f
+            return abs(u) < hw && abs(v) < hh
+        }
     }
 }
 

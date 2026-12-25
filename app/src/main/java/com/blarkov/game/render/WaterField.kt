@@ -59,7 +59,7 @@ class WaterField(private val map: GameMap) {
 
     /** 1 deep water, [SHALLOW] for a wade, 0 dry. */
     private fun wetness(tx: Int, ty: Int): Float = when {
-        map[tx, ty] == Tile.WATER -> 1f
+        map.wet(tx, ty) -> 1f
         map.surfaceOverrides[ty * map.w + tx] == Surface.SHALLOW_WATER -> SHALLOW
         else -> 0f
     }
