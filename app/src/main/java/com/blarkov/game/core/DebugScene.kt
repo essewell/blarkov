@@ -33,6 +33,8 @@ data class DebugScene(
     val perf: Boolean = false,
     /** Loot scene only: how many of the box's items are already found; the rest are still being searched for. */
     val revealed: Int? = null,
+    /** Raid scenes: the Lockkeeper and his two hands walk, as in a raid the radio called. */
+    val keeper: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_SEED = 7
@@ -40,7 +42,7 @@ data class DebugScene(
         const val MAX_RSCALE = 2f
 
         /**
-         * Reads intent extras (`scene`, `mood`, `seed`, `x`, `y`, `rscale`, `god`, `auto`, `perf`, `revealed`). Returns null when there is
+         * Reads intent extras (`scene`, `mood`, `seed`, `x`, `y`, `rscale`, `god`, `auto`, `perf`, `revealed`, `keeper`). Returns null when there is
          * no `scene` extra (a normal launch). Throws [IllegalArgumentException] with a readable message for a bad value, so
          * a typo in a test script is caught instead of silently opening the wrong thing.
          */
@@ -60,7 +62,7 @@ data class DebugScene(
             require(revealed == null || revealed >= 0) { "revealed $revealed is below 0" }
             return DebugScene(
                 scene, mood, number(extras, "seed")?.toInt() ?: DEFAULT_SEED, x, y, rscale,
-                flag(extras, "god"), flag(extras, "auto"), flag(extras, "perf"), revealed,
+                flag(extras, "god"), flag(extras, "auto"), flag(extras, "perf"), revealed, flag(extras, "keeper"),
             )
         }
 
@@ -102,6 +104,7 @@ object DebugSetup {
         val w = Spawner.newRaid(map, player, rng)
         w.mood = scene.mood
         w.godMode = scene.god
+        if (scene.keeper && !w.keeperOut) { w.keeperOut = true; Lockkeeper.spawn(w) }
 
         val (wantX, wantY) = when {
             scene.x != null && scene.y != null -> scene.x to scene.y
