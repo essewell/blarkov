@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
         val start = when {
             scene == null -> loadProfile()
             scene.scene.inRaid -> Profile.fresh()
+            intent.getStringExtra("profile") == "empty" -> SampleProfile.empty(map, scene.seed)
             else -> SampleProfile.build(map, scene.seed)
         }
         game = GameState(start, map, persist, prefs()) { p -> if (persist) prefs().edit().putString("profile", ProfileCodec.encode(p)).apply() }

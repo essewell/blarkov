@@ -26,7 +26,7 @@ One screen uses at most three, plus the picture. **No plate covers more than 45%
 | Enamel | the Authority says so | headings, HUD, the primary button, notices | Chalk |
 | Steel | a tray you put things in | every item grid and slot | Chalk on tags |
 | Timber | a counter, a shelf: somebody's place | trader counter, station foot, deploy table | Chalk, on a plate or tag only |
-| Paper | written down | tasks, prices, forecast, result, chart, credits | Soot `#14181A`; second ink `#5A5140` |
+| Paper | written down | tasks, prices, forecast, result, chart, credits | Soot `#14181A`; second ink `#4E4636` (the first, `#5A5140`, was 4.3 to 1 on the darkest paper) |
 | Brass | a small label you can turn or press | tabs, counts, level tags | Soot |
 | Cloth | yours | under your own loadout | Chalk on tags |
 | Oxide | wrong, dangerous, or cannot be undone | errors, Fire, "Leave the raid", "Start over" | Chalk, always with a glyph |

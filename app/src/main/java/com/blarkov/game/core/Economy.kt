@@ -185,11 +185,13 @@ class Profile {
         return !hasGun && roubles < 15_000
     }
 
-    fun giveCharity() {
-        if (!needsCharity()) return
+    /** True when it gave the kit; the deploy screen says so. */
+    fun giveCharity(): Boolean {
+        if (!needsCharity()) return false
         loadout.pickUp(ItemStack.loadedWeapon(Catalog.P9, Catalog.A9_FMJ))
         loadout.pickUp(ItemStack(Catalog.A9_FMJ, 24))
         loadout.pickUp(ItemStack(Catalog.BANDAGE))
+        return true
     }
 
     companion object {

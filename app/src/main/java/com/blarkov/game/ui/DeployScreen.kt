@@ -91,6 +91,8 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
     val warnings = DeployInfo.warnings(p)
     val kg = e.totalWeight()
     var going by remember { mutableStateOf(false) }
+    // No gun anywhere and next to no money would leave nothing to go in with: Gravik lends a pistol once it is needed.
+    LaunchedEffect(Unit) { if (p.giveCharity()) { game.changed(); notices.say(Words.CHARITY) } }
     val close = remember { Animatable(0f) }
     LaunchedEffect(going) {
         if (!going) return@LaunchedEffect

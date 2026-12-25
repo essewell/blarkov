@@ -125,4 +125,6 @@ object Words {
     }
     /** Shown on the result screen when the first raid was lost and the gear came back. */
     const val GEAR_RETURNED = "Gravik fished your things out. He won't again."
+    /** Said on the deploy screen when a player with no gun and no money is lent a pistol, so there is always a way on. */
+    const val CHARITY = "Gravik left a pistol, 24 rounds and a bandage at your door."
 }

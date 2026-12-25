@@ -33,7 +33,7 @@ object HudRules {
 
     fun lastMinutes(h: HudState) = h.timeLeft in 1..LAST_SECONDS
 
-    fun clock(seconds: Int): String = "%02d:%02d".format(seconds.coerceAtLeast(0) / 60, seconds.coerceAtLeast(0) % 60)
+    fun clock(seconds: Int): String = "%02d:%02d".format(java.util.Locale.ROOT, seconds.coerceAtLeast(0) / 60, seconds.coerceAtLeast(0) % 60)
 
     /** The exit nearest to the player, or null with none. */
     fun nearestExit(exits: List<ExitMark>): ExitMark? = exits.minByOrNull { it.tiles }

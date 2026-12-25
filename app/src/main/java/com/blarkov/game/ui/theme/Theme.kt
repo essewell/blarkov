@@ -5,7 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -16,6 +19,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.blarkov.game.R
 
 /** Art bible section 9. Signal is for extraction and the one primary action only; Arterial is for injury only. */
@@ -27,6 +32,8 @@ object Ink {
     /** Pewter for text on dark plates: 3.4 to 1 became 5.6 to 1. Pewter itself stays for rules and borders. */
     val PewterLight = Color(0xFFB4BABA)
     val Oxide = Color(0xFF8A4B35)
+    /** Oxide for text on dark plates: Oxide itself is 1.5 to 1 there. Surfaces stay Oxide. */
+    val OxideLight = Color(0xFFE8A184)
     val Signal = Color(0xFFD8D23A)
     val Arterial = Color(0xFF9E1B1E)
     val Steel = Color(0xFF3B4244)
@@ -93,5 +100,9 @@ fun ProvideFeedback(extra: Feedback = Feedback(), vibrate: Boolean = true, conte
 @Composable
 fun rememberReduceMotion(): Boolean {
     val ctx = LocalContext.current
-    return remember { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    fun off() = Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    var reduce by remember { mutableStateOf(off()) }
+    // The switch lives in system settings, so it can only change while the game is in the background.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { reduce = off() }
+    return reduce
 }

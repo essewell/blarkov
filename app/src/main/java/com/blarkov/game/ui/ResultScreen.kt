@@ -120,7 +120,8 @@ private fun PaperSide(d: ResultData, tasks: Int, beat: Int, firstLoss: Boolean, 
     val xp = ResultText.xp(d.xpBefore, d.xpAfter)
     val (stampColor, stampAngle) = when (r.status) {
         RaidStatus.SURVIVED -> Ink.Bottle to -4f
-        RaidStatus.RUN_THROUGH -> Ink.Pewter to 3f
+        // Pewter is 1.7 to 1 on paper; the stamp is lettered in steel so it can be read.
+        RaidStatus.RUN_THROUGH -> Ink.Steel to 3f
         else -> Ink.Oxide to -3f
     }
     Plate(modifier.semantics { contentDescription = "${r.status.label}. ${ResultText.how(r)}" }, texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(16.dp)) {
@@ -134,7 +135,7 @@ private fun PaperSide(d: ResultData, tasks: Int, beat: Int, firstLoss: Boolean, 
             rows.forEachIndexed { i, (label, value) ->
                 Line(beat >= 2 + i) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(label, style = Paper.Label)
+                        Text(label, Modifier.weight(1f), style = Paper.Label)
                         Text(value, style = Paper.Title.copy(fontFeatureSettings = "tnum"))
                     }
                 }

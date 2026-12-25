@@ -59,6 +59,7 @@ import com.blarkov.game.ui.theme.LocalFeedback
 import com.blarkov.game.ui.theme.LocalNotices
 import com.blarkov.game.ui.theme.NoticeStrip
 import com.blarkov.game.ui.theme.Plate
+import com.blarkov.game.ui.theme.PressGate
 import com.blarkov.game.ui.theme.Tex
 import com.blarkov.game.ui.theme.TideGauge
 import com.blarkov.game.ui.theme.Type
@@ -80,10 +81,11 @@ fun IconKey(
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val fb = LocalFeedback.current
+    val gate = remember { PressGate() }
     Plate(
         modifier.size(size).offset(y = if (pressed) 2.dp else 0.dp)
             .semantics { contentDescription = description; role = Role.Button }
-            .clickable(interactionSource = src, indication = null, enabled = enabled) { fb.tick(); onClick() },
+            .clickable(interactionSource = src, indication = null, enabled = enabled) { if (gate.pass()) { fb.tick(); onClick() } },
         texture = texture, fixings = false, pressed = pressed, contentPadding = PaddingValues(0.dp),
     ) { Glyph(glyph, Modifier.align(Alignment.Center).rotate(turn), size = 26.dp, tint = if (enabled) Ink.Chalk else Ink.Pewter) }
 }
@@ -97,10 +99,11 @@ fun PlateKey(
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val fb = LocalFeedback.current
+    val gate = remember { PressGate() }
     Plate(
         modifier.height(height).offset(y = if (pressed) 2.dp else 0.dp)
             .semantics { role = Role.Button }
-            .clickable(interactionSource = src, indication = null, enabled = enabled) { fb.thunk(); onClick() },
+            .clickable(interactionSource = src, indication = null, enabled = enabled) { if (gate.pass()) { fb.thunk(); onClick() } },
         texture = texture, fixings = false, pressed = pressed, contentPadding = PaddingValues(horizontal = 14.dp),
     ) {
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
