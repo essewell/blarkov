@@ -113,6 +113,33 @@ class StashOpsTest {
         assertTrue(plan.label.startsWith("Sell ${plan.count} for "))
     }
 
+    private fun fir(d: com.blarkov.game.core.ItemDef, n: Int = 1) = ItemStack(d, n).also { it.foundInRaid = true }
+
+    @Test fun sellingBelowWhatATaskNeedsAsksFirst() {
+        val p = Profile()
+        com.blarkov.game.core.Tasks.accept(p, "t_bandage")   // wants three found bandages
+        val have = List(4) { fir(Catalog.BANDAGE) }.onEach { p.stash.add(it) }
+        assertFalse("one is spare", SellPlan.neededByTask(p, have[0]))
+        assertTrue("the second is not", SellPlan.neededByTask(p, have[1], listOf(have[0])))
+        assertTrue(SellPlan.of(p, Traders.MIRA, have.take(2)).needsAsking)
+        assertFalse(SellPlan.neededByTask(p, ItemStack(Catalog.BANDAGE)))
+    }
+
+    @Test fun aRefusedSortPutsEveryRoundBack() {
+        var refused = 0
+        for (seed in 1..60) {
+            val rng = kotlin.random.Random(seed); val p = Profile()
+            repeat(6) { p.stash.placeAt(ItemStack(Catalog.A9_FMJ, 40), it, 0) }
+            // Every gap gets something, so the stash is as full as it goes and packing big things first need not work out.
+            val kinds = listOf(Catalog.BAG_RAID, Catalog.VEST_SOFT, Catalog.STRELOK, Catalog.RIG_CHEST, Catalog.VK74, Catalog.WATCH)
+            for (y in 0 until p.stash.h) for (x in 0 until p.stash.w) kinds.shuffled(rng).sortedBy { it === Catalog.WATCH }.any { p.stash.placeAt(ItemStack(it).also { s -> s.rotated = rng.nextBoolean() }, x, y) }
+            fun picture() = p.stash.items.map { listOf(it.stack.uid, it.stack.count, it.stack.rotated, it.x, it.y) }
+            val before = picture()
+            if (!StashOps.sort(p)) { refused++; assertEquals("seed $seed", before, picture()) }
+        }
+        assertTrue("no stash was awkward enough to refuse", refused > 0)
+    }
+
     @Test fun anItemAnActiveTaskStillWantsAsksFirst() {
         val p = SampleProfile.build(Brackwater.build(), 1)
         val wanted = p.stash.items.map { it.stack }.filter { SellPlan.neededByTask(p, it) }

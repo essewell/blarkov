@@ -98,6 +98,9 @@ object Tasks {
     private const val LOCKKEEPER = "The Lockkeeper"
     private const val HEAVY_KG = 35f
 
+    /** Stands among the filled orders, and is saved and cleared with them: the player killed a Wader who had given up, and Mira settles nothing until the next raid. */
+    internal const val MIRA_HEARD = "mira_heard"
+
     private fun hand(id: String, n: Int) = Objective.HandIn(id, n)
     private fun items(vararg p: Pair<String, Int>) = p.toList()
 
@@ -130,8 +133,8 @@ object Tasks {
             "Empty, then. I am glad and sorry in equal parts. The rig was somebody's."),
         TaskDef("t_eel", "broker", "Eelman's due", listOf(Objective.LeaveWith(EEL_PUNT, "v_eelskins", 2, "Leave by Eelman's Punt with 2 Bundles of eel skins")),
             Reward(marks = 12_000, items = items("bag_day" to 1)),
-            "The Eelman takes his fee in skins, and I take mine from what is left. Carry two bundles to his Punt and leave that way.",
-            "Two bundles, and the Punt. He counts them himself.",
+            "The Eelman wants 7,000 mk for the crossing, and I want him sweetened. Carry the marks and two bundles of eel skins to his Punt and leave that way.",
+            "Two bundles, 7,000 mk in your bag, and the Punt. He counts both himself.",
             "He was satisfied. That is rarer than you think. The pack is for the trouble."),
         TaskDef("t_office", "broker", "Double entry", listOf(hand("v_ledger", 2)),
             Reward(marks = 15_000, items = items("k_dorm104" to 1)),
@@ -166,8 +169,11 @@ object Tasks {
             Reward(items = items("w_kestrel" to 1, "ar_heavy" to 1), lore = "last_page"),
             "He still keeps the sluices for people who are not coming back. Put him down and bring me his Tide book.",
             "The Lockkeeper walks, he never runs. Bring the book, and be alive to carry it.",
-            "So the tide has turned. The Kestrel and the plates are the Authority's last gift. The last page is mine to keep, and now yours."),
+            "So the tide has turned. The Kestrel and the plates are the Authority's last gift. His last page is yours too: \"Nobody came to relieve me, so I keep the sluices until somebody does.\""),
     )
+
+    /** Does any task ask for [def] to be brought or carried out? */
+    fun wants(def: ItemDef): Boolean = all.any { t -> t.objectives.any { (it is Objective.HandIn && it.itemId == def.id) || (it is Objective.LeaveWith && it.itemId == def.id) } }
 
     private val byId = all.associateBy { it.id }
     fun get(id: String): TaskDef? = byId[id]
@@ -217,6 +223,7 @@ object Tasks {
         val st = p.taskLog.state(id) ?: return "You have not taken that one."
         if (st.status == TaskStatus.DONE) return "Already settled."
         if (!isMet(p, def)) return "Not finished yet."
+        if (def.traderId == "mira" && MIRA_HEARD in p.taskLog.filledOrders) return "Mira heard about the Wader. Not until you have been out again."
         val prizes = def.reward.items.flatMap { (itemId, n) -> reward(itemId, n) }
         // Hand in first, so the room the items leave can hold the prizes; if the stash cannot take them, every stack goes back as it was.
         val undo = (listOf(p.stash) + p.loadout.carryGrids(true)).map { it.snapshot() }
@@ -249,8 +256,8 @@ object Tasks {
             if (st.status != TaskStatus.ACTIVE) continue
             val def = byId[st.id] ?: continue
             if (log.goodwillLost && def.traderId == "mira") continue // she heard what happened to the Wader
-            val before = def.objectives.indices.map { progress(p, def, it) }
-            val wasReady = isMet(p, def)
+            val before = def.objectives.mapIndexed { i, o -> if (o is Objective.HandIn) minOf(o.target, Catalog.get(o.itemId).let { p.countFir(it) + (p.carriedFir[it] ?: 0) }) else progress(p, def, i) }
+            val wasReady = def.objectives.indices.all { before[it] >= def.objectives[it].target }
             def.objectives.forEachIndexed { i, o ->
                 if (o is Objective.HandIn) return@forEachIndexed
                 if (alive || o.keepsOnDeath) st.progress[i] = minOf(o.target, st.progress[i] + gained(o, log, alive, carried))
@@ -260,7 +267,8 @@ object Tasks {
             val start = changes.size
             def.objectives.forEachIndexed { i, o ->
                 val after = if (o is Objective.HandIn) minOf(o.target, p.countFir(Catalog.get(o.itemId)) + carriedFir(carried, o.itemId)) else progress(p, def, i)
-                if (after != before[i]) changes += TaskChange(def.id, def.title, o.text, before[i], after, o.target, ready)
+                // Less than before is a hand-in lost with the kit: the result lists what was lost, this is about what was done.
+                if (after > before[i]) changes += TaskChange(def.id, def.title, o.text, before[i], after, o.target, ready)
             }
             if (ready && !wasReady && changes.size == start) {
                 val o = def.objectives.last()
@@ -299,7 +307,7 @@ object Tasks {
 
     /** What [traderId] wants this raid cycle, or null if orders are not open or it is filled. Same answer until the next raid. */
     fun standingOrder(p: Profile, traderId: String): StandingOrder? {
-        if (!ordersOpen(p) || traderId in p.taskLog.filledOrders) return null
+        if (!ordersOpen(p) || traderId in p.taskLog.filledOrders || (traderId == "mira" && MIRA_HEARD in p.taskLog.filledOrders)) return null
         val rng = Random(p.raids * 7919 + traderId.hashCode())
         val pool = Catalog.all.filter { it.category == Category.BARTER && it.weight <= ORDER_MAX_WEIGHT }
         val item = pool[rng.nextInt(pool.size)]

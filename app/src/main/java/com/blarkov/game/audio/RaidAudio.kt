@@ -256,6 +256,12 @@ class RaidAudio(
 
     internal fun soundReady() = out.ready()
 
+    /** The first open-air tile with [surface] underfoot, for the weather drill. */
+    internal fun spotOn(w: World, surface: Surface): FloatArray? {
+        for (ty in 0 until w.map.h) for (tx in 0 until w.map.w) if (!w.map.indoors(tx + 0.5f, ty + 0.5f) && w.map.surfaceAt(tx + 0.5f, ty + 0.5f) == surface) return floatArrayOf(tx + 0.5f, ty + 0.5f)
+        return null
+    }
+
     /** The first tile of the map that [Place.classify] calls [place], for the weather drill; null when the map has none. */
     internal fun spotFor(w: World, place: Place): FloatArray? {
         for (ty in 0 until w.map.h) for (tx in 0 until w.map.w) if (Place.classify(w.map, tx + 0.5f, ty + 0.5f) == place) return floatArrayOf(tx + 0.5f, ty + 0.5f)
@@ -671,7 +677,8 @@ class RaidAudio(
         if (breathVoice != 0) out.stop(breathVoice, 0.5f)
         if (extractVoice != 0) out.stop(extractVoice, 0.2f)
         for (id in healVoices.values) out.stop(id, 0.2f)
-        out.stopMusic(1f)
+        // Once the raid has ended its music is the way out or the death: it plays on over the result.
+        if (!endedPlayed) out.stopMusic(1f)
         out.reverb(ReverbPreset.ESTUARY, 0.5f)
     }
 

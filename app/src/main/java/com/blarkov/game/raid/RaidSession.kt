@@ -203,6 +203,8 @@ class RaidSession(
     private val onLost: () -> Unit = {},
     /** Debug: follows a raid that plays itself, see [RunWatch]. */
     val watch: RunWatch? = null,
+    /** The radio told which of the exits that open by chance are open. Without it the player has to go and look. */
+    private val exitsKnown: Boolean = true,
 ) {
     private val coachAi: Coach? = if (world.firstRaid) Coach(hints) else null
     val input = InputState()
@@ -215,12 +217,16 @@ class RaidSession(
     private var invOpen = false
     private var hudTimer = 0f
     private var lootVersion = 0
+    private var lootMark = 0
+    private val seenExits = HashSet<String>()
     private var lootDirty = true
     private val messages = ArrayDeque<Pair<String, Float>>()
     private var ended = false
     private var lostTold = false
     /** Set from the UI thread: the pause menu stands the raid still. The renderer keeps drawing. */
     @Volatile var paused = false
+    /** Set from the UI thread: the chart hides the picture, so nothing has to be drawn while the raid goes on. */
+    @Volatile var covered = false
     @Volatile private var leaving = false
     private val tickKnown = HashMap<String, Int>()
     private val liveTicks = ArrayList<Pair<TaskTick, Float>>()
@@ -327,6 +333,7 @@ class RaidSession(
         val wep = p.weapon
         val spec = wep?.def?.weapon
         val near = w.nearestInteractable()
+        if (!exitsKnown) for (e in w.map.extracts) if (hypot(e.cx - p.x, e.cy - p.y) < EXIT_SEEN_TILES) seenExits += e.id
         _hud.value = HudState(
             timeLeft = w.timeLeft.toInt(),
             timeTotal = w.raidLength.toInt().coerceAtLeast(1),
@@ -392,6 +399,7 @@ class RaidSession(
     }
 
     private fun exitState(w: World, e: com.blarkov.game.core.ExtractDef) = when {
+        e.kind == ExtractKind.CHANCE && !exitsKnown && e.id !in seenExits -> "not known"
         w.extractActive[e.id] != true -> "closed"
         e.kind == ExtractKind.POWER && !w.powerOn -> "needs power"
         e.kind == ExtractKind.PAID && e.id !in w.extractPaid -> Words.marks(e.cost)
@@ -411,14 +419,15 @@ class RaidSession(
             value = p.equipment.totalValue(),
             atRisk = p.equipment.valueAtRisk(),
         )
-        lootVersion++
         val worth = HashMap<Long, Int>()
-        fun note(s: ItemStack) { worth[s.uid] = s.totalValue(); s.grid?.items?.forEach { note(it.stack) } }
+        // The stacks are live and compare as themselves, so what can change inside one is summed up here.
+        var mark = 0
+        fun note(s: ItemStack) { worth[s.uid] = s.totalValue(); mark = 31 * mark + listOf(s.uid, s.magCount, s.magAmmo?.id, s.durability, s.modeIndex, s.foundInRaid).hashCode(); s.grid?.items?.forEach { note(it.stack) } }
         p.equipment.allStacks().forEach(::note)
         box?.let { w.visibleItems(it).forEach { pl -> note(pl.stack) } }
         body?.equipment?.allStacks()?.forEach(::note)
         val notice = messages.lastOrNull()?.first
-        _loot.value = when {
+        val next = when {
             box != null -> LootState(
                 version = lootVersion, notice = notice, title = box.kind.label, searching = !box.fullySearched,
                 containerW = box.grid.w, containerH = box.grid.h,
@@ -439,6 +448,10 @@ class RaidSession(
             )
             else -> LootState(version = lootVersion, notice = notice, title = "Inventory", player = playerInv, worth = worth)
         }
+        // This runs 15 times a second while a box is open; the panel is drawn again only when it has something new to show.
+        if (next == _loot.value && mark == lootMark) return
+        lootMark = mark
+        _loot.value = next.copy(version = ++lootVersion)
     }
 
     /** Takes it from the box or body if it is there, then puts it in the slot, sending what was worn to the bags. A refusal says why. */
@@ -530,5 +543,5 @@ class RaidSession(
 
     fun interactable(): Interactable? = world.nearestInteractable()
 
-    private companion object { const val DEATH_LINGER_SEC = 2.6f; const val SLOW_SEC = 0.4f; const val TICK_SEC = 5f }
+    private companion object { const val DEATH_LINGER_SEC = 2.6f; const val SLOW_SEC = 0.4f; const val TICK_SEC = 5f; const val EXIT_SEEN_TILES = 12f }
 }
