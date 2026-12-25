@@ -256,6 +256,12 @@ class RaidAudio(
 
     internal fun soundReady() = out.ready()
 
+    /** The first open-air tile with [surface] underfoot, for the weather drill. */
+    internal fun spotOn(w: World, surface: Surface): FloatArray? {
+        for (ty in 0 until w.map.h) for (tx in 0 until w.map.w) if (!w.map.indoors(tx + 0.5f, ty + 0.5f) && w.map.surfaceAt(tx + 0.5f, ty + 0.5f) == surface) return floatArrayOf(tx + 0.5f, ty + 0.5f)
+        return null
+    }
+
     /** The first tile of the map that [Place.classify] calls [place], for the weather drill; null when the map has none. */
     internal fun spotFor(w: World, place: Place): FloatArray? {
         for (ty in 0 until w.map.h) for (tx in 0 until w.map.w) if (Place.classify(w.map, tx + 0.5f, ty + 0.5f) == place) return floatArrayOf(tx + 0.5f, ty + 0.5f)
