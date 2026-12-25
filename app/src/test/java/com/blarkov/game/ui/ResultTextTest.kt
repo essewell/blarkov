@@ -72,4 +72,12 @@ class ResultTextTest {
         assertEquals(0f, up.fracBefore, 0f)
         assertTrue(up.fracAfter > 0f && up.fracAfter < 0.2f)
     }
+
+    @Test fun everyThingIsLaidOutBeforeTheCountingStops() {
+        fun things(n: Int, lockbox: Boolean = false) = List(n) { HomeItem("m_kit", "Medkit", 1, 0.4f, 100, false, lockbox) }
+        val dead = ResultData(result(RaidStatus.KIA), home = things(2, lockbox = true), lost = things(11), xpBefore = 0, xpAfter = 0)
+        assertTrue(thingBeat(2 + 11 - 1) <= lastBeat(dead, tasks = 0))
+        val full = ResultData(result(RaidStatus.SURVIVED), home = things(60), lost = emptyList(), xpBefore = 0, xpAfter = 0)
+        assertTrue(thingBeat(60 - 1) <= lastBeat(full, tasks = 0))
+    }
 }

@@ -21,6 +21,8 @@ adb() { bash tools/emu.sh adb "$@" < /dev/null; }
 courses=$2
 [ "$courses" != all ] || courses=$(grep -oE '"[a-z_]+", [0-9]+, (OUT|setOf)|byExit\("[a-z]+", [0-9]' app/src/main/java/com/blarkov/game/core/Courses.kt | sed -E 's/byExit\("/"exit_/; s/^"([a-z_]+)".*/\1/')
 
+memory() { echo "$1 (KB): $(adb shell dumpsys meminfo "$PKG" | grep -E 'Native Heap:|Java Heap:|TOTAL PSS' | awk '{ printf "%s %s %s  ", $1, $2, $3 }')"; }
+
 play() {
   local course=$1 out=$3 bad=0 end=""
   mkdir -p "$out"; rm -f "$out"/*.png "$out"/*.txt "$out"/run.log
@@ -28,23 +30,32 @@ play() {
   adb shell am force-stop "$PKG"
   # shellcheck disable=SC2086
   adb shell am start -W -n "$PKG/com.blarkov.game.MainActivity" --es course "$course" --ef speed "$SPEED" $EXTRA > /dev/null
-  local n=0 from=$SECONDS seen=0
+  local n=0 from=$SECONDS seen=0 mem=0
   while [ $((SECONDS - from)) -lt "$MAX_WAIT_S" ]; do
     adb logcat -d -T "$since" -s BlarkovRun:I AndroidRuntime:E -v raw > "$out/run.log" 2>/dev/null
     # One picture per new moment; when several came at once the latest is the one on screen.
     local now; now=$(grep -c '^MOMENT' "$out/run.log")
     if [ "$now" -gt "$seen" ]; then
+      # The first moment can come while the loading card still covers the raid: wait for the raid, or for the next moment.
+      if [ $seen = 0 ]; then
+        for _ in $(seq 60); do
+          [ -z "$(adb logcat -d -T "$since" -s BlarkovGl:I -v raw | grep 'faded in')" ] || break
+          [ "$(adb logcat -d -T "$since" -s BlarkovRun:I -v raw | grep -c '^MOMENT')" = "$now" ] || break
+          sleep 0.5
+        done
+      fi
       seen=$now; n=$((n + 1))
       bash tools/emu.sh shot "$out/$(printf %02d $n)-$(grep '^MOMENT' "$out/run.log" | tail -1 | cut -d' ' -f2).png"
     fi
     grep -q '^RESULT' "$out/run.log" && break
+    if [ $((SECONDS - from)) -ge $mem ]; then mem=$((SECONDS - from + 20)); memory "during the raid, $((SECONDS - from)) s in" >> "$out/memory.txt"; fi
     [ -n "$(adb shell pidof "$PKG" | tr -d '\r')" ] || { echo "  the app is gone"; bad=1; break; }
     sleep 0.5
   done
   sleep 3; bash tools/emu.sh shot "$out/99-result.png"
   adb logcat -d -T "$since" -v time > "$out/logcat.txt"
   adb logcat -b events -d -T "$since" -v time | grep -E "am_(anr|crash|kill).*$PKG[],]" > "$out/system.txt"
-  adb shell dumpsys meminfo "$PKG" | grep -E 'TOTAL PSS|Native Heap|Java Heap|Graphics' | head -5 > "$out/memory.txt"
+  memory "after the raid" >> "$out/memory.txt"
   end=$(grep '^RESULT' "$out/run.log" | tail -1)
   [ -n "$end" ] || { echo "  never ended"; bad=1; }
   grep -E '^(WRONG|VERDICT)' "$out/run.log" && grep -q '^WRONG\|^VERDICT not' "$out/run.log" && bad=1

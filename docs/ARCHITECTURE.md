@@ -143,12 +143,12 @@ Debug scenes never read or write the player's real save.
 
 ```
 am start -n <package>/com.blarkov.game.MainActivity --es scene <name> [--es mood lowtide|rain|fret|lastlight|deadwater]
-   [--ei seed N] [--ef x X --ef y Y] [--ef rscale 0.5] [--ez god true] [--ez auto true] [--ez perf true] [--ez keeper true] [--ei revealed N] [--es result got|early|lost|left]
+   [--ei seed N] [--ef x X --ef y Y] [--ef rscale 0.5] [--ez god true] [--ez auto true] [--ez perf true] [--ez keeper true] [--ei revealed N] [--ez body true] [--es result got|early|lost|left]
 ```
 
 Scenes: `title`, `hideout`, `stash`, `traders`, `raid`, `loot`, `map`, `death`, `extract`, `result`, `lineup`, `deploy`, `tasks`, `settings`, `chart`. `auto` lets a bot play the player: it loots, fights and extracts, for full unattended raids. A screenshot scene must look the same twice for the same seed. `--es result` picks which outcome the `result` scene shows.
 
-**Whole raids** play themselves as courses (`core/Courses.kt`: a staged raid, orders for the `Autopilot`, and how it must end). `CoursesTest` plays every course without a phone; `bash tools/play.sh <course|all> [folder]` plays the same course on the test phone, takes a picture at every moment, saves the log and says how it ended. By hand: `--es course fight [--ef speed 10]` (`speed` makes the emulator keep up; marked moments play at normal speed). `RunWatch` reports on log tag `BlarkovRun`: what happened, everybody stuck in a wall or walking on the spot, orders that could not be done, everything carried in and out, and the save after the raid. `--ez pilot true` without a scene lets the autopilot play raids on the real save of a debug build.
+**Whole raids** play themselves as courses (`core/Courses.kt`: a staged raid, orders for the `Autopilot`, and how it must end). `CoursesTest` plays every course without a phone; `bash tools/play.sh <course|all> [folder]` plays the same course on the test phone, takes a picture at every moment, saves the log and says how it ended. By hand: `--es course fight [--ef speed 10]` (`speed` makes the emulator keep up; marked moments play at normal speed). `RunWatch` reports on log tag `BlarkovRun`: what happened, everybody stuck in a wall or walking on the spot, orders that could not be done, everything carried in and out, and the save after the raid. `--ez pilot true` without a scene lets the autopilot play raids on the real save of a debug build. At 10 times speed the emulator can show black ground for about a second after a long walk: it uploads one map picture per frame and draws only 5 frames a second.
 
 Build a private copy for testing with `./gradlew assembleDebug -PappSuffix=.yourname`. Never install over `com.blarkov.game`.
 

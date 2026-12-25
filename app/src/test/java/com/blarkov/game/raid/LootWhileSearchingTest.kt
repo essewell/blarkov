@@ -6,6 +6,7 @@ import com.blarkov.game.core.Catalog
 import com.blarkov.game.core.DebugScene
 import com.blarkov.game.core.DebugSetup
 import com.blarkov.game.core.Faction
+import com.blarkov.game.core.ItemStack
 import com.blarkov.game.core.Slot
 import com.blarkov.game.core.Spawner
 import org.junit.Assert.assertEquals
@@ -14,6 +15,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 
 /** Moving loot out of a box that is still being searched: what fits moves, what does not says why. */
 class LootWhileSearchingTest {
@@ -118,6 +120,53 @@ class LootWhileSearchingTest {
         repeat(3) { s.run(Cmd.Take(rifle)) }
         repeat(6) { s.step(1f / 60f) } // the HUD is brought up to date 15 times a second
         assertEquals(listOf("No room"), s.hud.value.messages)
+    }
+
+    /** Every thing in the raid by name, with what lies inside bags and the rounds in magazines. */
+    private fun RaidSession.everything(): Map<String, Int> {
+        val n = HashMap<String, Int>()
+        fun count(st: ItemStack) {
+            n.merge(st.def.id, st.count, Int::plus)
+            st.magAmmo?.let { if (st.magCount > 0) n.merge(it.id, st.magCount, Int::plus) }
+            st.grid?.items?.forEach { count(it.stack) }
+        }
+        for (a in world.actors) { for (s in Slot.values()) a.equipment[s]?.let(::count); for (g in listOf(a.equipment.pockets, a.equipment.secure)) g.items.forEach { count(it.stack) } }
+        for (b in world.boxes) b.grid.items.forEach { count(it.stack) }
+        return n
+    }
+
+    /** Hundreds of moves in any order, stale ones too (a tap on a thing that is no longer there), over a box and over a body. */
+    @Test
+    fun noOrderOfMovesDoublesOrLosesAThing() {
+        for (body in listOf(false, true)) for (seed in 1..40) {
+            val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
+            Spawner.starterKit().forEach { player.equipment.pickUp(it) }
+            val scene = DebugScene.parse(mapOf("scene" to "loot", "revealed" to 1, "god" to true, "body" to body, "seed" to seed))!!
+            val s = RaidSession(map, player, world = DebugSetup.raidWorld(scene, map, player), onEnd = {})
+            val w = s.world; val open = w.openBody
+            if (body) assertFalse("a dead Runner is open", open!!.alive)
+            w.actors.removeAll { it !== player && it !== open }
+            val before = s.everything()
+            val rng = Random(seed)
+            val seen = LinkedHashSet<ItemStack>()
+            var moved = 0; var mine = player.equipment.allStacks()
+            repeat(300) { move ->
+                seen += player.equipment.allStacks(); w.openBox?.let { seen += w.visibleItems(it).map { i -> i.stack } }; open?.let { seen += it.equipment.allStacks() }
+                val a = seen.random(rng); val b = seen.random(rng)
+                val c = when (rng.nextInt(7)) {
+                    0, 1 -> Cmd.Take(a)
+                    2 -> Cmd.Put(a)
+                    3 -> Cmd.Secure(a)
+                    4 -> Cmd.Merge(a, b)
+                    5 -> Cmd.Equip(a, Slot.values().random(rng))
+                    else -> Cmd.Place(a, listOf("Rig", "Pockets", "Backpack", "Secure").random(rng), rng.nextInt(5), rng.nextInt(4), rng.nextBoolean())
+                }
+                s.run(c)
+                assertEquals("body $body seed $seed move $move ${c.javaClass.simpleName} ${a.def.id} / ${b.def.id}", before, s.everything())
+                val now = player.equipment.allStacks(); if (now != mine) moved++; mine = now
+            }
+            assertTrue("only $moved of the moves did anything", moved > 10)
+        }
     }
 
     private fun RaidSession.loot() = world.visibleItems(box()).map { it.stack }

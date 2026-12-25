@@ -72,6 +72,13 @@ import kotlinx.coroutines.delay
 private const val BEAT_MS = 80L
 private const val MAX_ITEM_BEATS = 40
 private const val PAPER_BEATS = 8
+
+/** The beat on which thing number [n] is laid out, and the last beat: every thing must have its turn before the counting stops. */
+internal fun thingBeat(n: Int) = PAPER_BEATS / 2 + minOf(n, MAX_ITEM_BEATS)
+internal fun lastBeat(d: ResultData, tasks: Int): Int {
+    val things = if (ResultText.lost(d.result)) d.home.count { it.lockbox } + minOf(d.lost.size, MAX_LOST_ROWS) else d.home.size
+    return PAPER_BEATS + tasks + minOf(things, MAX_ITEM_BEATS) + 2
+}
 private val FOOT_KEY_H = 64.dp
 
 /**
@@ -84,9 +91,8 @@ fun ResultScreen(data: ResultData, mood: Mood, firstLoss: Boolean, onDone: () ->
     val lost = ResultText.lost(r)
     val reduce = rememberReduceMotion()
     val fb = LocalFeedback.current
-    val itemCount = (if (lost) data.home.filter { it.lockbox } else data.home).size
     val taskLines = r.taskChanges.filter { it.after > it.before }
-    val total = PAPER_BEATS + taskLines.size + minOf(itemCount, MAX_ITEM_BEATS) + 2
+    val total = lastBeat(data, taskLines.size)
     var beat by remember { mutableIntStateOf(if (reduce) total else 0) }
     LaunchedEffect(Unit) { while (beat < total) { delay(BEAT_MS); beat++; if (beat % 2 == 0) fb.tick() } }
     val finished = beat >= total
@@ -255,7 +261,7 @@ private fun Tray(
                 val cols = ((maxWidth - 4.dp) / CELL_MIN).toInt().coerceAtLeast(1)
                 val cell = (maxWidth - 4.dp) / cols
                 GridTray(cols, ((items.size + cols - 1) / cols).coerceAtLeast(minRows), cell) {
-                    items.forEachIndexed { i, it -> if (beat >= PAPER_BEATS / 2 + from + i) ResultTile(it, cell, Modifier.offset(cell * (i % cols), cell * (i / cols)), onTap) }
+                    items.forEachIndexed { i, it -> if (beat >= thingBeat(from + i)) ResultTile(it, cell, Modifier.offset(cell * (i % cols), cell * (i / cols)), onTap) }
                 }
             }
             if (more > 0) Text("and $more more", style = Type.Note.copy(color = Ink.PewterLight))
