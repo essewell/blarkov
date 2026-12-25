@@ -411,15 +411,15 @@ def main(argv):
         return
     if not argv:
         both('room', {f'{n}0' for n in STATIONS})
-    for n in argv or STATIONS:
+    for n in [a for a in argv if a in STATIONS] or ([] if argv else STATIONS):
         for lv in (1, 2, 3):
             both(f'{n}{lv}', {f'{k}0' for k in STATIONS if k != n} | {f'{n}{lv}'}, AREA[n])
-            if n == 'stove':                                # by the bench people have most of the time, so shadows fall right
-                show({f'stove{lv}', 'bench2', 'radio1', 'strongbox1', 'shelves1'})
-                world()
-                for w in ('lamp', 'fire'):
-                    lights_on(w)
-                    shot(f'hideout/fire{lv}_{w}', GLOW)
+    for lv in (1, 2, 3) if set(argv or ['fire']) & {'fire', 'stove'} else ():
+        for w in ('lamp', 'fire'):
+            show({f'stove{lv}', 'bench2', 'radio1', 'strongbox1', 'shelves1'})      # what most people have, so shadows fall right
+            lights_on(w)
+            world()
+            shot(f'hideout/fire{lv}_{w}', GLOW)
     win = project((x0, BACK + .2, z1)) + project((x1, BACK + .2, z0))
     (RAW / 'hideout/meta.json').write_text(json.dumps({
         'area': AREA, 'glow': GLOW, 'anchor': {k: project(v) for k, v in ANCHOR.items()}, 'lamp': project((*LAMP[:2], LAMP[2] + .15)), 'window': win}))
