@@ -1,0 +1,191 @@
+package com.blarkov.game.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.blarkov.game.core.ItemStack
+import com.blarkov.game.core.Objective
+import com.blarkov.game.core.Slot
+import com.blarkov.game.core.Station
+import com.blarkov.game.core.Stove
+import com.blarkov.game.core.Tasks
+import com.blarkov.game.core.Words
+import com.blarkov.game.ui.theme.EnamelButton
+import com.blarkov.game.ui.theme.Glyph
+import com.blarkov.game.ui.theme.Ink
+import com.blarkov.game.ui.theme.ItemTile
+import com.blarkov.game.ui.theme.LocalFeedback
+import com.blarkov.game.ui.theme.LocalNotices
+import com.blarkov.game.ui.theme.Paper
+import com.blarkov.game.ui.theme.PaperPlate
+import com.blarkov.game.ui.theme.Plate
+import com.blarkov.game.ui.theme.Tex
+import com.blarkov.game.ui.theme.Type
+import com.blarkov.game.ui.theme.arrives
+import com.blarkov.game.ui.theme.rememberReduceMotion
+import kotlinx.coroutines.delay
+
+private const val LAMP_OUT_MS = 500
+private const val BLACK_HOLD_MS = 700L
+
+/** One line of the tide table. */
+@Composable
+fun TideRowView(r: TideRow, dark: Boolean = false) {
+    val ink = if (dark) Ink.Chalk else Ink.Soot
+    Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Glyph(r.glyph, size = 22.dp, tint = if (r.known) ink else Paper.Ink2)
+        Text(r.text, style = Paper.Body.copy(color = if (r.known) ink else Paper.Ink2), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+    }
+}
+
+/** What you bring, what is at risk, what the radio says. Nothing here blocks: warnings are one strip over the primary. */
+@Composable
+fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onGo: () -> Unit) {
+    game.rev
+    val p = game.profile
+    val e = p.loadout
+    val fb = LocalFeedback.current
+    val notices = LocalNotices.current
+    val reduce = rememberReduceMotion()
+    val forecast = remember(game.rev) { p.nextForecast(game.map) }
+    val warnings = DeployInfo.warnings(p)
+    val kg = e.totalWeight()
+    var going by remember { mutableStateOf(false) }
+    val close = remember { Animatable(0f) }
+    LaunchedEffect(going) {
+        if (!going) return@LaunchedEffect
+        game.raidStarted(forecast.mood)
+        if (!reduce) close.animateTo(1f, tween(LAMP_OUT_MS, easing = LinearEasing)) else close.snapTo(1f)
+        if (!reduce) delay(BLACK_HOLD_MS)
+        onGo()
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        SafeFrame {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // ── What you bring ────────────────────────────────────────
+                Plate(Modifier.width(340.dp).fillMaxHeight().arrives(0), texture = Tex.Cloth, contentPadding = PaddingValues(14.dp)) {
+                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("What you bring", style = Type.Heading)
+                        val main = e[Slot.PRIMARY]
+                        com.blarkov.game.ui.theme.SteelWell(Modifier.size(240.dp, 80.dp)) {
+                            if (main != null) ItemTile(main, itemSubtitle(main), Modifier.fillMaxSize())
+                            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No main weapon", style = Type.Small.copy(color = Ink.Pewter)) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (s in listOf(Slot.HOLSTER, Slot.ARMOR, Slot.HELMET, Slot.RIG, Slot.BACKPACK)) {
+                                val st = e[s]
+                                com.blarkov.game.ui.theme.SteelWell(Modifier.size(52.dp)) {
+                                    if (st != null) ItemTile(st, "", Modifier.fillMaxSize())
+                                    else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(s.label(), style = Type.Tag.copy(color = Ink.Pewter), maxLines = 1) }
+                                }
+                            }
+                        }
+                        Text("${Words.marks(e.valueAtRisk())} at risk", style = Type.Number)
+                        Text(DeployInfo.loadText(kg), style = Type.Body)
+                        Text(DeployInfo.lockboxLine(p), style = Type.Small.copy(color = Ink.Pewter))
+                    }
+                }
+                // ── The tide table ────────────────────────────────────────
+                PaperPlate(Modifier.weight(1f).fillMaxHeight().arrives(1), turn = 0.3f, contentPadding = PaddingValues(16.dp)) {
+                    Column(Modifier.fillMaxSize()) {
+                        Text("Tide table", style = Paper.Title)
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                            for (r in DeployInfo.tideRows(p, game.map, forecast)) TideRowView(r)
+                            val active = Tasks.active(p)
+                            if (active.isNotEmpty()) {
+                                Text("Open tasks", style = Paper.Label, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
+                                for (t in active) TaskLine(p, t)
+                            }
+                        }
+                        Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (p.hideout.level(Station.STOVE) > 0 && p.meal == 0) {
+                                EnamelButton("Eat first, +${p.hideout.mealStamina} stamina", {
+                                    val err = Stove.eat(p)
+                                    if (err != null) notices.say(err) else game.changed()
+                                }, Modifier.size(160.dp, 48.dp), glyph = "stove", texture = Tex.Steel)
+                            } else if (p.meal > 0) Text("You have eaten. +${p.meal} stamina.", style = Paper.Small)
+                        }
+                    }
+                }
+            }
+            // The foot: back, warning, primary.
+            Row(Modifier.align(Alignment.BottomStart), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                EnamelButton(backLabel, { if (!going) onBack() }, Modifier.size(160.dp, 56.dp), texture = Tex.Steel, glyph = "back")
+            }
+            Column(Modifier.align(Alignment.BottomEnd), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                warnings.firstOrNull()?.let { w ->
+                    Plate(Modifier.arrives(), texture = Tex.Oxide, fixings = false, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Glyph("warning", size = 20.dp)
+                            Text(w, style = Type.Label)
+                        }
+                    }
+                }
+                EnamelButton("Go in", { if (!going) going = true }, Modifier.size(208.dp, 56.dp), primary = true)
+            }
+        }
+        NoticeFoot()
+
+        // The lamp goes out from the edges; then black, with the mood's name and what it means.
+        if (going) Box(
+            Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                .drawBehind {
+                    val k = close.value
+                    val r = size.maxDimension * (1.1f - 1.1f * k)
+                    drawRect(Brush.radialGradient(0f to Color.Transparent, 0.82f to Color.Transparent, 1f to Color.Black, center = Offset(size.width / 2, size.height / 2), radius = r.coerceAtLeast(1f)))
+                    if (k >= 1f) drawRect(Color.Black)
+                },
+        ) {
+            if (close.value >= 1f) Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(forecast.mood.title, style = Type.Heading)
+                Text(DeployInfo.moodLine(forecast.mood), style = Type.Body.copy(color = Ink.Pewter))
+            }
+        }
+    }
+}
+
+/** An open task and how far it is: "Clean linen, 2 of 4". */
+@Composable
+private fun TaskLine(p: com.blarkov.game.core.Profile, t: com.blarkov.game.core.TaskDef) {
+    val done = t.objectives.indices.sumOf { Tasks.progress(p, t, it) }
+    val total = t.objectives.sumOf { it.target }
+    val met = Tasks.isMet(p, t)
+    Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Glyph(if (met) "done" else "task", size = 22.dp, tint = Ink.Soot)
+        Text(t.title, style = Paper.Body, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (met) "Hand in" else "$done of $total", style = Paper.Small)
+    }
+}

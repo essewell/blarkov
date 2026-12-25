@@ -208,18 +208,5 @@ fun BrassTab(label: String, selected: Boolean, onClick: () -> Unit, modifier: Mo
     }
 }
 
-/** The tide line: a 2 dp Chalk line with a 6 dp body of Tide blue below it, from the left. Full is done. The only progress bar there is. */
-@Composable
-fun TideLine(frac: Float, modifier: Modifier = Modifier) {
-    Canvas(modifier.fillMaxWidth().height(8.dp)) {
-        val f = frac.coerceIn(0f, 1f)
-        drawRect(Ink.Soot.copy(alpha = 0.6f), Offset(0f, 2.dp.toPx()), Size(size.width, 6.dp.toPx()))
-        if (f > 0f) {
-            drawRect(Ink.Tide, Offset(0f, 2.dp.toPx()), Size(size.width * f, 6.dp.toPx()))
-            drawRect(Ink.Chalk, Offset(0f, 0f), Size(size.width * f, 2.dp.toPx()))
-        } else drawRect(Ink.Pewter.copy(alpha = 0.5f), Offset(0f, 0f), Size(size.width, 1.dp.toPx()))
-    }
-}
-
 /** What a [Notices] strip, the haptics and the sound hooks add to the kit: see [Feedback]. */
 fun TextStyle.on(c: Color) = copy(color = c)

@@ -1,6 +1,7 @@
 package com.blarkov.game.ui
 
 import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -200,7 +201,7 @@ fun TrayView(
     host: TrayHost, key: String, grid: TrayGrid, cell: Dp,
     onTap: (ItemStack) -> Unit, onHold: (ItemStack) -> Unit,
     modifier: Modifier = Modifier, dim: (ItemStack) -> Boolean = { false }, selected: ItemStack? = null,
-    canDrag: Boolean = true, acceptsDrops: Boolean = true,
+    canDrag: Boolean = true, acceptsDrops: Boolean = true, marked: (ItemStack) -> Boolean = { false },
 ) {
     val info = remember(key) { TrayInfo(key).also { host.trays[key] = it } }
     info.grid = grid; info.cellDp = cell.value; info.accepts = acceptsDrops
@@ -211,6 +212,9 @@ fun TrayView(
             if (dragging != null && dragging.stack === it.stack) continue
             val s = it.stack
             ItemTile(s, itemSubtitle(s), Modifier.offset(cell * it.x, cell * it.y).size(cell * s.w, cell * s.h).alpha(if (dim(s)) 0.3f else 1f), selected = s === selected)
+            if (marked(s)) Box(Modifier.offset(cell * (it.x + s.w) - 22.dp, cell * it.y + 2.dp).size(20.dp).background(Ink.Signal, androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).semantics { contentDescription = "Marked" }, contentAlignment = androidx.compose.ui.Alignment.Center) {
+                com.blarkov.game.ui.theme.Glyph("done", size = 14.dp, tint = Ink.Soot)
+            }
         }
         Box(
             Modifier.size(cell * grid.w, cell * grid.h)

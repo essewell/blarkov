@@ -1,0 +1,196 @@
+package com.blarkov.game.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.blarkov.game.core.ExtractKind
+import com.blarkov.game.core.Mood
+import com.blarkov.game.core.Tasks
+import com.blarkov.game.ui.theme.Glyph
+import com.blarkov.game.ui.theme.Ink
+import com.blarkov.game.ui.theme.Paper
+import com.blarkov.game.ui.theme.Plate
+import com.blarkov.game.ui.theme.Tex
+import com.blarkov.game.ui.theme.Type
+import com.blarkov.game.ui.theme.UiArt
+import com.blarkov.game.ui.theme.rememberReduceMotion
+import com.blarkov.game.ui.theme.rememberUiBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
+
+private const val INTRO_MS = 3200L
+
+/** The first start: black, one line, the mood's name. Then the first raid. A tap skips the wait. */
+@Composable
+fun IntroScreen(onGo: () -> Unit) {
+    val reduce = rememberReduceMotion()
+    val a = remember { Animatable(if (reduce) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!reduce) a.animateTo(1f, tween(900))
+        delay(INTRO_MS)
+        onGo()
+    }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onGo() },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(Modifier.graphicsLayer { alpha = a.value }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Go in, come out. That is all I want to see.", style = Type.Heading)
+            Text(Mood.LOW_TIDE.title, style = Type.Body.copy(color = Ink.Pewter))
+        }
+    }
+}
+
+/** What the chart says of one exit, from the radio and the map. Pure so it can be tested. */
+data class ExitMark(val id: String, val name: String, val state: State, val note: String?) {
+    enum class State { OPEN, UNKNOWN, CLOSED }
+}
+
+fun exitMarks(game: GameState): List<ExitMark> {
+    val p = game.profile
+    val radio = p.hideout.radio(p.nextForecast(game.map))
+    return game.map.extracts.map { e ->
+        when (e.kind) {
+            ExtractKind.ALWAYS -> ExitMark(e.id, e.name, ExitMark.State.OPEN, null)
+            ExtractKind.CHANCE -> when {
+                radio.openChanceExits == null -> ExitMark(e.id, e.name, ExitMark.State.UNKNOWN, null)
+                e.id in radio.openChanceExits -> ExitMark(e.id, e.name, ExitMark.State.OPEN, null)
+                else -> ExitMark(e.id, e.name, ExitMark.State.CLOSED, "Closed")
+            }
+            ExtractKind.PAID -> ExitMark(e.id, e.name, ExitMark.State.OPEN, marksText(e.cost.toLong()))
+            ExtractKind.POWER -> ExitMark(e.id, e.name, ExitMark.State.OPEN, "Wheel in the Pump House")
+        }
+    }
+}
+
+/** Paper only. Scrolls, pinches to 2.5x, opens on the west road, and does not show where you are. */
+@Composable
+fun ChartScreen(game: GameState, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val chart = rememberUiBitmap("ui/chart.webp")
+    val meta by produceState<org.json.JSONObject?>(null) { value = withContext(Dispatchers.IO) { UiArt.json(ctx, "ui/chart.json") } }
+    val marks = remember(game.rev) { exitMarks(game) }
+    var scale by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    var started by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize().background(Color(0xFF1A1D1E)).clipToBounds()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wPx = with(androidx.compose.ui.platform.LocalDensity.current) { maxWidth.toPx() }
+            val hPx = with(androidx.compose.ui.platform.LocalDensity.current) { maxHeight.toPx() }
+            val density = androidx.compose.ui.platform.LocalDensity.current.density
+            val cw = meta?.getJSONArray("size")?.getDouble(0)?.toFloat() ?: 2200f
+            val ch = meta?.getJSONArray("size")?.getDouble(1)?.toFloat() ?: 1600f
+            val fit = wPx / cw                       // the chart fills the width
+            fun clamp(o: Offset, s: Float): Offset {
+                val w = cw * fit * s; val h = ch * fit * s
+                val x = if (w <= wPx) (wPx - w) / 2 else o.x.coerceIn(wPx - w, 0f)
+                val y = if (h <= hPx) (hPx - h) / 2 else o.y.coerceIn(hPx - h, 0f)
+                return Offset(x, y)
+            }
+            // It opens on the west road: the checkpoint's height, never the player's.
+            if (!started && meta != null) {
+                val cy = meta?.getJSONObject("exits")?.getJSONArray("checkpoint")?.getDouble(1)?.toFloat() ?: (ch * 0.75f)
+                pan = clamp(Offset(0f, hPx / 2 - cy * fit), 1f)
+                started = true
+            }
+            Box(
+                Modifier.fillMaxSize().pointerInput(Unit) {
+                    detectTransformGestures { centroid, drag, zoom, _ ->
+                        val ns = (scale * zoom).coerceIn(1f, 2.5f)
+                        val k = ns / scale
+                        pan = clamp(Offset(centroid.x - (centroid.x - pan.x) * k, centroid.y - (centroid.y - pan.y) * k) + drag, ns)
+                        scale = ns
+                    }
+                },
+            ) {
+                if (chart != null) Image(
+                    chart, "Chart of Brackwater", Modifier.size(with(androidx.compose.ui.platform.LocalDensity.current) { (cw * fit).toDp() }, with(androidx.compose.ui.platform.LocalDensity.current) { (ch * fit).toDp() })
+                        .graphicsLayer { transformOrigin = TransformOrigin(0f, 0f); scaleX = scale; scaleY = scale; translationX = pan.x; translationY = pan.y },
+                    contentScale = ContentScale.FillBounds,
+                )
+                // Exits keep their size while the chart zooms.
+                for (m in marks) {
+                    val at = meta?.getJSONObject("exits")?.optJSONArray(m.id) ?: continue
+                    val sx = pan.x + at.getDouble(0).toFloat() * fit * scale
+                    val sy = pan.y + at.getDouble(1).toFloat() * fit * scale
+                    ExitStamp(m, Modifier.offset { IntOffset((sx - 14 * density).roundToInt(), (sy - 14 * density).roundToInt()) })
+                }
+            }
+        }
+        SafeFrame {
+            IconKey("back", "Close the chart", onClose, Modifier.align(Alignment.TopStart))
+            Plate(Modifier.align(Alignment.BottomCenter), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                Text("You are not on it. Look for the river.", style = Paper.Small)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExitStamp(m: ExitMark, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.Start) {
+        Box(
+            Modifier.size(28.dp).drawBehind {
+                val ring = if (m.state == ExitMark.State.OPEN) Ink.Signal else Ink.Soot
+                val dash = if (m.state == ExitMark.State.UNKNOWN) PathEffect.dashPathEffect(floatArrayOf(6f * density, 4f * density)) else null
+                drawCircle(Color(0xCCE9E1C8), size.minDimension / 2)
+                drawCircle(ring, size.minDimension / 2, style = Stroke(2.5.dp.toPx(), pathEffect = dash))
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            when (m.state) {
+                ExitMark.State.OPEN -> Glyph("exit", size = 18.dp, tint = Ink.Soot, description = "${m.name}, open")
+                ExitMark.State.CLOSED -> Glyph("shut", size = 18.dp, tint = Ink.Soot, description = "${m.name}, closed")
+                ExitMark.State.UNKNOWN -> Text("?", style = Type.Label.copy(color = Ink.Soot))
+            }
+        }
+        Plate(Modifier.padding(top = 2.dp), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+            Column {
+                Text(m.name, style = Paper.Label)
+                m.note?.let { Text(it, style = Paper.Small) }
+            }
+        }
+    }
+}
