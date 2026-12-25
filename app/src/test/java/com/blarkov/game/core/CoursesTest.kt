@@ -25,12 +25,9 @@ class CoursesTest {
         while (result == null && steps++ < MAX_SEC * 60) { s.step(1f / 60f); w.fx.clear() }
         val story = "course ${c.id}:\n" + said.joinToString("\n")
         System.getenv("COURSE_LOG")?.let { java.io.File(it, "${c.id}.txt").writeText(story) }
-        val r = result
         return when {
-            r == null -> "$story\nnever ended"
-            r.status !in c.ends -> "$story\nended ${r.status}"
-            c.exit != null && w.log.exitId != c.exit -> "$story\nleft by ${w.log.exitId}"
-            c.check(w) != null -> "$story\n${c.check(w)}"
+            result == null -> "$story\nnever ended"
+            c.verdict(w) != null -> "$story\n${c.verdict(w)}"
             watch.wrong.isNotEmpty() -> "$story\n${watch.wrong}"
             else -> ""
         }
@@ -39,6 +36,16 @@ class CoursesTest {
     @Test fun everyCourseEndsAsItShould() {
         val bad = Courses.all.map { play(it) }.filter { it.isNotEmpty() }
         assertTrue(bad.joinToString("\n\n"), bad.isEmpty())
+    }
+
+    /** `--es scene raid --ez auto true`: on an early build he left after 21 s. */
+    @Test fun anAutomaticRaidIsAWholeRaid() {
+        val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
+        player.equipment.moveAllFrom(Profile.fresh().loadout)
+        val w = DebugSetup.raidWorld(DebugScene.parse(mapOf("scene" to "raid", "auto" to true, "god" to true))!!, map, player)
+        val said = ArrayList<String>(); val watch = RunWatch { said += it }
+        while (w.status == RaidStatus.IN_PROGRESS) { w.update(1f / 60f); watch.step(w, 1f / 60f); w.fx.clear() }
+        assertTrue(said.joinToString("\n"), w.time > 180f)
     }
 
     @Test fun aCourseIsADebugLaunchOfItsOwn() {

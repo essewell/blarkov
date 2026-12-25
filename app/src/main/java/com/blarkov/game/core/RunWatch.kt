@@ -65,11 +65,21 @@ class RunWatch(private val say: (String) -> Unit) {
             " ${w.autopilot?.debug() ?: ""}"
     }
 
-    private companion object {
-        const val MOMENT_SEC = 2.5f
-        const val LINE_SEC = 15f
-        const val CHECK_SEC = 10f
-        const val STUCK_TILES = 0.25f
-        const val TRYING = 0.3f
+    companion object {
+        /** Everything on [e] and in its bags, by id, with the weight: the same line before, in and after a raid can be compared. */
+        fun tally(e: Equipment): String = tally(e.slots.values + (e.pockets.items + e.secure.items).map { it.stack }) + " kg=%.2f".format(java.util.Locale.ROOT, e.totalWeight())
+
+        fun tally(stacks: Collection<ItemStack>): String {
+            val n = java.util.TreeMap<String, Int>()
+            fun walk(s: ItemStack) { n.merge(s.def.id, s.count, Int::plus); s.magAmmo?.let { if (s.magCount > 0) n.merge("${it.id}(loaded)", s.magCount, Int::plus) }; s.grid?.items?.forEach { walk(it.stack) } }
+            stacks.forEach(::walk)
+            return n.entries.joinToString(" ") { "${it.key}:${it.value}" }
+        }
+
+        private const val MOMENT_SEC = 2.5f
+        private const val LINE_SEC = 15f
+        private const val CHECK_SEC = 10f
+        private const val STUCK_TILES = 0.25f
+        private const val TRYING = 0.3f
     }
 }

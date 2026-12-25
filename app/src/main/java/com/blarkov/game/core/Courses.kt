@@ -15,13 +15,19 @@ class Order(
 /**
  * A whole raid that plays itself in a known way: [stage] prepares the world, the autopilot follows [orders] and then leaves as
  * usual. The same course runs in the unit tests and on the phone (`--es course <id>`, tools/play.sh), step for step the same.
- * [ends] is how it must end, [exit] by which way, and [check] says what else went wrong, or null.
+ * [ends] is how it must end, [exit] by which way, and [check] says what else went wrong, or null; [verdict] asks all three.
  */
 class Course(
     val id: String, val seed: Int, val ends: Set<RaidStatus>, val exit: String? = null, val god: Boolean = true, val first: Boolean = false,
     val forecast: Forecast? = null, val start: Pair<Float, Float>? = null, val stage: (World) -> Unit = {}, val orders: () -> List<Order> = { emptyList() },
     val check: (World) -> String? = { null },
 ) {
+    fun verdict(w: World): String? = when {
+        w.status !in ends -> "ended ${w.status}"
+        exit != null && w.log.exitId != exit -> "left by ${w.log.exitId}"
+        else -> check(w)
+    }
+
     fun world(map: GameMap, player: Actor): World {
         val f = if (first) Forecast.roll(Random(seed), map, 0, false) else forecast ?: Forecast(seed, Mood.LOW_TIDE, emptySet(), keeperOut = false, spawnIndex = 0)
         val w = Spawner.newRaid(map, player, forecast = f)

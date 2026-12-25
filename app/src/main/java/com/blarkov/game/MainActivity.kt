@@ -19,6 +19,7 @@ import com.blarkov.game.audio.AudioEngine
 import com.blarkov.game.audio.UiSounds
 import com.blarkov.game.ui.theme.ProvideFeedback
 import com.blarkov.game.core.Actor
+import com.blarkov.game.core.Autopilot
 import com.blarkov.game.core.Brackwater
 import com.blarkov.game.core.DebugScene
 import com.blarkov.game.core.DebugSetup
@@ -29,6 +30,7 @@ import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Profile
 import com.blarkov.game.core.ProfileCodec
 import com.blarkov.game.core.RaidCheckpoint
+import com.blarkov.game.core.RunWatch
 import com.blarkov.game.core.Spawner
 import com.blarkov.game.core.Station
 import com.blarkov.game.ui.Dest
@@ -49,6 +51,7 @@ import com.blarkov.game.core.TaskChange
 import com.blarkov.game.ui.ResultData
 import com.blarkov.game.ui.ResultScreen
 import com.blarkov.game.ui.ResultText
+import kotlin.random.Random
 
 /** Top-level screens. */
 sealed class Screen {
@@ -83,6 +86,7 @@ class MainActivity : ComponentActivity() {
             else -> SampleProfile.build(map, scene.seed)
         }
         game = GameState(start, map, persist, prefs()) { p -> if (persist) prefs().edit().putString("profile", ProfileCodec.encode(p)).apply() }
+        if (persist) tellSave("loaded")
         router = Router(Dest.Title)
         scene?.let(::openDebugScene)
         setContent {
@@ -117,11 +121,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val debuggable get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    /** What tools/play.sh reads. */
+    private fun run(line: String) { if (debuggable) Log.i("BlarkovRun", line) }
+    private fun tellSave(what: String) = run("SAVE $what: raids=${profile.raids} deaths=${profile.deaths} marks=${profile.roubles} stash ${RunWatch.tally(profile.stash.items.map { it.stack })} | on him ${RunWatch.tally(profile.loadout)}")
+
     private fun prefs() = getSharedPreferences("blarkov", MODE_PRIVATE)
 
     /** Debug launches (`--es scene raid ...`) are honoured only by debuggable builds, so a release build ignores them. */
     private fun readDebugScene(): DebugScene? {
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return null
+        if (!debuggable) return null
         val extras = intent.extras ?: return null
         return try {
             DebugScene.parse(extras.keySet().associateWith { extras.get(it) })?.also { Log.i("Blarkov", "debug scene: $it") }
@@ -218,9 +227,14 @@ class MainActivity : ComponentActivity() {
             // Called on the game thread; hop to the UI thread.
             runOnUiThread { onRaidEnd(result) }
         }
+        // `--ez pilot true` on an ordinary launch: the autopilot plays the real save's raids (tools/play.sh save).
+        val pilot = debuggable && intent.getBooleanExtra("pilot", false)
+        if (pilot) world.autopilot = Autopilot(rng = Random(forecast.seed))
+        val watch = if (world.autopilot != null) RunWatch(::run) else null
+        watch?.let { run("KIT in: ${RunWatch.tally(player.equipment)}") }
         val session = RaidSession(
             map, player, { kept?.lockbox(ProfileCodec.encodeLostRaid(profile, it)) }, world, if (scene == null) TaskProbe.of(profile) else null, onEnd,
-            hints = profile.hints, onLost = { kept?.decided() },
+            hints = profile.hints, onLost = { kept?.decided() }, watch = watch,
         )
         screen = Screen.Raid(session)
     }
@@ -232,12 +246,15 @@ class MainActivity : ComponentActivity() {
         val home = ResultText.home(result.survivor.equipment)
         val lost = ResultText.items(result.lost)
         val xpBefore = profile.xp
+        run("KIT out: ${RunWatch.tally(result.survivor.equipment)}")
         val changes = profile.applyRaid(result.survivor.equipment, result.status, result.xp, result.log)
         val returned = profile.gearReturned
         profile.gearReturned = false
         game.raidEnded(lost = result.status != RaidStatus.SURVIVED && result.status != RaidStatus.RUN_THROUGH)
         game.changed()
-        val alive = result.status == RaidStatus.SURVIVED || result.status == RaidStatus.RUN_THROUGH
+        run("RESULT ${result.status} seconds=${result.seconds} exit=${result.exitName} xp=${result.xp} loot=${result.lootValue} lost=${result.lostValue} returned=$returned")
+        debugScene?.course?.let { c -> (screen as? Screen.Raid)?.session?.world?.let { w -> run("VERDICT ${c.verdict(w)?.let { "not as it should: $it" } ?: "ok"}") } }
+        tellSave("after the raid")
         screen = Screen.PostRaid(ResultData(result.copy(taskChanges = changes, gearReturned = returned), home, lost, xpBefore, profile.xp), firstLoss = returned)
     }
 }
