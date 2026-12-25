@@ -140,7 +140,20 @@ def rope_mat(seed=0, wet=0.4):
 
 
 def stone(seed=0, stain=0.8, crack=0.5, wet=0.4):
-    return mats.concrete(crack=crack, stain=stain, grime=0.7, wear=0.55, wet=wet, seed=seed, space='object')
+    """Old river masonry: concrete's grain, darkened, with green on the tops and black runs down the faces."""
+    key = f'masonry|{seed}|{stain}|{crack}|{wet}'
+
+    def make():
+        def b(g):
+            s = mats.concrete.surf(g, crack, stain)
+            c = s.color * 0.62
+            streak = g.step(g.noise(g.p * (1.0, 1.0, 0.1), 2.4, 5), 0.55, 0.9) * stain * 0.55
+            c = g.mix(c, shade(PAL['soot'], 1.3), streak)
+            moss = g.step(g.noise(g.p, 2.8, 5), 0.42, 0.78) * g.step(g.up, 0.3, 0.8) * min(1.0, stain)
+            c = g.mix(c, shade(PAL['sedge'], 0.5) * (0.8 + g.noise(g.p, 30, 3) * 0.5), moss * 0.8)
+            return Surf(c, s.h + moss * 0.004, s.gloss, under=s.under, under_gloss=s.under_gloss)
+        return mats.custom('masonry', b, wear=0.55, grime=0.7, wet=wet, seed=seed, space='object')
+    return _keyed(key, make)
 
 
 # -- small shared parts --------------------------------------------------------------------------------------------------
@@ -952,7 +965,7 @@ def net_rack(at=(0, 0), rot=0, seed=0, variant=0, w=5.0, h=1.0, height=0.2, **_)
 # -- the ferry ---------------------------------------------------------------------------------------------------------------
 
 
-def deck_mat(seed, wet=0.6, wear=0.9, grime=0.9, axis='y', board=0.2):
+def deck_mat(seed, wet=0.3, wear=0.85, grime=0.55, axis='y', board=0.2):
     return mats.planks(board=board, axis=axis, color='silt', wear=wear, grime=grime, wet=wet, seed=seed, space='object', edge=0.01)
 
 
@@ -1006,7 +1019,7 @@ def ferry(at=(0, 0), rot=0, seed=0, variant=0, w=9.0, h=5.0, **_):
         gone = (fields.noise(x * 0.2 + rr * 8, y, 1.0, 3, seed + 11) > 0.72 - 0.15 * rr2) & (rr > 0.45)
         left = (x > -0.4 - 0.2 * rr2) & (x < 0.5) & (y > -1.0)                                  # the drum pit keeps its boards off
         return ~gone | left
-    parts.append(model.grid((HL, HW - 0.35), deck_z, dm, 5, (0, 0, 0), smooth=30, inside=deck_in))
+    parts.append(model.grid((HL, HW - 0.35), deck_z, dm, 12, (0, 0, 0), smooth=30, inside=deck_in))
     # hull plate and bulwark
     for sy in (-1, 1):
         x = -HL / 2
@@ -1225,7 +1238,7 @@ def rail_iron(rng, seed, w):
                 bx = x0 + 0.1 + k * 0.17
                 parts.append(bar((bx, 0, zk + 0.05), (bx + rng.normal(0, 0.1), out * rng.uniform(0.3, 0.8), zk + rng.uniform(0.35, 0.7)), 0.0095, bare, 6))
             continue
-        parts.append(beam((x0, 0, top), (x1, 0, top), 0.1, 0.04, paint if i % 2 else bare, 0.008))
+        parts.append(beam((x0, 0, top), (x1, 0, top), 0.13, 0.045, paint if i % 2 else bare, 0.008))
         parts.append(bar((x0, 0, mid), (x1, 0, mid), 0.016, paint))
         parts.append(bar((x0, 0, low), (x1, 0, low), 0.016, paint))
         for k in range(1, int(ln / 0.135)):
@@ -1259,7 +1272,7 @@ def rail_timber(rng, seed, w):
     for i, px in enumerate(xs):
         top = 1.0 + rng.normal(0, 0.05)
         lean = rng.normal(0, 0.05)
-        r = rng.uniform(0.04, 0.06)
+        r = rng.uniform(0.06, 0.085)
         parts.append(model.tube([(px, 0, 0.03), (px + lean * 0.4, rng.normal(0, 0.01), top * 0.5), (px + lean, rng.normal(0, 0.02), top)], r, pole, per=0, sides=7))
         parts.append(model.cylinder(r * 1.02, 0.012, pole, (px + lean, 0, top), 0, 0.004, 8))
         for k in range(3):                                                         # a rope lashing round the top of the post
@@ -1270,12 +1283,12 @@ def rail_timber(rng, seed, w):
         if i == drop:                                                              # the handrail has let go at one post and hangs to the deck
             parts.append(model.tube([(x0, 0.03, z0), (x0 + (x1 - x0) * 0.4, 0.05, z0 - 0.1), (x1 - 0.2, 0.2, 0.28), (x1 - 0.08, 0.34, 0.05)], 0.034, pole, per=5, sides=7))
         else:
-            parts.append(model.tube([(x0, 0.03, z0), ((x0 + x1) / 2, 0.035 + rng.normal(0, 0.012), (z0 + z1) / 2 - 0.02), (x1, 0.03, z1)], 0.034, pole, per=5, sides=7))
+            parts.append(model.tube([(x0, 0.03, z0), ((x0 + x1) / 2, 0.035 + rng.normal(0, 0.012), (z0 + z1) / 2 - 0.02), (x1, 0.03, z1)], 0.05, pole, per=5, sides=7))
         parts.append(beam((x0, 0.0, 0.5), (x1, 0.0, 0.48), 0.1, 0.022, green if i % 2 else pole, 0.004))
         if i != drop:
             sag = rng.uniform(0.08, 0.2)
             parts.append(model.rope([(x0, 0.045, 0.78), ((x0 + x1) / 2, 0.06, 0.78 - sag), (x1, 0.045, 0.78)], 0.016, rop, per=6))
-    parts.append(model.board(w * 0.9, 0.17, 0.022, pole, seed + 5, (0.0, 0.0, 0.035), 0, 0.004))
+    parts.append(model.board(w * 0.9, 0.22, 0.03, green, seed + 5, (0.0, 0.0, 0.035), 0, 0.004))
     parts += moss_streaks(rng, 5, (-w / 2, w / 2), 0.12, 0.05, weed(seed), 0.45)
     return parts
 
@@ -1308,7 +1321,7 @@ def rail_girder(rng, seed, w):
             m = ((a[0] + b[0]) / 2, 0.16, (a[1] + b[1]) / 2)
             parts.append(model.tube([(a[0], 0, a[1]), m, (b[0], 0, b[1])], 0.03, rus, per=5, sides=6))
         else:
-            parts.append(beam((a[0], 0.0, a[1]), (b[0], 0.0, b[1]), 0.07, 0.025, paint if i % 3 else rus, 0.004))
+            parts.append(beam((a[0], 0.0, a[1]), (b[0], 0.0, b[1]), 0.1, 0.03, paint if i % 3 else rus, 0.004))
     sl = wood(seed + 6, 0.9, 0.9, 0.95, 'silt')
     for k in range(int(w / 0.45)):                                              # sleeper ends poking out under the chord
         x = -w / 2 + 0.2 + k * 0.45 + rng.normal(0, 0.015)
@@ -1491,7 +1504,7 @@ def toll_arch(at=(0, 0), rot=0, seed=0, variant=0, w=8.0, h=1.0, height=4.0, **_
     keystone in the middle, coping stones, a gutter between the walls, buddleia in the joints. The road runs under it, along y."""
     rng = np.random.default_rng(seed)
     ash = stone(seed, 0.95, 0.8, 0.55)
-    pale = stone(seed + 1, 0.5, 0.4, 0.2)
+    pale = stone(seed + 1, 0.6, 0.4, 0.3)
     dark = stone(seed + 2, 1.0, 1.0, 0.8)
     brickm = mats.brick(wear=0.6, grime=0.8, seed=seed, space='object')
     parts = []
@@ -1502,7 +1515,7 @@ def toll_arch(at=(0, 0), rot=0, seed=0, variant=0, w=8.0, h=1.0, height=4.0, **_
         for k in range(7):                                                      # courses, each a little proud of the one below
             parts.append(model.box((1.42 + rng.normal(0, 0.01), 1.14 + rng.normal(0, 0.01), 0.045), dark, (px + rng.normal(0, 0.005), 0, 0.45 + 0.5 * k), 0, 0.01, 1))
         parts.append(model.box((1.6, 1.3, 0.16), pale, (px, 0, 3.35), 0, 0.03))                        # cornice
-        parts.append(model.lathe([(0, 3.51), (0.85, 3.51), (0.8, 3.58), (0.3, 3.95), (0.12, 4.05), (0.12, 4.12), (0.05, 4.14), (0, 4.17)], pale, (px, 0, 0), 45, 4, None))
+        parts.append(model.lathe([(0, 3.51), (0.85, 3.51), (0.8, 3.58), (0.3, 3.95), (0.12, 4.05), (0.12, 4.12), (0.05, 4.14), (0, 4.17)], dark, (px, 0, 0), 45, 4, None))
         parts.append(model.box((0.14, 0.16, 0.35), rust(seed + sx, 0.0, 0.6), (px + sx * 0.0, 0.0, 4.1), 0, 0.012))
     nb = 11
     xs = np.linspace(-span, span, nb + 1)
@@ -1515,7 +1528,7 @@ def toll_arch(at=(0, 0), rot=0, seed=0, variant=0, w=8.0, h=1.0, height=4.0, **_
             lost = rng.random() < 0.12
             hh = top - (0.22 if lost else 0.0)
             parts.append(model.box((x1 - x0 + 0.005, 0.3, hh), ash, (xm, y, 0.0), rng.normal(0, 0.4), 0.02))
-            parts.append(model.box((x1 - x0 + 0.04, 0.4, 0.09), pale if i % 3 else ash, (xm, y + rng.normal(0, 0.012), hh), rng.normal(0, 0.9), 0.02))
+            parts.append(model.box((x1 - x0 + 0.04, 0.4, 0.09), ash if i % 3 else dark, (xm, y + rng.normal(0, 0.02), hh + rng.normal(0, 0.012)), (rng.normal(0, 1.2), rng.normal(0, 1.2), rng.normal(0, 1.5)), 0.02))
             if lost:
                 parts.append(model.box((0.3, 0.2, 0.14), dark, (xm + rng.normal(0, 0.1), y * 0.4, top - 0.34), rng.uniform(0, 360), 0.02))
         parts.append(model.box((x1 - x0, 0.3, 0.04), dark, (xm, 0.0, top - 0.26), 0, 0.01))
@@ -1613,77 +1626,76 @@ def gate_leaf(wd, ht, mat, rivet, seed, at, rng):
 
 @prop
 def sluice_gate(at=(0, 0), rot=0, seed=0, variant=0, w=8.0, h=1.0, height=4.0, **_):
-    """The Sluice Gate: two masonry piers either end, a middle pier, two iron leaves under a beam carrying rack-and-pinion gear and hand wheels, a
-    plank walkway with a rail, water stain on the apron. One leaf is raised, one lowered with weed hanging off it."""
+    """The Sluice Gate: masonry piers at both ends and one between the two bays, a plank walkway along the river side with a rail, a steel beam
+    carrying a gearbox, racks and a hand wheel for each of the two iron leaves. One leaf is cranked up, one is down with weed on it.
+    The bays are open, so the water shows between the piers. Stain on the apron below."""
     rng = np.random.default_rng(seed)
-    ash = stone(seed, 0.95, 0.8, 0.6)
-    pale = stone(seed + 1, 0.6, 0.5, 0.3)
-    dark = stone(seed + 2, 1.0, 1.0, 0.9)
-    plate = iron('steel', seed + 3, 0.65, 0.8, 0.5, 0.95, 0.5)
+    ash = stone(seed, 1.0, 0.8, 0.7)
+    pale = stone(seed + 1, 0.8, 0.5, 0.5)
+    dark = stone(seed + 2, 1.0, 1.0, 0.95)
+    plate = iron('steel', seed + 3, 0.7, 0.8, 0.5, 0.95, 0.5)
+    leafm = iron('bottle', seed + 8, 0.75, 0.85, 0.6, 0.95, 0.5)
     rus = rust(seed + 4, 0.0, 0.6)
-    deck = wood(seed + 5, 0.7, 0.9, 0.9, 'silt', 'x')
+    deck = wood(seed + 5, 0.8, 0.95, 0.95, 'silt', 'x')
     brass = mats.brass(wear=0.7, grime=0.7, seed=seed, space='object')
     red = painted('arterial', seed + 6, 0.85, 0.85, 0.4, 0.7)
     wd = weed(seed)
-    parts = []
-    apron = model.grid((w + 0.6, 1.3), lambda x, y: 0.0 * x, stone(seed + 7, 0.95, 0.9, 0.95), 24, (0, 0, -0.02), smooth=40,
-                       inside=lambda x, y: fields.noise(x, y, 3, 3, seed) > 0.18 + 0.4 * (np.abs(y) - 0.4))
-    parts.append(apron)
-    stain = model.grid((w - 0.4, 0.34), lambda x, y: 0.012 + 0 * x, water(seed, 0.5, 0.55), 20, (0, 0.52, 0), smooth=40,
-                       inside=lambda x, y: fields.noise(x, y, 2.5, 3, seed + 1) > 0.34 + 0.6 * (np.abs(y) / 0.17) ** 2 - 0.2)
-    parts.append(stain)
-    piers = (-3.1, 0.0, 3.1)
-    widths = (1.6, 0.7, 1.6)
     PZ = 3.1
-    for px, wdp in zip(piers, widths):
-        parts.append(model.box((wdp, 1.02, PZ), ash, (px, 0, 0), rng.normal(0, 0.3), 0.03))
+    parts = []
+    parts.append(model.grid((w + 0.6, 1.5), lambda x, y: 0.0 * x, stone(seed + 7, 1.0, 0.9, 0.95), 24, (0, 0, -0.02), smooth=40,
+                            inside=lambda x, y: (fields.noise(x, y, 3, 3, seed) > 0.18 + 0.4 * (np.abs(y) - 0.4)) & ((np.abs(x) > 2.35) | (np.abs(x) < 0.3) | (y < -0.3))))
+    parts.append(model.grid((w - 0.4, 0.4), lambda x, y: 0.0 * x + 0.012, water(seed, 0.5, 0.55), 20, (0, 0.66, 0), smooth=40,
+                            inside=lambda x, y: fields.noise(x, y, 2.5, 3, seed + 1) > 0.3 + 0.6 * (y / 0.2) ** 2 - 0.2))
+    for px, wdp in zip((-3.15, 0.0, 3.15), (1.7, 0.7, 1.7)):
+        parts.append(model.box((wdp, 1.04, PZ), ash, (px, 0, 0), rng.normal(0, 0.3), 0.03))
         for k in range(6):
-            parts.append(model.box((wdp + 0.02 + rng.normal(0, 0.008), 1.04, 0.04), dark, (px, 0, 0.35 + 0.5 * k), 0, 0.01, 1))
-        parts.append(model.box((wdp + 0.14, 1.16, 0.14), pale, (px, 0, PZ), 0, 0.025))                            # capping
+            parts.append(model.box((wdp + 0.02 + rng.normal(0, 0.008), 1.06, 0.045), dark, (px, 0, 0.35 + 0.5 * k), 0, 0.01, 1))
+        parts.append(model.box((wdp + 0.14, 1.18, 0.14), pale, (px, 0, PZ), 0, 0.025))
         parts.append(model.nails([(px + dx, dy) for dx in (-wdp / 2 + 0.1, wdp / 2 - 0.1) for dy in (-0.45, 0.45)], rus, 0.022, PZ + 0.14, seed))
-    for px in (-3.95, 3.95):                                                           # the end walls running on as wing walls, stepped down
-        parts.append(model.box((0.28, 1.0, PZ - 0.5), ash, (px + math.copysign(0.0, px), 0, 0), 0, 0.02))
-    # beams and walkway: the walkway is a plank deck on the river side, the gear stands on a beam on the other
-    parts.append(beam((-4.0, -0.3, PZ + 0.2), (4.0, -0.3, PZ + 0.2), 0.58, 0.08, deck, 0.006))
+        if px:                                                                          # a missing coping stone, rubble in its place
+            sx = math.copysign(1, px)
+            parts.append(model.box((0.5, 0.4, 0.14), dark, (px - sx * 0.2, 0.3, PZ + 0.0), rng.uniform(0, 40), 0.02))
+            parts.append(model.box((0.32, 0.22, 0.12), dark, (px + sx * 0.3, 0.45, PZ + 0.14), rng.uniform(0, 90), 0.02))
+    # beam on the river side; walkway on the upstream half
+    parts.append(beam((-4.0, 0.12, PZ + 0.15), (4.0, 0.12, PZ + 0.15), 0.22, 0.2, plate, 0.01))
+    parts.append(beam((-4.0, 0.12, PZ + 0.34), (4.0, 0.12, PZ + 0.34), 0.26, 0.025, rus, 0.004))
+    for yy in (-0.45, -0.02):
+        parts.append(beam((-4.0, yy, PZ + 0.1), (4.0, yy, PZ + 0.1), 0.06, 0.12, plate, 0.006))                 # joists under the planks
     for k in range(40):
         x = -3.95 + k * 0.2 + rng.normal(0, 0.01)
-        if rng.random() < 0.05:
+        if rng.random() < 0.06:
             continue                                                                  # a board gone
-        parts.append(model.box((0.19, 0.58, 0.02), deck, (x, -0.3, PZ + 0.28), rng.normal(0, 1.0), 0.004, 1))
-    parts.append(beam((-4.0, 0.1, PZ + 0.1), (4.0, 0.1, PZ + 0.1), 0.22, 0.2, plate, 0.01))                 # the I-beam the gear hangs on
-    parts.append(beam((-4.0, 0.1, PZ + 0.3), (4.0, 0.1, PZ + 0.3), 0.24, 0.025, rus, 0.004))
-    for sx, y in ((-1, 1), (1, -1)):
-        pass
-    # the hand rail down the walkway, posts and two rails, bent in one place
-    for k in range(9):
+        parts.append(model.box((0.19, 0.5, 0.025), deck, (x, -0.24, PZ + 0.22), rng.normal(0, 1.5), 0.004, 1))
+    for k in range(9):                                                                # handrail along the walkway, bent in one place
         x = -3.9 + k * 0.975
-        parts.append(bar((x, -0.58, PZ + 0.28), (x + rng.normal(0, 0.01), -0.58, PZ + 1.2 + rng.normal(0, 0.02)), 0.018, plate, 6))
-    parts.append(model.tube([(-3.9, -0.58, PZ + 1.2), (-0.5, -0.58, PZ + 1.19), (0.8, -0.62, PZ + 1.12), (3.9, -0.58, PZ + 1.22)], 0.019, plate, per=0, sides=7))
-    parts.append(model.tube([(-3.9, -0.58, PZ + 0.72), (3.9, -0.58, PZ + 0.72)], 0.014, plate, per=0, sides=6))
-    # gear: each leaf has a gearbox on the beam, two racks, a spindle and a hand wheel
-    for gi, gx in enumerate((-1.5, 1.5)):
-        parts.append(model.box((0.7, 0.42, 0.34), plate, (gx, 0.1, PZ + 0.32), 0, 0.02))
-        parts.append(model.box((0.6, 0.34, 0.04), rus, (gx, 0.1, PZ + 0.66), 0, 0.01))
-        parts.append(model.cylinder(0.13, 0.08, brass, (gx - 0.12, 0.1, PZ + 0.7), 0, 0.01, 18))
-        for sx in (-0.65, 0.65):                                                      # the racks: toothed bars rising out of the gate leaf
-            top = PZ + (0.9 if gi == 0 else 0.2)
-            parts.append(model.box((0.07, 0.05, top - 0.8), rus, (gx + sx, 0.1, 0.8), 0, 0.006))
-            for t in np.arange(1.0, top, 0.06):
-                parts.append(model.box((0.09, 0.07, 0.025), plate, (gx + sx, 0.1, t), 0, 0.004, 1))
-        parts.append(bar((gx + 0.2, 0.1, PZ + 0.6), (gx + 0.2, 0.1, PZ + 1.2), 0.025, plate, 8))
-        rad = 0.46 if gi == 0 else 0.38
-        wheel = spoked_wheel(rad, 0.026, 6 if gi == 0 else 8, red if gi == 0 else plate, (gx + 0.2, 0.1, PZ + 1.2), seed + gi, 0.0, 0.07, missing=(4,) if gi == 1 else ())
-        parts.append(wheel)
-        parts.append(model.cylinder(0.025, 0.2, brass, (gx + 0.2 + rad * 0.9, 0.1 + 0.0, PZ + 1.21), 0, 0.004, 8))   # turning handle
-        parts.append(bar((gx + 0.2 + rad * 0.9, 0.1, PZ + 1.25), (gx + 0.2 + rad * 0.9, 0.1, PZ + 1.45), 0.02, brass, 8))
-    parts.append(model.tube([(1.7, 0.1, PZ + 1.22), (1.9, 0.3, PZ + 1.2), (1.4, 0.2, PZ + 1.05)], 0.012, rus, per=0, sides=5))     # a chain through the second wheel
-    # the leaves: one lifted showing a plate, one down
-    parts.append(gate_leaf(2.0, 0.45, plate, rus, seed, (-1.5, 0.1, 2.35), rng))
-    parts.append(gate_leaf(2.0, 0.45, plate, rus, seed + 2, (1.5, 0.1, 1.15), rng))
-    for gx in (-1.5, 1.5):
-        parts.append(streamers(rng, (gx, 0.1), 6, 0.8, wd, 1.2, 0.6))
-    parts.append(streamers(rng, (-3.1, 0.0), 9, 0.9, wd, 3.1, 0.55))
-    parts.append(streamers(rng, (3.1, 0.2), 9, 0.9, wd, 3.1, 0.55))
+        parts.append(bar((x, -0.5, PZ + 0.24), (x + rng.normal(0, 0.01), -0.5, PZ + 1.15 + rng.normal(0, 0.02)), 0.02, plate, 6))
+    parts.append(model.tube([(-3.9, -0.5, PZ + 1.15), (-0.5, -0.5, PZ + 1.14), (0.8, -0.56, PZ + 1.07), (3.9, -0.5, PZ + 1.17)], 0.022, plate, per=0, sides=7))
+    parts.append(model.tube([(-3.9, -0.5, PZ + 0.7), (3.9, -0.5, PZ + 0.7)], 0.015, plate, per=0, sides=6))
+    # the gear, one set to each leaf: gearbox on the beam, two racks, a spindle and a wheel
+    for gi, gx in enumerate((-1.3, 1.3)):
+        parts.append(model.box((0.8, 0.46, 0.36), plate, (gx, 0.12, PZ + 0.36), 0, 0.02))
+        parts.append(model.box((0.66, 0.36, 0.045), rus, (gx, 0.12, PZ + 0.72), 0, 0.01))
+        parts.append(model.cylinder(0.14, 0.09, brass, (gx - 0.18, 0.12, PZ + 0.76), 0, 0.01, 18))
+        parts.append(model.nails([(gx + dx, 0.12 + dy) for dx in (-0.33, 0.33) for dy in (-0.15, 0.15)], rus, 0.02, PZ + 0.765, seed + gi))
+        top = PZ + (1.0 if gi == 0 else 0.35)
+        for sx in (-0.7, 0.7):                                                        # racks: toothed bars standing out of the leaf
+            parts.append(model.box((0.075, 0.06, top - 0.8), rus, (gx + sx, 0.32, 0.8), 0, 0.006))
+            for t in np.arange(1.0, top, 0.07):
+                parts.append(model.box((0.1, 0.085, 0.028), plate, (gx + sx, 0.32, t), 0, 0.004, 1))
+        parts.append(bar((gx + 0.22, 0.12, PZ + 0.7), (gx + 0.22, 0.12, PZ + 1.2), 0.028, plate, 8))
+        rad = 0.5 if gi == 0 else 0.4
+        parts.append(spoked_wheel(rad, 0.028, 6 if gi == 0 else 8, red if gi == 0 else plate, (gx + 0.22, 0.12, PZ + 1.2), seed + gi, 0.0, 0.07, missing=(4,) if gi == 1 else ()))
+        parts.append(bar((gx + 0.22 + rad * 0.88, 0.12, PZ + 1.2), (gx + 0.22 + rad * 0.88, 0.12, PZ + 1.48), 0.02, brass, 8))
+    parts.append(model.tube([(1.45, 0.12, PZ + 1.2), (1.7, 0.36, PZ + 1.17), (1.5, 0.3, PZ + 0.8)], 0.012, rus, per=0, sides=5))      # chain padlocked through the second wheel
+    parts.append(model.box((0.05, 0.03, 0.08), brass, (1.7, 0.36, PZ + 0.8), 0, 0.006))
+    # the leaves, plate seen from above: one lifted, one down, weed hanging from both
+    for gx, z in ((-1.3, 2.4), (1.3, 1.15)):
+        parts.append(model.box((2.0, 0.16, 0.5), leafm, (gx, 0.32, z), 0, 0.02))
+        parts.append(model.nails([(gx + x, 0.32 + y) for x in np.arange(-0.9, 1.0, 0.2) for y in (-0.05, 0.05)], rus, 0.018, z + 0.5, seed))
+        parts.append(model.box((1.9, 0.07, 0.1), rus, (gx, 0.4, z + 0.5), 0, 0.01))
+        parts.append(streamers(rng, (gx, 0.32), 7, 0.8, wd, z, 0.7))
+    parts.append(streamers(rng, (-3.15, 0.1), 9, 0.9, wd, PZ, 0.6))
+    parts.append(streamers(rng, (3.15, 0.2), 9, 0.9, wd, PZ, 0.6))
     return model.group(parts, (*at, 0), rot)
 
 
@@ -1965,15 +1977,16 @@ def oil_leak(at=(0, 0), rot=0, seed=0, variant=0, w=1.6, h=0.7, height=0.02, **_
     def sheen(g):
         r = g.noise(g.p, 3.5, 3) * 6.0
         ring = g.vec((r * 1.7).sin() * 0.5 + 0.5, (r * 1.7 + 2.1).sin() * 0.5 + 0.5, (r * 1.7 + 4.2).sin() * 0.5 + 0.5)
-        c = g.mix(shade(PAL['soot'], 0.8), g.mix(shade(PAL['eel'], 1.1), shade(PAL['oxide'], 0.7), ring.y), ring.x * 0.55)
+        band = g.mix(g.mix(shade(PAL['eel'], 2.2), shade(PAL['oxide'], 1.5), ring.y), shade(PAL['signal'], 0.55), ring.z * 0.5)
+        c = g.mix(shade(PAL['soot'], 0.7), band, g.step(ring.x, 0.25, 0.9) * 0.85)
         return Surf(c, g.noise(g.p, 18, 3) * 0.0006, 0.97)
     pool_m = _keyed(f'oilpool|{seed}', lambda: mats.custom('oil', sheen, seed=seed, space='object'))
-    soak = _keyed(f'oilsoak|{seed}', lambda: mats.custom('soak', lambda g: Surf(shade(PAL['soot'], 0.95 + g.noise(g.p, 6, 4) * 0.5), 0.0, 0.55), wet=0.5, seed=seed, space='object'))
+    soak = _keyed(f'oilsoak|{seed}', lambda: mats.custom('soak', lambda g: Surf(g.mix(shade(PAL['soot'], 0.8), shade(PAL['soot'], 1.9), g.noise(g.p, 6, 4)), 0.0, 0.55), wet=0.5, seed=seed, space='object'))
     parts = []
     parts.append(model.grid((w, h), lambda x, y: 0.0 * x + 0.003, soak, 26, (0, 0, 0), smooth=30,
                             inside=lambda x, y: fields.noise(x, y, 2.6, 4, seed) > 0.34 + 0.5 * (x / (w / 2)) ** 2 + 0.7 * (y / (h / 2)) ** 2 - 0.25))
-    parts.append(model.grid((w * 0.55, h * 0.5), lambda x, y: 0.0 * x + 0.008, pool_m, 30, (-0.1, 0.02, 0), smooth=30,
-                            inside=lambda x, y: fields.noise(x + 3, y, 3.4, 4, seed + 4) > 0.28 + 0.9 * (x / (w * 0.275)) ** 2 + 1.1 * (y / (h * 0.25)) ** 2 - 0.2))
+    parts.append(model.grid((w * 0.78, h * 0.7), lambda x, y: 0.0 * x + 0.008, pool_m, 30, (-0.1, 0.02, 0), smooth=30,
+                            inside=lambda x, y: fields.noise(x + 3, y, 3.4, 4, seed + 4) > 0.3 + 0.9 * (x / (w * 0.39)) ** 2 + 1.1 * (y / (h * 0.35)) ** 2 - 0.2))
     for k in range(7):                                                                 # drips
         x, y = w * 0.4 - k * 0.12 + rng.normal(0, 0.03), rng.normal(0, 0.07)
         parts.append(model.cylinder(rng.uniform(0.012, 0.03), 0.004, pool_m, (x, y, 0.0), 0, 0.001, 10))
