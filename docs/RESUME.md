@@ -18,6 +18,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | ui | `ui` | finished, reviewed twice and landed (36 findings) | see "loose ends" |
 | loose ends | `core`, `audio`, `ui`, `render` | finished and landed: raids, screens, sound events (366 of 377 staged events sound, 11 are silent by design), README, credits, release build | the 17 pictures of `tools/capture.sh` were never all taken |
 | between raids | `ui` | started 11:03 on 25 December | stash, traders, tasks, stations and deploy played by hand on the test phone |
+| whole review | `render` | started 11:30 on 25 December | four reviewers read the joined code (saves, threads, speed, rules that disagree), then one checks and fixes |
 | in motion | `people` | two reviews, all fixes landed (25 December, 11:00) | see "runner look" |
 | runner look | `people` | started 11:05 on 25 December | Runners get their own outline from above; a sign that shows who noticed you; the new combat values judged in motion |
 | place | `building` | first review done (14 findings), its fixes in progress | then a second review and its fixes |
