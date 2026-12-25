@@ -62,7 +62,7 @@ private const val HOLD_MS = 1500
 
 /** Settings: one enamel plate, 420 wide, on the left; the room stays visible on the right (docs/SCREENS.md 14). Changes count at once. */
 @Composable
-fun SettingsPlate(game: GameState, onClose: () -> Unit, onStartOver: () -> Unit) {
+fun SettingsPlate(game: GameState, onClose: () -> Unit, onStartOver: () -> Unit, allowStartOver: Boolean = true) {
     val s = game.settings
     var asking by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)) {
@@ -85,7 +85,7 @@ fun SettingsPlate(game: GameState, onClose: () -> Unit, onStartOver: () -> Unit)
                         SwitchRow("Left-handed layout", s.leftHanded) { game.update(s.copy(leftHanded = it)) }
                         SwitchRow("Hints", s.hints) { game.update(s.copy(hints = it)) }
                         ChoiceRow("HUD size", Settings.HUD_WORDS, s.hudSize) { game.update(s.copy(hudSize = it)) }
-                        Box(Modifier.padding(top = 24.dp)) {
+                        if (allowStartOver) Box(Modifier.padding(top = 24.dp)) {
                             if (!asking) HoldRow("Start over", "Hold to start over", { asking = true }, onConfirm = null)
                             else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Start over? The cottage, the stash and every mark are gone.", style = Type.Body)

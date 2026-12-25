@@ -1,14 +1,20 @@
 package com.blarkov.game.raid
 
-import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,299 +28,361 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.blarkov.game.core.Equipment
 import com.blarkov.game.core.ItemStack
 import com.blarkov.game.core.Slot
 import com.blarkov.game.core.Words
-import com.blarkov.game.ui.itemEffects
-import com.blarkov.game.ui.itemKind
-import com.blarkov.game.ui.itemSubtitle
-import com.blarkov.game.ui.itemWeight
-import com.blarkov.game.ui.itemWorth
-import com.blarkov.game.ui.label
 import com.blarkov.game.ui.DragLayer
 import com.blarkov.game.ui.DragState
 import com.blarkov.game.ui.DropTarget
 import com.blarkov.game.ui.GridItem
+import com.blarkov.game.ui.PaperSheet
+import com.blarkov.game.ui.SlotTarget
 import com.blarkov.game.ui.TrayGrid
 import com.blarkov.game.ui.TrayHost
 import com.blarkov.game.ui.TrayView
+import com.blarkov.game.ui.itemEffects
+import com.blarkov.game.ui.itemKind
+import com.blarkov.game.ui.itemWeight
+import com.blarkov.game.ui.itemWorth
+import com.blarkov.game.ui.label
 import com.blarkov.game.ui.rememberTrayHost
 import com.blarkov.game.ui.theme.EnamelButton
-import com.blarkov.game.ui.theme.Feedback
+import com.blarkov.game.ui.theme.Glyph
 import com.blarkov.game.ui.theme.GridTray
 import com.blarkov.game.ui.theme.Ink
-import com.blarkov.game.ui.theme.ItemTile
 import com.blarkov.game.ui.theme.LocalFeedback
+import com.blarkov.game.ui.theme.Paper
 import com.blarkov.game.ui.theme.Plate
-import com.blarkov.game.ui.theme.ProvideFeedback
-import com.blarkov.game.ui.theme.Sheet
+import com.blarkov.game.ui.theme.Tex
 import com.blarkov.game.ui.theme.TideGauge
 import com.blarkov.game.ui.theme.Type
 import com.blarkov.game.ui.theme.rememberItemIcon
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.floor
-import kotlin.math.roundToInt
+import com.blarkov.game.ui.theme.rememberReduceMotion
+import kotlinx.coroutines.delay
 
-/** Where a dragged item came from. */
+/** Where a lifted or tapped item lives, which decides what the slip offers. */
 private sealed class Src {
     object Container : Src()
     object Body : Src()
     class Mine(val tray: String?) : Src()
 }
 
-private const val MaxCellDp = 44f
-private const val MinCellDp = 28f
+private val CELL = 48.dp
+private val SLOT = 56.dp
+private val BOX_W = 264.dp
+private const val TRAY_H = 300
+private const val NOTE_MS = 2000L
+
+/** What an equipment slot would take. Only the rule, never the state. */
+private val SLOT_RULES = Equipment()
 
 /**
- * Loot screen over the raid (the raid keeps running underneath). Two plates, two trays side by side: what you are
- * searching on the left, your own kit on the right. Tap moves an item across, drag places it (a second finger turns
- * it), a long press opens the sheet that says what it is, what it is worth and what it does.
- * [feedback] carries the sound hooks: tick on pick-up, thunk on drop, rustle on moving across.
+ * The loot screen (docs/SCREENS.md 12): the raid dimmed to 55% with its middle and top left bare, two trays on the foot of the
+ * screen. The box, body or ground on the left, yours on the right. Tap moves, hold lifts (a second finger turns it), hold
+ * without moving opens the slip, drop on a slot wears it, drop on a matching stack joins them. Tapping the world above is Done.
  */
 @Composable
-fun LootPanel(loot: LootState, session: RaidSession, feedback: Feedback = Feedback()) {
-    ProvideFeedback(feedback) { LootContent(loot, session) }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun LootContent(loot: LootState, session: RaidSession) {
+fun LootPanel(loot: LootState, session: RaidSession, hud: HudState) {
     val fb = LocalFeedback.current
     val inventoryOnly = loot.title == "Inventory"
-    var secureMode by remember { mutableStateOf(false) }
+    val isBody = loot.bodyGrids.isNotEmpty()
     var sheet by remember { mutableStateOf<Pair<ItemStack, Src>?>(null) }
-    val host = rememberTrayHost { d, t -> dropped(d, t, session, fb) }
+    var note by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var noteId by remember { mutableIntStateOf(0) }
+    val say: (String) -> Unit = { note = it to ++noteId }
+    val host = rememberTrayHost(acceptsSlot = { slot, st -> SLOT_RULES.accepts(slot, st) }) { d, t -> dropped(d, t, session, fb, say) }
 
-    // The overlay takes every touch so the raid's sticks underneath stop reacting.
-    Box(
-        Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 0.72f)) }
-            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } },
-    ) {
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
-        // One cell size for every tray, so an item keeps its size when it crosses over: as large as the width allows.
-        val rigW = loot.player.grids.firstOrNull { it.name == "Rig" }?.w ?: 0
-        val bagW = loot.player.grids.firstOrNull { it.name == "Backpack" }?.w ?: 0
-        val rightW = (maxWidth - 8.dp).value * 1.7f / 2.45f - 28f
-        val cell = ((rightW - 40f) / (4.5f + maxOf(rigW, 2) + bagW)).coerceIn(MinCellDp, MaxCellDp).dp
-        val slotSize = cell * 1.5f
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            // ── Left: what you are looting ─────────────────────────────────
-            Plate(Modifier.weight(0.75f).fillMaxHeight(), contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(loot.title, style = Type.Heading)
-                    when {
-                        inventoryOnly -> InventoryNotes(loot, secureMode) { secureMode = it }
-                        loot.bodySlots.isNotEmpty() || loot.bodyGrids.isNotEmpty() -> {
-                            Text("Tap to take. Hold for details.", style = Type.Small)
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                for (chunk in loot.bodySlots.chunked(3)) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    for ((slot, st) in chunk) SlotTile(
-                                        slot.label(), st, slotSize,
-                                        onTap = { fb.rustle(); session.send(Cmd.Take(st)) }, onHold = { sheet = st to Src.Body },
-                                    )
-                                }
-                            }
-                            for (g in loot.bodyGrids) {
-                                Text(g.name, style = Type.Small)
-                                TrayView(host, "body:" + g.name, g.asTray(), cell, { s -> fb.rustle(); session.send(Cmd.Take(s)) }, { s -> sheet = s to Src.Body })
-                            }
-                        }
-                        else -> {
-                            val state = when {
-                                loot.searching -> "Searching, ${loot.searchTotal - loot.searchDone} still hidden"
-                                loot.containerItems.isEmpty() -> "Nothing here"
-                                else -> "Tap to take. Drag to place. Hold for details."
-                            }
-                            Text(state, style = Type.Small)
-                            if (loot.searching) TideGauge(
-                                if (loot.searchTotal == 0) 0f else loot.searchDone / loot.searchTotal.toFloat(),
-                                Modifier.fillMaxWidth().height(14.dp),
-                            )
-                            val g = UiGrid(loot.title, loot.containerW, loot.containerH, loot.containerItems)
-                            TrayView(host, "container", g.asTray(), cell, { s -> fb.rustle(); session.send(Cmd.Take(s)) }, { s -> sheet = s to Src.Container })
-                        }
-                    }
-                }
-            }
+    LaunchedEffect(loot.version, loot.notice) { loot.notice?.let(say) }
+    LaunchedEffect(note) { if (note != null) { delay(NOTE_MS); note = null } }
 
-            // ── Right: your kit ────────────────────────────────────────────
-            Plate(Modifier.weight(1.7f).fillMaxHeight(), contentPadding = androidx.compose.foundation.layout.PaddingValues(14.dp)) {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("You", style = Type.Heading)
-                        Column(Modifier.weight(1f)) {
-                            Text("%.1f kg carried".format(java.util.Locale.ROOT, loot.player.weight), style = Type.Label)
-                            Text("${Words.marks(loot.player.atRisk)} at risk. The lockbox is kept if you die.", style = Type.Small, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
-                        EnamelButton("Done", { session.send(Cmd.CloseLoot) }, primary = true)
-                    }
-                    val onMine: (ItemStack) -> Unit = { st ->
-                        fb.rustle()
-                        when {
-                            inventoryOnly && secureMode -> session.send(Cmd.Secure(st))
-                            inventoryOnly && st.def.med != null -> session.send(Cmd.Use(st))
-                            else -> session.send(Cmd.Put(st))
-                        }
-                    }
-                    Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        fun mine(name: String) = loot.player.grids.firstOrNull { it.name == name }
-                        // Three tall columns, so nothing needs scrolling at 16:9 and the thumb reaches all of it.
-                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            for (chunk in listOf(listOf(Slot.PRIMARY, Slot.HOLSTER, Slot.ARMOR), listOf(Slot.HELMET, Slot.RIG, Slot.BACKPACK))) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    for (s in chunk) SlotTile(s.label(), loot.player.slots[s], slotSize, onTap = onMine, onHold = { st -> sheet = st to Src.Mine(null) })
-                                }
-                            }
-                            mine("Pockets")?.let { MyTray(it, host, cell, onMine) { sheet = it } }
-                        }
-                        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            mine("Rig")?.let { MyTray(it, host, cell, onMine) { sheet = it } }
-                            mine("Secure")?.let { MyTray(it, host, cell, onMine) { sheet = it } }
-                        }
-                        Column(Modifier.verticalScroll(rememberScrollState())) {
-                            mine("Backpack")?.let { MyTray(it, host, cell, onMine) { sheet = it } }
-                        }
-                    }
-                }
-            }
-        }
+    val close = { session.send(Cmd.CloseLoot) }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // The room at 55%. Taking a tap here is how you say Done without reaching for the key.
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { close() } })
+
+        val trayH = minOf(TRAY_H.dp, maxHeight * 0.74f)
+        Row(
+            Modifier.align(Alignment.BottomStart).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp).height(trayH),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BoxTray(loot, host, inventoryOnly, isBody, session, fb, { sheet = it }, Modifier.width(BOX_W).fillMaxHeight())
+            YoursTray(loot, hud, host, inventoryOnly, isBody, session, fb, { sheet = it }, close, Modifier.weight(1f).fillMaxHeight())
         }
 
-        // ── What just happened, or why it did not. The HUD's own messages are hidden behind this panel.
-        loot.notice?.let { Plate(Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp), deep = true, fixings = false) { Text(it, style = Type.Label) } }
+        note?.let { (text, _) ->
+            Plate(
+                Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = trayH + 14.dp).semantics { contentDescription = text },
+                deep = true, fixings = false, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+            ) { Text(text, style = Type.Label) }
+        }
 
-        // ── The dragged item and where it would land ───────────────────────
         DragLayer(host)
 
-        // ── Item sheet ─────────────────────────────────────────────────────
-        sheet?.let { (st, src) ->
-            ItemSheet(st, src, inventoryOnly, secureMode, loot, session, onClose = { sheet = null })
+        sheet?.let { (st, src) -> ItemSlip(st, src, inventoryOnly, loot, session, onClose = { sheet = null }) }
+    }
+}
+
+/** A tray you cannot tap through: touches that land on it are its own, not "Done". */
+private fun Modifier.absorbs() = pointerInput(Unit) { detectTapGestures { } }
+
+// ── The box, the body or the ground ───────────────────────────────────────
+
+@Composable
+private fun BoxTray(
+    loot: LootState, host: TrayHost, inventoryOnly: Boolean, isBody: Boolean, session: RaidSession, fb: com.blarkov.game.ui.theme.Feedback,
+    openSlip: (Pair<ItemStack, Src>) -> Unit, modifier: Modifier,
+) {
+    val takeables: List<ItemStack> = when {
+        isBody -> loot.bodySlots.map { it.second } + loot.bodyGrids.flatMap { g -> g.items.map { it.stack } }
+        inventoryOnly -> emptyList()
+        else -> loot.containerItems.map { it.stack }
+    }
+    var sawItems by remember { mutableStateOf(false) }
+    LaunchedEffect(loot.containerItems.size, loot.searchTotal) { if (loot.containerItems.isNotEmpty() || loot.searchTotal > 0) sawItems = true }
+    val take = { s: ItemStack -> fb.rustle(); session.send(Cmd.Take(s)) }
+    val hold = { s: ItemStack -> openSlip(s to (if (isBody) Src.Body else Src.Container)) }
+
+    Plate(modifier.absorbs(), texture = Tex.Steel, contentPadding = PaddingValues(10.dp)) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (isBody) NameTag(loot.title, Modifier.weight(1f))
+                else Text(
+                    when { inventoryOnly || loot.title == "Ground" -> "On the ground"; else -> loot.title },
+                    style = Type.Title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                if (!inventoryOnly) EnamelButton("Take all", { takeables.forEach { session.send(Cmd.Take(it)) } }, Modifier.height(48.dp), enabled = takeables.isNotEmpty(), texture = Tex.Steel, glyph = "take")
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                when {
+                    inventoryOnly -> {
+                        Text("Hold an item to see it. Drop it here to leave it behind.", style = Type.Small, modifier = Modifier.width(CELL * 5))
+                        TrayView(host, "ground", TrayGrid("Ground", 5, 2, emptyList()), CELL, {}, {}, canDrag = false)
+                    }
+                    isBody -> {
+                        val gone = takeables.isEmpty()
+                        if (gone) Text("Nothing left on him.", style = Type.Body)
+                        val slots = loot.bodySlots
+                        for (row in slots.chunked(4)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for ((slot, st) in row) SlotTarget(host, "bslot:${slot.name}", slot, slot.label(), st, SLOT, SLOT, take, hold, acceptsDrops = false)
+                        }
+                        for (g in loot.bodyGrids) {
+                            Text(g.name, style = Type.Small)
+                            TrayView(host, "body:" + g.name, g.asTray(), CELL, take, hold, acceptsDrops = false)
+                        }
+                    }
+                    else -> {
+                        val hiddenCount = loot.searchTotal - loot.searchDone
+                        if (loot.searching) {
+                            Text(if (hiddenCount == 1) "1 still hidden" else "$hiddenCount still hidden", style = Type.Small)
+                            TideGauge(if (loot.searchTotal == 0) 0f else loot.searchDone / loot.searchTotal.toFloat(), Modifier.width(CELL * 5).height(10.dp))
+                        } else if (loot.containerItems.isEmpty()) Text(if (sawItems) "That was all." else "Nothing here.", style = Type.Body)
+                        TrayView(
+                            host, "container", UiGrid(loot.title, loot.containerW, loot.containerH, loot.containerItems).asTray(), CELL, take, hold,
+                            underlay = { for (h in loot.hidden) FoldedCloth(h) },
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
+/** A name on a paper tag, tied to a body. */
 @Composable
-private fun MyTray(g: UiGrid, host: TrayHost, cell: Dp, onTap: (ItemStack) -> Unit, onHold: (Pair<ItemStack, Src>) -> Unit) {
-    Text(g.name, style = Type.Small)
-    TrayView(host, "mine:" + g.name, g.asTray(), cell, onTap, { s -> onHold(s to Src.Mine(g.name)) })
-}
-
-/** Notes shown on the left when you open your bag with nothing to loot. */
-@Composable
-private fun InventoryNotes(loot: LootState, secureMode: Boolean, setSecure: (Boolean) -> Unit) {
-    Text(
-        if (secureMode) "Tap an item to move it in or out of the lockbox. Kept if you die."
-        else "Tap a med to use it. Tap anything else to drop it on the ground.",
-        style = Type.Body,
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        EnamelButton("Use or drop", { setSecure(false) }, primary = !secureMode)
-        EnamelButton("Lockbox", { setSecure(true) }, primary = secureMode)
+private fun NameTag(name: String, modifier: Modifier) {
+    Plate(modifier.semantics { contentDescription = "Tag: $name" }, texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+        Text(name, style = Paper.Title, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    Text("Value ${Words.marks(loot.player.value)} in total", style = Type.Small)
 }
 
-/** An equipment slot: icon in a tray square under its name. Empty slots show the name alone. */
-@OptIn(ExperimentalFoundationApi::class)
+/** What a search has not turned up yet: a dark folded cloth of the item's size. The one being searched breathes a little light. */
 @Composable
-private fun SlotTile(label: String, stack: ItemStack?, size: Dp, onTap: (ItemStack) -> Unit, onHold: (ItemStack) -> Unit) {
-    Column(Modifier.width(size)) {
-        Text(label, style = Type.Small, maxLines = 1)
-        GridTray(1, 1, size - 4.dp) {
-            if (stack != null) ItemTile(
-                stack, itemSubtitle(stack),
-                Modifier.size(size - 4.dp).combinedClickable(onClick = { onTap(stack) }, onLongClick = { onHold(stack) }),
-            ) else Box(Modifier.size(size - 4.dp).semantics { contentDescription = "$label, empty" })
+private fun FoldedCloth(h: HiddenCell) {
+    val reduce = rememberReduceMotion()
+    val glow = if (h.searching && !reduce) rememberInfiniteTransition(label = "search").animateFloat(0.04f, 0.2f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "glow").value else if (h.searching) 0.12f else 0f
+    Box(
+        Modifier.offset(CELL * h.x, CELL * h.y).size(CELL * h.w, CELL * h.h).padding(3.dp)
+            .semantics { contentDescription = if (h.searching) "Hidden, being searched" else "Hidden" }
+            .drawBehind {
+                val r = CornerRadius(3.dp.toPx())
+                drawRoundRect(Color(0xFF1B1F22), cornerRadius = r)
+                // two folds across, so it reads as cloth and not as an empty cell
+                drawLine(Color.Black.copy(alpha = 0.6f), Offset(0f, size.height * 0.35f), Offset(size.width, size.height * 0.5f), 1.5.dp.toPx())
+                drawLine(Color.Black.copy(alpha = 0.6f), Offset(size.width * 0.4f, 0f), Offset(size.width * 0.55f, size.height), 1.5.dp.toPx())
+                drawLine(Ink.Pewter.copy(alpha = 0.18f), Offset(0f, size.height * 0.35f + 2.dp.toPx()), Offset(size.width, size.height * 0.5f + 2.dp.toPx()), 1.dp.toPx())
+                if (glow > 0f) drawRoundRect(Ink.Chalk.copy(alpha = glow), cornerRadius = r)
+                drawRoundRect(Ink.Pewter.copy(alpha = 0.35f), cornerRadius = r, style = Stroke(1.dp.toPx()))
+            },
+    )
+}
+
+// ── Yours ─────────────────────────────────────────────────────────────────
+
+@Composable
+private fun YoursTray(
+    loot: LootState, hud: HudState, host: TrayHost, inventoryOnly: Boolean, isBody: Boolean, session: RaidSession,
+    fb: com.blarkov.game.ui.theme.Feedback, openSlip: (Pair<ItemStack, Src>) -> Unit, done: () -> Unit, modifier: Modifier,
+) {
+    val boxOpen = !inventoryOnly && !isBody
+    /** A tap on something of yours: it goes across to the box, a med is used from the bag, the lockbox opens its things to you. */
+    val onMine = { tray: String?, st: ItemStack ->
+        fb.rustle()
+        when {
+            tray == "Secure" -> session.send(Cmd.Secure(st))
+            boxOpen -> session.send(Cmd.Put(st))
+            inventoryOnly && st.def.med != null -> session.send(Cmd.Use(st))
+            else -> openSlip(st to Src.Mine(tray))
+        }
+    }
+    val hold = { tray: String?, st: ItemStack -> openSlip(st to Src.Mine(tray)) }
+    fun mine(name: String) = loot.player.grids.firstOrNull { it.name == name }
+
+    Plate(modifier.absorbs(), texture = Tex.Cloth, contentPadding = PaddingValues(10.dp)) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("You", style = Type.Title)
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (hud.heavy) Glyph("weight", size = 16.dp)
+                        Text("%.1f kg".format(java.util.Locale.ROOT, loot.player.weight) + if (hud.heavy) ", heavy" else "", style = Type.Label, maxLines = 1)
+                    }
+                    Text("${Words.marks(loot.player.atRisk)} at risk", style = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                EnamelButton("Done", done, Modifier.size(120.dp, 56.dp), texture = Tex.Steel)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (s in listOf(Slot.PRIMARY, Slot.HOLSTER, Slot.ARMOR, Slot.HELMET, Slot.RIG, Slot.BACKPACK)) {
+                    SlotTarget(host, "slot:${s.name}", s, s.label(), loot.player.slots[s], SLOT, SLOT, { st -> onMine(null, st) }, { st -> hold(null, st) })
+                }
+            }
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (name in listOf("Rig", "Pockets", "Backpack")) mine(name)?.let { g ->
+                    Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
+                        Text(g.name, style = Type.Small)
+                        TrayView(host, "mine:${g.name}", g.asTray(), CELL, { st -> onMine(g.name, st) }, { st -> hold(g.name, st) })
+                    }
+                }
+                mine("Secure")?.let { g ->
+                    Column(
+                        Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).border(2.dp, Ink.Pewter, RoundedCornerShape(5.dp)).padding(6.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Glyph("lockbox", size = 16.dp)
+                            Text("Lockbox", style = Type.Small)
+                        }
+                        TrayView(host, "mine:Secure", g.asTray(), CELL, { st -> onMine("Secure", st) }, { st -> hold("Secure", st) })
+                        Text("Kept if you are lost", style = Type.Small.copy(color = Ink.Pewter), modifier = Modifier.width(CELL * g.w))
+                    }
+                }
+            }
         }
     }
 }
 
 private fun UiGrid.asTray() = TrayGrid(name, w, h, items.map { GridItem(it.stack, it.x, it.y) })
 
+// ── What a drop does ──────────────────────────────────────────────────────
+
 /**
- * What a drop does in the raid. Onto one of your trays it places the item, sent even when the spot is taken: the world has
- * the last word and says why when it refuses. From a body onto you it takes. From you onto the box it leaves it there.
+ * Onto a slot: it is worn, or it says it does not go there. Onto one of your trays: a matching stack joins, otherwise it is placed
+ * at that cell (from a body, taken: the world picks the spot). Onto the box or the ground: left there. The world has the last
+ * word and says why when it refuses.
  */
-private fun dropped(d: DragState, t: DropTarget?, session: RaidSession, fb: Feedback) {
-    val cell = t as? DropTarget.Cell ?: return
-    val toMine = cell.tray.key.startsWith("mine:")
-    when {
-        toMine && d.fromKey.startsWith("body:") -> { fb.rustle(); session.send(Cmd.Take(d.stack)) }
-        toMine -> { fb.thunk(); session.send(Cmd.Place(d.stack, cell.tray.grid.name, cell.x, cell.y, d.rotated)) }
-        d.fromKey.startsWith("mine:") -> { fb.thunk(); session.send(Cmd.Put(d.stack)) }
+private fun dropped(d: DragState, t: DropTarget?, session: RaidSession, fb: com.blarkov.game.ui.theme.Feedback, say: (String) -> Unit) {
+    when (t) {
+        null -> return
+        is DropTarget.OnSlot -> {
+            if (!t.info.key.startsWith("slot:")) return
+            if (t.fits) { fb.thunk(); session.send(Cmd.Equip(d.stack, t.info.slot)) } else say("Does not go there")
+        }
+        is DropTarget.Cell -> {
+            val key = t.tray.key
+            val iw = if (d.rotated) d.stack.def.h else d.stack.def.w
+            val ih = if (d.rotated) d.stack.def.w else d.stack.def.h
+            val fromMine = d.fromKey.startsWith("mine:") || d.fromKey.startsWith("slot:")
+            when {
+                key.startsWith("mine:") -> {
+                    val over = t.tray.grid.items.filter { o -> o.stack !== d.stack && t.x < o.x + o.stack.w && t.x + iw > o.x && t.y < o.y + o.stack.h && t.y + ih > o.y }
+                    val target = over.singleOrNull()?.stack
+                    when {
+                        target != null && target.def === d.stack.def && target.def.maxStack > 1 -> { fb.thunk(); session.send(Cmd.Merge(d.stack, target)) }
+                        d.fromKey.startsWith("body:") || d.fromKey.startsWith("bslot:") -> { fb.rustle(); session.send(Cmd.Take(d.stack)) }
+                        else -> { fb.thunk(); session.send(Cmd.Place(d.stack, t.tray.grid.name, t.x, t.y, d.rotated)) }
+                    }
+                }
+                (key == "container" || key == "ground") && fromMine -> { fb.thunk(); session.send(Cmd.Put(d.stack)) }
+                key.startsWith("body:") -> say("Nothing goes in there")
+            }
+        }
     }
 }
 
-/** The long-press sheet: what it is, what it is worth, what it does, and the moves that make sense right now. */
+// ── The slip ──────────────────────────────────────────────────────────────
+
+/** The paper slip: what it is, what it is worth, what it does, and the moves that make sense right now. */
 @Composable
-private fun ItemSheet(st: ItemStack, src: Src, inventoryOnly: Boolean, secureMode: Boolean, loot: LootState, session: RaidSession, onClose: () -> Unit) {
+private fun ItemSlip(st: ItemStack, src: Src, inventoryOnly: Boolean, loot: LootState, session: RaidSession, onClose: () -> Unit) {
     val icon = rememberItemIcon(st.def.id)
-    Sheet(onDismiss = onClose, width = 420.dp) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(84.dp)) {
-                    GridTray(1, 1, 80.dp) { if (icon != null) Image(icon, st.def.name, Modifier.size(80.dp).padding(4.dp), contentScale = ContentScale.Fit) }
+    val act = { c: Cmd -> session.send(c); onClose() }
+    val mine = src as? Src.Mine
+    val home = loot.player.grids.firstOrNull { gr -> gr.items.any { it.stack === st } }
+    val at = home?.items?.firstOrNull { it.stack === st }
+    val inLockbox = home?.name == "Secure"
+    PaperSheet(onClose, width = 320.dp) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(68.dp)) {
+                    GridTray(1, 1, 64.dp) { if (icon != null) Image(icon, st.def.name, Modifier.size(64.dp).padding(4.dp), contentScale = ContentScale.Fit) }
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(st.def.name, style = Type.Heading, maxLines = 2)
-                    Text(itemKind(st.def) + if (st.foundInRaid) ", found in raid" else "", style = Type.Small)
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 4.dp)) {
-                        Column { Text("Worth", style = Type.Small); Text(itemWorth(st), style = Type.Label) }
-                        Column { Text("Weight", style = Type.Small); Text(itemWeight(st), style = Type.Label) }
-                        Column { Text("Size", style = Type.Small); Text("${st.def.w} by ${st.def.h}", style = Type.Label) }
-                    }
+                    Text(st.def.name, style = Paper.Title, maxLines = 2)
+                    Text(itemKind(st.def) + if (st.foundInRaid) ", found in raid" else "", style = Paper.Small)
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { for (line in itemEffects(st)) Text(line, style = Type.Body) }
-            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
-                EnamelButton("Close", onClose)
-                val act = { c: Cmd -> session.send(c); onClose() }
-                if (st.w != st.h) {
-                    val mine = src as? Src.Mine
-                    val g = loot.player.grids.firstOrNull { gr -> gr.items.any { it.stack === st } }
-                    val at = g?.items?.firstOrNull { it.stack === st }
-                    if (mine != null && g != null && at != null) EnamelButton("Turn", { act(Cmd.Place(st, g.name, at.x, at.y, !st.rotated)) })
-                }
-                when (src) {
-                    Src.Container, Src.Body -> EnamelButton("Take", { act(Cmd.Take(st)) }, primary = true)
-                    is Src.Mine -> when {
-                        inventoryOnly && st.def.med != null -> EnamelButton("Use", { act(Cmd.Use(st)) }, primary = true)
-                        inventoryOnly -> EnamelButton(if (secureMode || src.tray == "Secure") "Move lockbox" else "Drop", { act(if (secureMode || src.tray == "Secure") Cmd.Secure(st) else Cmd.Put(st)) }, primary = true)
-                        else -> EnamelButton("Leave here", { act(Cmd.Put(st)) }, primary = true)
-                    }
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column { Text("Worth", style = Paper.Small); Text(itemWorth(st), style = Paper.Label) }
+                Column { Text("Weight", style = Paper.Small); Text(itemWeight(st), style = Paper.Label) }
+                Column { Text("Size", style = Paper.Small); Text("${st.def.w} by ${st.def.h}", style = Paper.Label) }
+            }
+            for (line in itemEffects(st)) Text(line, style = Paper.Body)
+            val key = Modifier.fillMaxWidth().height(48.dp)
+            when (src) {
+                Src.Container, Src.Body -> EnamelButton("Take", { act(Cmd.Take(st)) }, key, primary = true, glyph = "take")
+                is Src.Mine -> {
+                    if (st.def.med != null) EnamelButton("Use", { act(Cmd.Use(st)) }, key, primary = true, glyph = "use")
+                    if (mine != null && st.w != st.h && home != null && at != null) EnamelButton("Turn", { act(Cmd.Place(st, home.name, at.x, at.y, !st.rotated)) }, key, texture = Tex.Steel, glyph = "turn")
+                    if (inLockbox) EnamelButton("Take out of the lockbox", { act(Cmd.Secure(st)) }, key, texture = Tex.Steel, glyph = "lockbox")
+                    else if (home != null) EnamelButton("Put in the lockbox", { act(Cmd.Secure(st)) }, key, texture = Tex.Steel, glyph = "lockbox")
+                    if (!inLockbox) EnamelButton(if (!inventoryOnly && loot.bodyGrids.isEmpty()) "Leave here" else "Drop", { act(Cmd.Put(st)) }, key, texture = Tex.Steel, glyph = "drop")
                 }
             }
+            EnamelButton("Close", onClose, key, texture = Tex.Steel)
         }
     }
 }

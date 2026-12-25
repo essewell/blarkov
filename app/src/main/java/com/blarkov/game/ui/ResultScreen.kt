@@ -1,0 +1,227 @@
+package com.blarkov.game.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.blarkov.game.core.Mood
+import com.blarkov.game.core.RaidStatus
+import com.blarkov.game.core.Words
+import com.blarkov.game.raid.drawBody
+import com.blarkov.game.ui.theme.EnamelButton
+import com.blarkov.game.ui.theme.Glyph
+import com.blarkov.game.ui.theme.Ink
+import com.blarkov.game.ui.theme.LocalFeedback
+import com.blarkov.game.ui.theme.Paper
+import com.blarkov.game.ui.theme.Plate
+import com.blarkov.game.ui.theme.Stamp
+import com.blarkov.game.ui.theme.Tex
+import com.blarkov.game.ui.theme.TideGauge
+import com.blarkov.game.ui.theme.Type
+import com.blarkov.game.ui.theme.WaxSeal
+import com.blarkov.game.ui.theme.rememberItemIcon
+import com.blarkov.game.ui.theme.rememberReduceMotion
+import com.blarkov.game.ui.theme.rememberUiBitmap
+import kotlinx.coroutines.delay
+
+private const val BEAT_MS = 80L
+private const val MAX_ITEM_BEATS = 40
+private const val PAPER_BEATS = 8
+
+/**
+ * What the raid came to (docs/SCREENS.md 15). Paper on the left says it; steel on the right shows the things. Everything is counted
+ * in 80 ms apart and the stamp comes last. A tap anywhere finishes the counting at once.
+ */
+@Composable
+fun ResultScreen(data: ResultData, mood: Mood, firstLoss: Boolean, onDone: () -> Unit) {
+    val r = data.result
+    val lost = ResultText.lost(r)
+    val reduce = rememberReduceMotion()
+    val fb = LocalFeedback.current
+    val itemCount = (if (lost) data.home.filter { it.lockbox } else data.home).size
+    val taskLines = r.taskChanges.filter { it.after > it.before }
+    val total = PAPER_BEATS + taskLines.size + minOf(itemCount, MAX_ITEM_BEATS) + 2
+    var beat by remember { mutableIntStateOf(if (reduce) total else 0) }
+    LaunchedEffect(Unit) { while (beat < total) { delay(BEAT_MS); beat++; if (beat % 2 == 0) fb.tick() } }
+    val finished = beat >= total
+    val far = rememberUiBitmap("ui/title_far.webp")
+    val mist = rememberUiBitmap("ui/mist.webp")
+
+    Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { beat = total }) {
+        TitleScene(far, null, null, mist, null)
+        // The mood's light, and a darker room when it went badly.
+        Box(Modifier.fillMaxSize().background(Color(0xFF000000L or mood.skyColor.toLong()).copy(alpha = 0.18f)))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (lost) 0.62f else 0.42f)))
+
+        SafeFrame {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PaperSide(data, taskLines.size, beat, firstLoss, Modifier.width(380.dp).fillMaxHeight())
+                SteelSide(data, beat, Modifier.weight(1f).fillMaxHeight())
+            }
+            if (finished) Box(Modifier.align(Alignment.BottomEnd)) {
+                EnamelButton("Back to the cottage", onDone, Modifier.size(208.dp, 56.dp), primary = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PaperSide(d: ResultData, tasks: Int, beat: Int, firstLoss: Boolean, modifier: Modifier) {
+    val r = d.result
+    val lost = ResultText.lost(r)
+    val rows = ResultText.rows(d)
+    val xp = ResultText.xp(d.xpBefore, d.xpAfter)
+    val (stampColor, stampAngle) = when (r.status) {
+        RaidStatus.SURVIVED -> Ink.Bottle to -4f
+        RaidStatus.RUN_THROUGH -> Ink.Pewter to 3f
+        else -> Ink.Oxide to -3f
+    }
+    Plate(modifier.semantics { contentDescription = "${r.status.label}. ${ResultText.how(r)}" }, texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(16.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.fillMaxWidth().height(56.dp)) { if (beat >= PAPER_BEATS + tasks) Stamp(r.status.label, stampColor, Modifier.align(Alignment.CenterStart), stampAngle) }
+            Line(beat >= 1) { Text(ResultText.how(r), style = Paper.Body) }
+            rows.forEachIndexed { i, (label, value) ->
+                Line(beat >= 2 + i) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(label, style = Paper.Label)
+                        Text(value, style = Paper.Title.copy(fontFeatureSettings = "tnum"))
+                    }
+                }
+            }
+            Line(beat >= 4) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Experience", style = Paper.Label)
+                        Text("+${xp.gain}", style = Paper.Label.copy(fontFeatureSettings = "tnum"))
+                    }
+                    Box(Modifier.fillMaxWidth().height(10.dp)) {
+                        TideGauge(xp.fracAfter, Modifier.fillMaxSize(), still = true)
+                        // where it stood before, so the gain can be seen
+                        Canvas(Modifier.fillMaxSize()) { val x = size.width * xp.fracBefore; drawLine(Ink.Soot, Offset(x, 0f), Offset(x, size.height), 2.dp.toPx()) }
+                    }
+                    Text(if (xp.levelAfter > xp.levelBefore) "Level ${xp.levelBefore} to ${xp.levelAfter}" else "Level ${xp.levelAfter}", style = Paper.Small)
+                }
+            }
+            if (r.status == RaidStatus.RUN_THROUGH) Line(beat >= 5) { Text(ResultText.EARLY_NOTE, style = Paper.Small) }
+            r.taskChanges.filter { it.after > it.before }.forEachIndexed { i, t ->
+                Line(beat >= PAPER_BEATS + i) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Glyph(if (t.readyToHandIn) "done" else "task", size = 18.dp, tint = Ink.Soot)
+                        Text(
+                            (if (t.readyToHandIn) "${t.title}, ready to hand in" else "${t.title}, ${t.after} of ${t.target}"),
+                            style = Paper.Body, modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+            if (lost && firstLoss) Line(beat >= 6) {
+                Plate(Modifier.rotate(0.5f), texture = Tex.Paper, deep = true, fixings = false, contentPadding = PaddingValues(10.dp)) { Text(ResultText.FIRST_LOSS, style = Paper.Body) }
+            }
+        }
+    }
+}
+
+/** One line of the paper that is not there until its beat. */
+@Composable
+private fun Line(show: Boolean, content: @Composable () -> Unit) {
+    val a = if (show) 1f else 0f
+    Box(Modifier.alpha(a)) { content() }
+}
+
+@Composable
+private fun SteelSide(d: ResultData, beat: Int, modifier: Modifier) {
+    val r = d.result
+    val lost = ResultText.lost(r)
+    val shown = if (lost) d.home.filter { it.lockbox } else d.home
+    Plate(modifier, texture = Tex.Steel, contentPadding = PaddingValues(12.dp)) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (lost) LostHeader(d)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (lost) Glyph("lockbox", size = 22.dp)
+                    Text(if (lost) "The lockbox" else "Came home", style = Type.Title)
+                }
+                Text(
+                    if (shown.isEmpty()) "Nothing." else "${shown.size} ${if (shown.size == 1) "thing" else "things"}, ${"%.1f".format(java.util.Locale.ROOT, shown.sumOf { it.kg.toDouble() })} kg",
+                    style = Type.Small,
+                )
+            }
+            Box(
+                Modifier.weight(1f).fillMaxWidth().drawBehind {
+                    // The lockbox keeps its light even when everything else is gone.
+                    if (lost && shown.isNotEmpty()) drawRect(Brush.radialGradient(listOf(Ink.Signal.copy(alpha = 0.16f), Color.Transparent), center = Offset(size.width * 0.3f, size.height * 0.35f), radius = size.maxDimension * 0.7f))
+                },
+            ) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    shown.forEachIndexed { i, it -> if (beat >= PAPER_BEATS / 2 + i) ItemRow(it) }
+                    if (shown.isEmpty() && beat >= 2) Text(if (lost) "The lockbox was empty." else "You came out with nothing.", style = Type.Body)
+                }
+            }
+        }
+    }
+}
+
+/** Who did it, with what, from how far, drawn where it hit. */
+@Composable
+private fun LostHeader(d: ResultData) {
+    val k = d.result.killer
+    val part = k?.let { ResultText.part(it.part) } ?: d.result.killedPart?.let { ResultText.part(it) }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.size(44.dp, 88.dp).semantics { contentDescription = "Where it hit: ${part?.label ?: "unknown"}" }) { drawBody(List(7) { 1f }, part) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(if (d.result.status == RaidStatus.KIA) "Lost" else "Left behind", style = Type.Title)
+            Text(ResultText.how(d.result), style = Type.Body, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (d.lost.isNotEmpty()) Text("${d.lost.size} things stayed in Brackwater, ${Words.marks(d.result.lostValue)}.", style = Type.Small)
+        }
+    }
+}
+
+@Composable
+private fun ItemRow(i: HomeItem) {
+    val icon = rememberItemIcon(i.id)
+    Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            if (icon != null) Image(icon, null, Modifier.size(38.dp), contentScale = ContentScale.Fit)
+            if (i.found) WaxSeal(Modifier.align(Alignment.TopEnd), 9.dp)
+        }
+        Text(i.name + if (i.count > 1) " x${i.count}" else "", style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text("%.1f kg".format(java.util.Locale.ROOT, i.kg), style = Type.Small.copy(color = Ink.Pewter), textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
+        Text(Words.marks(i.value), style = Type.Label.copy(fontFeatureSettings = "tnum"), textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(84.dp))
+    }
+}

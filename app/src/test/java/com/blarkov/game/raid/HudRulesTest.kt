@@ -1,0 +1,82 @@
+package com.blarkov.game.raid
+
+import com.blarkov.game.core.RaidStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HudRulesTest {
+    @Test fun theHudIsHiddenUntilTheRaidIsReadyAndAfterItEnds() {
+        assertFalse(HudRules.live(HudState()))
+        assertTrue(HudRules.live(HudState(ready = true)))
+        assertFalse(HudRules.live(HudState(ready = true, status = RaidStatus.KIA)))
+        assertFalse(HudRules.live(HudState(ready = true, status = RaidStatus.SURVIVED)))
+    }
+
+    @Test fun keysAreNeverSmallerThan48() {
+        assertEquals(48f, HudRules.keyDp(48, 0.9f), 0f)
+        assertEquals(50.4f, HudRules.keyDp(56, 0.9f), 0.01f)
+        assertEquals(64.4f, HudRules.keyDp(56, 1.15f), 0.01f)
+    }
+
+    @Test fun staminaShowsOnlyWhileUsedOrRecovering() {
+        assertFalse(HudRules.staminaShown(HudState(stamina = 1f)))
+        assertTrue(HudRules.staminaShown(HudState(stamina = 1f, sprinting = true)))
+        assertTrue(HudRules.staminaShown(HudState(stamina = 0.4f)))
+        assertTrue(HudRules.staminaShown(HudState(stamina = 0.1f, breathless = true)))
+    }
+
+    @Test fun nearestExitAndItsLine() {
+        val far = ExitMark("Toll Arch", true, "open", 0f, 120f)
+        val near = ExitMark("Eelman's Punt", false, "7,000 mk", 1f, 41.6f)
+        assertEquals(near, HudRules.nearestExit(listOf(far, near)))
+        assertNull(HudRules.nearestExit(emptyList()))
+        assertEquals("Eelman's Punt, 42 m, 7,000 mk", HudRules.exitLine(near))
+        assertEquals("Toll Arch, 120 m", HudRules.exitLine(far))
+    }
+
+    @Test fun progressNamesWhatIsHappening() {
+        assertTrue(HudRules.progress(HudState()).isEmpty())
+        assertEquals(listOf("Reloading" to 0.5f), HudRules.progress(HudState(reloadFrac = 0.5f)))
+        assertEquals("Dressing the wound", HudRules.progress(HudState(healFrac = 0.2f, bleeding = true)).single().first)
+        assertEquals("Healing", HudRules.progress(HudState(healFrac = 0.2f)).single().first)
+        assertEquals("Leaving by the Storm Drain", HudRules.progress(HudState(extractName = "Storm Drain", extractFrac = 0.3f)).first().first)
+    }
+
+    @Test fun reloadPulsesAtTheLastQuarterOfAMagazineButNotWhenEmptyOrUnarmed() {
+        assertTrue(HudRules.lowMagazine(HudState(mag = 7, magSize = 30)))
+        assertFalse(HudRules.lowMagazine(HudState(mag = 8, magSize = 30)))
+        assertFalse(HudRules.lowMagazine(HudState(mag = 0, magSize = 30)))
+        assertFalse(HudRules.lowMagazine(HudState()))
+    }
+
+    @Test fun roundsAreCountableAndLargeMagazinesScale() {
+        assertEquals(12 to 5, HudRules.pips(5, 12))
+        assertEquals(30 to 30, HudRules.pips(30, 30))
+        assertEquals(30 to 15, HudRules.pips(30, 60))
+        assertEquals(30 to 1, HudRules.pips(1, 60))
+        assertEquals(0 to 0, HudRules.pips(0, 0))
+    }
+
+    @Test fun clockFormat() {
+        assertEquals("08:14", HudRules.clock(494))
+        assertEquals("00:00", HudRules.clock(-3))
+        assertTrue(HudRules.lastMinutes(HudState(timeLeft = 180)))
+        assertFalse(HudRules.lastMinutes(HudState(timeLeft = 181)))
+        assertFalse(HudRules.lastMinutes(HudState(timeLeft = 0)))
+    }
+
+    @Test fun turnsTakeTheShortWay() {
+        assertEquals(-0.1f, HudRules.delta(6.18319f, 0f), 0.01f)
+        assertEquals(0.5f, HudRules.delta(0.5f, 0f), 0.001f)
+    }
+}
+
+class PauseWordsTest {
+    @Test fun leavingSaysWhatYouLose() {
+        assertEquals("Leave now and everything you carry stays here. The lockbox comes home.", leaveWords(0))
+        assertEquals("Leave now and everything you carry stays here, 38,400 mk of it. The lockbox comes home.", leaveWords(38_400))
+    }
+}
