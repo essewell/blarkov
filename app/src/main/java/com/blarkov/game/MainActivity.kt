@@ -26,9 +26,9 @@ import com.blarkov.game.core.SceneName
 import com.blarkov.game.render.RenderConfig
 import com.blarkov.game.core.Faction
 import com.blarkov.game.core.GameMap
-import com.blarkov.game.core.Placed
 import com.blarkov.game.core.Profile
 import com.blarkov.game.core.ProfileCodec
+import com.blarkov.game.core.RaidCheckpoint
 import com.blarkov.game.core.Spawner
 import com.blarkov.game.core.Station
 import com.blarkov.game.ui.Dest
@@ -185,26 +185,31 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Save as if the raid were lost (gear gone, [secure] kept), in case the app is killed mid-raid.
-     * Called on the game thread during a raid; the UI thread leaves [profile] alone until the raid ends.
+     * What the save says while the raid runs (see [RaidCheckpoint]). Null outside a raid and in debug scenes.
+     * The lockbox and a death reach it on the game thread; the UI thread leaves [profile] alone until the raid ends.
      */
-    private fun saveLostRaid(secure: List<Placed>) {
-        if (!persist) return
-        prefs().edit().putString("profile", ProfileCodec.encodeLostRaid(profile, secure)).apply()
-    }
+    private var checkpoint: RaidCheckpoint? = null
+
+    override fun onStart() { super.onStart(); checkpoint?.back() }
+    override fun onStop() { checkpoint?.away(); super.onStop() }
 
     private fun deploy(scene: DebugScene? = null) {
         // A second tap on "Go in" while the first raid is starting must not start another.
         if (screen is Screen.Raid) return
         val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
+        // The raid is the one the radio described; rolled before the save is kept, so a raid the phone cut off is still that raid.
+        val forecast = profile.nextForecast(map)
+        val before = ProfileCodec.encode(profile)
         val secure = profile.loadout.secure.items.toList()
         player.equipment.moveAllFrom(profile.loadout)
         profile.rememberFirstRaidGear(player.equipment)
         player.activeSlot = if (player.equipment[Slot.PRIMARY] != null) Slot.PRIMARY else Slot.HOLSTER
-        saveLostRaid(secure)
-        // The raid is the one the radio described; the forecast and the meal are spent on it.
-        val forecast = profile.nextForecast(map)
         if (scene == null) game.raidStarted(forecast)
+        val kept = if (!persist) null else RaidCheckpoint(before, ProfileCodec.encodeLostRaid(profile, secure)) { save, kitKept ->
+            prefs().edit().putString("profile", save).putBoolean(GameState.KEY_CUT_KEPT, kitKept).apply()
+        }
+        checkpoint = kept
+        // The forecast and the meal are spent on this raid.
         profile.forecast = null
         player.staminaMax += profile.takeMeal()
         player.stamina = player.staminaMax
@@ -213,11 +218,16 @@ class MainActivity : ComponentActivity() {
             // Called on the game thread; hop to the UI thread.
             runOnUiThread { onRaidEnd(result) }
         }
-        val session = RaidSession(map, player, ::saveLostRaid, world, if (scene == null) TaskProbe.of(profile) else null, onEnd, hints = profile.hints)
+        val session = RaidSession(
+            map, player, { kept?.lockbox(ProfileCodec.encodeLostRaid(profile, it)) }, world, if (scene == null) TaskProbe.of(profile) else null, onEnd,
+            hints = profile.hints, onLost = { kept?.decided() },
+        )
         screen = Screen.Raid(session)
     }
 
     private fun onRaidEnd(result: RaidResult) {
+        checkpoint?.close()
+        checkpoint = null
         // What came home is read before the profile takes it: applying the raid moves the stacks away.
         val home = ResultText.home(result.survivor.equipment)
         val lost = ResultText.items(result.lost)

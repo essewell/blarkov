@@ -198,6 +198,8 @@ class RaidSession(
     private val onEnd: (RaidResult) -> Unit,
     /** The first raid's Coach speaks only when hints are on (a setting). */
     hints: Boolean = true,
+    /** The kit is gone for good: called the moment the player dies, is left behind or leaves. On either thread. */
+    private val onLost: () -> Unit = {},
 ) {
     private val coachAi: Coach? = if (world.firstRaid) Coach(hints) else null
     val input = InputState()
@@ -213,6 +215,7 @@ class RaidSession(
     private var lootDirty = true
     private val messages = ArrayDeque<Pair<String, Float>>()
     private var ended = false
+    private var lostTold = false
     /** Set from the UI thread: the pause menu stands the raid still. The renderer keeps drawing. */
     @Volatile var paused = false
     @Volatile private var leaving = false
@@ -283,6 +286,7 @@ class RaidSession(
         if (!p.alive || looting) p.sprintHeld = false
         val fxFrom = w.fx.size
         w.update(dt)
+        if (!lostTold && (!p.alive || w.status == RaidStatus.MIA)) { lostTold = true; onLost() }
         coachAi?.let { coach = it.update(w, dt) }
         ripples.advance(dt)
         ripples.consume(w, fxFrom)
@@ -511,7 +515,7 @@ class RaidSession(
     }
 
     /** Leave the raid from the pause menu: everything carried stays, the lockbox comes home (MIA). Safe from the UI thread. */
-    fun abandon() { leaving = true; paused = false }
+    fun abandon() { onLost(); leaving = true; paused = false }
 
     fun interactable(): Interactable? = world.nearestInteractable()
 
