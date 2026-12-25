@@ -31,6 +31,17 @@ class LootWhileSearchingTest {
     private fun RaidSession.box() = world.openBox!!
 
     @Test
+    fun theWorthOfEveryShownItemIsReadyForTheUiThread() {
+        val s = session(3)
+        s.run(Cmd.Place(s.box().grid.items[2].stack, "Backpack", 1, 1, false))
+        val shown = s.loot.value!!
+        val worth = shown.worth
+        assertTrue(worth.isNotEmpty())
+        shown.containerItems.forEach { assertTrue(worth.containsKey(it.stack.uid)) }
+        s.world.player.equipment.allStacks().forEach { assertTrue(worth.containsKey(it.uid)) }
+    }
+
+    @Test
     fun tappingAnItemTakesItBeforeTheSearchIsDone() {
         val s = session(3)
         val bandage = s.box().grid.items[2].stack

@@ -1,0 +1,234 @@
+package com.blarkov.game.ui
+
+import com.blarkov.game.core.Category
+import com.blarkov.game.core.ItemStack
+import com.blarkov.game.core.Profile
+import com.blarkov.game.core.Slot
+import com.blarkov.game.core.Tasks
+import com.blarkov.game.core.Objective
+import com.blarkov.game.core.Trader
+import com.blarkov.game.core.Traders
+import com.blarkov.game.core.Tuning
+import com.blarkov.game.core.Grid
+import com.blarkov.game.core.Words
+
+/** Where an item can be dropped in the stash screen. Grid names are the ones [com.blarkov.game.core.Equipment.namedGrids] gives, plus [STASH]. */
+sealed interface Drop {
+    data class Cell(val grid: String, val x: Int, val y: Int) : Drop
+    data class OnSlot(val slot: Slot) : Drop
+}
+
+/** What the loadout tray is called to the player. The save and the lookup key stay "Secure". */
+fun gridTitle(name: String): String = if (name == "Secure") "Lockbox" else name
+
+/**
+ * Everything the stash and loadout screen does to the [Profile], in one place and with no Compose in it. Every move is
+ * all-or-nothing: on a refusal nothing has moved, and the answer is the words to show.
+ */
+object StashOps {
+    const val STASH = "Stash"
+    const val STASH_FULL = "Stash is full."
+    const val NO_ROOM = "No room."
+    const val NO_ROOM_ON_YOU = "No room on you."
+    const val WRONG_PLACE = "That does not go there."
+    const val LOCKBOX_LOOSE = "The lockbox takes loose things only."
+
+    fun gridOf(p: Profile, name: String): Grid? = if (name == STASH) p.stash else p.loadout.gridNamed(name)
+
+    /** Tap: an item goes to where it belongs: stash to loadout, anything on you to the stash. */
+    fun autoMove(p: Profile, s: ItemStack): String? = when {
+        p.stash.contains(s) -> if (p.stashToLoadout(s)) null else NO_ROOM_ON_YOU
+        p.loadout.allStacks().any { it === s } -> if (p.loadoutToStash(s)) null else STASH_FULL
+        else -> "That is not yours to move."
+    }
+
+    /** Takes [s] out of wherever it is, giving back a way to put it exactly there. Null if it is not on the player or in the stash. */
+    private fun lift(p: Profile, s: ItemStack): (() -> Unit)? {
+        if (p.stash.contains(s)) {
+            val at = p.stash.items.first { it.stack === s }; val rot = s.rotated
+            p.stash.remove(s)
+            return { s.rotated = rot; p.stash.placeAt(s, at.x, at.y) }
+        }
+        return p.loadout.detach(s)
+    }
+
+    /**
+     * Drop [s] on [to], turned if [rotated]. A slot that is taken swaps: the old item goes where [s] came from, or to the
+     * stash. Same stackable things merge; what does not fit stays where it was.
+     */
+    fun drop(p: Profile, s: ItemStack, to: Drop, rotated: Boolean = s.rotated): String? {
+        val wasRot = s.rotated
+        val undo = lift(p, s) ?: return "That is not yours to move."
+        val err = place(p, s, to, rotated, undo)
+        if (err != null) { s.rotated = wasRot; undo() }
+        return err
+    }
+
+    private fun place(p: Profile, s: ItemStack, to: Drop, rotated: Boolean, undo: () -> Unit): String? = when (to) {
+        is Drop.OnSlot -> equip(p, s, to.slot)
+        is Drop.Cell -> {
+            val g = gridOf(p, to.grid)
+            when {
+                g == null -> WRONG_PLACE
+                to.grid == "Secure" && s.grid != null -> LOCKBOX_LOOSE
+                else -> {
+                    s.rotated = rotated
+                    val into = g.items.firstOrNull { it.stack !== s && it.stack.def === s.def && it.stack.def.maxStack > 1 && it.stack.foundInRaid == s.foundInRaid && to.x in it.x until it.x + it.stack.w && to.y in it.y until it.y + it.stack.h }
+                    if (into != null) merge(s, into.stack, undo)
+                    else if (g.placeAt(s, to.x, to.y)) null
+                    else NO_ROOM
+                }
+            }
+        }
+    }
+
+    /** Pours [from] into [into] up to the stack limit. The rest goes back where it came from. */
+    private fun merge(from: ItemStack, into: ItemStack, undo: () -> Unit): String? {
+        val room = into.def.maxStack - into.count
+        if (room <= 0) return NO_ROOM
+        val n = minOf(room, from.count)
+        into.count += n; from.count -= n
+        if (from.count > 0) undo()
+        return null
+    }
+
+    private fun equip(p: Profile, s: ItemStack, slot: Slot): String? {
+        if (!p.loadout.accepts(slot, s)) return WRONG_PLACE
+        val old = p.loadout.slots.remove(slot)
+        p.loadout.slots[slot] = s
+        if (old != null) {
+            // Swap: the old one takes the freed place if that was in the stash or another slot, else the stash.
+            if (!p.stash.tryAdd(old)) {
+                p.loadout.slots.remove(slot); p.loadout.slots[slot] = old
+                return STASH_FULL
+            }
+        }
+        return null
+    }
+
+    fun throwAway(p: Profile, s: ItemStack): Boolean = p.stash.remove(s) || p.loadout.removeAnywhere(s)
+
+    // ── Sorting and filtering ─────────────────────────────────────────────
+
+    private val ORDER = listOf(
+        Category.WEAPON, Category.AMMO, Category.ARMOR, Category.HELMET, Category.RIG, Category.BACKPACK,
+        Category.MEDS, Category.FOOD, Category.KEY, Category.VALUABLE, Category.BARTER, Category.MONEY,
+    )
+
+    /** Packs the stash again, grouped by kind, big things first. Nothing is lost: if it would not all fit it stays as it was. */
+    fun sort(p: Profile): Boolean {
+        val before = p.stash.items.toList()
+        if (before.size < 2) return true
+        val sorted = before.map { it.stack }.sortedWith(
+            compareBy<ItemStack>({ ORDER.indexOf(it.def.category) }, { it.def.ammo?.caliber?.ordinal ?: 0 }, { -(it.def.w * it.def.h) }, { it.def.name }, { -it.count }),
+        )
+        val rot = before.associate { it.stack to it.stack.rotated }
+        p.stash.clear()
+        if (sorted.all { p.stash.add(it) == 0 }) return true
+        p.stash.clear()
+        before.forEach { it.stack.rotated = rot.getValue(it.stack); p.stash.placeAt(it.stack, it.x, it.y) }
+        return false
+    }
+
+    enum class Filter(val word: String) {
+        ALL("All"), GUNS("Guns"), AMMO("Rounds"), GEAR("Gear"), MEDS("Meds"), LOOT("Loot");
+
+        fun matches(s: ItemStack): Boolean = when (this) {
+            ALL -> true
+            GUNS -> s.def.category == Category.WEAPON
+            AMMO -> s.def.category == Category.AMMO
+            GEAR -> s.def.category in setOf(Category.ARMOR, Category.HELMET, Category.RIG, Category.BACKPACK)
+            MEDS -> s.def.category == Category.MEDS
+            LOOT -> s.def.category in setOf(Category.VALUABLE, Category.BARTER, Category.KEY, Category.FOOD, Category.MONEY)
+        }
+    }
+
+    // ── Weight ────────────────────────────────────────────────────────────
+
+    enum class Load(val word: String) { FREE("moves freely"), HEAVY("Heavy"), OVERLOADED("Overloaded") }
+
+    fun load(kg: Float): Load = when {
+        kg >= Tuning.STAMINA_HEAVY_KG -> Load.OVERLOADED
+        kg > Tuning.LOAD_FREE_KG -> Load.HEAVY
+        else -> Load.FREE
+    }
+
+    // ── Comparing with what is worn ───────────────────────────────────────
+
+    enum class Verdict(val mark: String) { BETTER("better"), WORSE("worse"), SAME("same") }
+
+    /** One row of "this" against "yours": the numbers as words, and which way it goes. */
+    data class CompareLine(val label: String, val other: String, val worn: String, val verdict: Verdict)
+
+    /** What is worn in the slot [s] would go in, or null. */
+    fun wornFor(p: Profile, s: ItemStack): ItemStack? = p.loadout.slotFor(s)?.let { p.loadout[it] }?.takeIf { it !== s }
+
+    /** Compares [s] with [worn] for what matters in that kind of gear. Empty when they are not alike. */
+    fun compare(s: ItemStack, worn: ItemStack): List<CompareLine> {
+        fun line(label: String, a: Float, b: Float, fmt: (Float) -> String, higherIsBetter: Boolean = true): CompareLine {
+            val v = when { a == b -> Verdict.SAME; (a > b) == higherIsBetter -> Verdict.BETTER; else -> Verdict.WORSE }
+            return CompareLine(label, fmt(a), fmt(b), v)
+        }
+        val out = ArrayList<CompareLine>()
+        val a = s.def.armor; val b = worn.def.armor
+        if (a != null && b != null) {
+            out += line("Armor class", a.armorClass.toFloat(), b.armorClass.toFloat(), { "%d".format(it.toInt()) })
+            out += line("Condition", s.durability / a.maxDurability * 100f, worn.durability / b.maxDurability * 100f, { "%d%%".format(it.toInt()) })
+            out += line("Slows you", a.speedPenalty * 100f, b.speedPenalty * 100f, { "%d%%".format(it.toInt()) }, higherIsBetter = false)
+        }
+        val wa = s.def.weapon; val wb = worn.def.weapon
+        if (wa != null && wb != null) {
+            out += line("Magazine", wa.magSize.toFloat(), wb.magSize.toFloat(), { "%d".format(it.toInt()) })
+            out += line("Rounds a minute", wa.rpm.toFloat(), wb.rpm.toFloat(), { "%d".format(it.toInt()) })
+            out += line("Reload", wa.reloadSec, wb.reloadSec, { "%.1f s".format(java.util.Locale.ROOT, it) }, higherIsBetter = false)
+            out += line("Spread", wa.baseSpread, wb.baseSpread, { "%.1f deg".format(java.util.Locale.ROOT, it) }, higherIsBetter = false)
+        }
+        val ga = s.def.grid; val gb = worn.def.grid
+        if (ga != null && gb != null) out += line("Room", (ga.w * ga.h).toFloat(), (gb.w * gb.h).toFloat(), { "%d cells".format(it.toInt()) })
+        if (out.isNotEmpty()) out += line("Weight", s.def.weight, worn.def.weight, { "%.1f kg".format(java.util.Locale.ROOT, it) }, higherIsBetter = false)
+        return out
+    }
+}
+
+/** Selling several things at once: what the trader pays, what he will not take, and what a task still wants. */
+class SellPlan private constructor(val trader: Trader, val rows: List<Row>) {
+    class Row(val stack: ItemStack, val price: Int, val neededByTask: Boolean)
+
+    val total: Int get() = rows.sumOf { it.price }
+    val count: Int get() = rows.size
+    val needsAsking: Boolean get() = rows.any { it.neededByTask }
+
+    /** "Sell 6 for 8,310 mk" */
+    val label: String get() = "Sell $count for ${Words.marks(total)}"
+
+    /** Sells every row. Returns how many sold; the first refusal's words go to [onRefused]. */
+    fun execute(p: Profile, onRefused: (String) -> Unit = {}): Int {
+        var sold = 0
+        for (r in rows) {
+            val err = Traders.sell(p, trader, r.stack)
+            if (err == null) sold++ else onRefused(err)
+        }
+        return sold
+    }
+
+    companion object {
+        /** Rows for the marked items that [trader] will take. Others are left out: the screen says why when they are tapped. */
+        fun of(p: Profile, trader: Trader, marked: Collection<ItemStack>): SellPlan = SellPlan(
+            trader,
+            marked.filter { p.stash.contains(it) && trader.sellPrice(it) > 0 && it.grid?.isEmpty() != false }
+                .map { Row(it, trader.sellPrice(it), neededByTask(p, it)) },
+        )
+
+        /** A found-in-raid item an accepted task still has to hand in. */
+        fun neededByTask(p: Profile, s: ItemStack): Boolean {
+            if (!s.foundInRaid) return false
+            return Tasks.active(p).any { def ->
+                def.objectives.any { it is Objective.HandIn && it.itemId == s.def.id && p.countFir(s.def) <= it.target }
+            }
+        }
+
+        /** The words when [trader] will not take [s]. */
+        fun refusal(trader: Trader, s: ItemStack): String =
+            if (s.grid?.isEmpty() == false) "Empty it first." else "${trader.name} does not buy that."
+    }
+}

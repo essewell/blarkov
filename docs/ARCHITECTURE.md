@@ -73,16 +73,29 @@ Internal resolution is `rscale` times the surface (1.0 by default). Frame time p
 
 Budget on a Pixel 10: 8 ms GPU, 4 ms CPU game thread, no allocation per frame in the render path.
 
+## People in the renderer
+
+`render/ActorRenderer.kt` builds each person from layers, `Wardrobe.kt` finds the art, `Posing.kt` picks poses. Names come from `art/characters/people.py`; anything not drawn yet falls back quietly (never a magenta marker for a missing look or pose).
+
+- Look by actor: player `player`; PMC `runner`/`runner_b` by id parity; Wader `wader`/`wader_b`/`wader_c` by id mod 3; Keeper `keeper`; the Lockkeeper `lockkeeper`. Fallbacks: the look, its base (`wader_b` to `wader`), its family, `runner`.
+- Newer art ("rigid"): `torso|head|over/<look>/up|lean`, `gear/<item id>/up|lean`, `arms|hands/<family>/<pose>`, `legs/<family>/idle|walk|sprint|crouch|crouch_idle`. Arms frames carry anchors `chest`, `head`, `grip`, `mag` as `[x, y, degrees]` in tiles from the middle of the person (a third number is a clockwise turn). Falls: `torso|head|gear/.../<back|front|side>#00..08` with `arms|legs/<family>/<fall>#00..17`; stage k goes with frame 2k. Bodies keep their gear.
+- Older art (`torso|arms|head/<look>/<pose>` per pose, `death/<look>_<fall>`) still renders, without separate gear.
+- Poses: ready, aim, raise, sprint, reload, reload_shell, hit, pistol_*, empty, empty_sprint, surrender, breathless, heal, loot, bell. A pose change is crossfaded over 0.11 s (legs 0.14 s); both stay animated while they blend. Sprint to ready plays `raise` first.
+- Procedural: per-gun recoil (`Recoil.punch`, bloom scaled by gun mass), sway and breath (stamina and carried weight), steps that dip harder when loaded, lean into a sprint, gun pulled back near walls, flinch pushed along the bullet and twisted toward the side it came from.
+- Screen: threat ripples come from a `RippleTracker` owned by `RaidScene` and are drawn at the screen edge by the renderer. **The UI must not also draw `HudState.ripples`.** Near-miss streaks, head-shot and kill hit markers, a low-health look (colour drains, edges beat), and a death camera that turns to the killer for `DEATH_LINGER_SEC` before the result screen.
+- Setting: `SharedPreferences("blarkov_settings")` key `shake`, 0 to 1, read when a raid view is created (float, int, string or boolean accepted).
+- Debug: `--es scene lineup` stands every look, gun and kit still in three rows on the east bank.
+
 ## Debug launch
 
 Debug scenes never read or write the player's real save.
 
 ```
 am start -n <package>/com.blarkov.game.MainActivity --es scene <name> [--es mood lowtide|rain|fret|lastlight|deadwater]
-   [--ei seed N] [--ef x X --ef y Y] [--ef rscale 0.5] [--ez god true] [--ez auto true] [--ez perf true]
+   [--ei seed N] [--ef x X --ef y Y] [--ef rscale 0.5] [--ez god true] [--ez auto true] [--ez perf true] [--es result got|early|lost|left]
 ```
 
-Scenes: `title`, `hideout`, `stash`, `traders`, `raid`, `loot`, `map`, `death`, `extract`, `result`. `auto` lets a bot play the player: it loots, fights and extracts, for full unattended raids. A screenshot scene must look the same twice for the same seed.
+Scenes: `title`, `hideout`, `stash`, `traders`, `raid`, `loot`, `map`, `death`, `extract`, `result`, `lineup`, `deploy`, `tasks`, `settings`, `chart`. `auto` lets a bot play the player: it loots, fights and extracts, for full unattended raids. A screenshot scene must look the same twice for the same seed. `--es result` picks which outcome the `result` scene shows.
 
 Build a private copy for testing with `./gradlew assembleDebug -PappSuffix=.yourname`. Never install over `com.blarkov.game`.
 

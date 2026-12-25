@@ -1,8 +1,11 @@
 package com.blarkov.game.render
 
 import com.blarkov.game.core.Door
+import com.blarkov.game.core.Fx
 import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Mood
+import com.blarkov.game.core.RippleTracker
+import com.blarkov.game.core.Tuning
 import com.blarkov.game.core.Tile
 import com.blarkov.game.core.Weather
 import com.blarkov.game.core.World
@@ -12,11 +15,19 @@ import kotlin.math.abs
 class RaidScene(val map: GameMap) {
     val field = MapField(map)
     val grid = RayGrid(map)
+    val water = WaterField(map)
     val camera = Camera()
     val actors = ActorViews()
-    val effects = Effects(grid)
+    val effects = Effects(grid).also { it.setEaves(map) }
     val doors = map.doors.values.map { DoorView(it) }.toTypedArray()
     val roofShown = FloatArray(map.roofs.size) { 1f }
+    val blackouts = Blackouts()
+    /** What the player hears and cannot see, as pulses at the screen edge. */
+    val ripples = RippleTracker()
+    private var lampState: LampState? = null
+
+    /** Created on first use, because only then is the mood known. It lives here so a lost GL context does not turn the lamps off and on again. */
+    fun lamps(mood: Mood): LampState = lampState ?: LampState(map.lights.size, mood.lampsOn).also { lampState = it }
 
     /** A door leaf turning on its hinge. The art is one tile long, hinge at the pivot, leaf toward +x. */
     inner class DoorView(val door: Door) {
@@ -50,14 +61,20 @@ class RaidScene(val map: GameMap) {
 
     private fun wall(x: Int, y: Int) = when (map[x, y]) { Tile.WALL, Tile.WALL_WOOD, Tile.WINDOW -> true; else -> false }
 
+    /** The lamps within [radius] of the point go dark for [sec] seconds, each in its own moment, and come back the same way. */
+    fun blackOut(x: Float, y: Float, radius: Float, sec: Float) = blackouts.add(x, y, radius, sec)
+
     fun beforeStep(w: World) = actors.remember(w)
 
     /** Call after every simulation step and before the events are cleared. */
     fun afterStep(w: World, dt: Float) {
         grid.refresh()
+        blackouts.advance(dt)
         val far = sightRange(w.mood)
         for (i in 0 until w.actors.size) actors.of(w.actors[i]).step(w, grid, effects, far, dt)
         effects.consume(w, actors, camera, dt)
+        ripples.advance(dt); ripples.consume(w, 0)
+        for (i in 0 until w.fx.size) { val f = w.fx[i]; if (f is Fx.SluiceOpen) blackOut(f.x, f.y, Tuning.SLUICE_BLACKOUT_RADIUS, Tuning.SLUICE_BLACKOUT_SEC) }
         for (d in doors) d.step(w, dt)
         val p = w.player
         val under = map.indoors(p.x, p.y) || inDoorway(p.x, p.y)
@@ -78,8 +95,12 @@ class RaidScene(val map: GameMap) {
     fun frame(w: World, aiming: Boolean, alpha: Float, dt: Float) {
         for (i in 0 until w.actors.size) actors.of(w.actors[i]).frame(alpha)
         val p = actors.of(w.player)
+        if (!w.player.alive) mourn(w) else camera.revive()
         camera.update(p.x, p.y, p.aim, aiming, w.player.speedNow > SPRINT_ZOOM_SPEED, RenderConfig.shake, dt)
     }
+
+    /** Look toward the one who did it (the sim keeps the bearing and the distance); if nobody did, stay on the body. */
+    private fun mourn(w: World) { val d = w.player; camera.mourn(d.killedFromAngle, d.killedDistance) }
 
     companion object {
         /** How far a person can be made out. Haze and dark do the rest. */
