@@ -3,8 +3,11 @@ package com.blarkov.game.render
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.Brackwater
 import com.blarkov.game.core.Catalog
+import com.blarkov.game.core.DebugScene
+import com.blarkov.game.core.DebugSetup
 import com.blarkov.game.core.Faction
 import com.blarkov.game.core.ItemStack
+import com.blarkov.game.core.SceneName
 import com.blarkov.game.core.Slot
 import com.blarkov.game.core.Tuning
 import com.blarkov.game.core.World
@@ -33,18 +36,19 @@ class PeopleTest {
 
     @Test fun everyoneHasALookAndEveryLookAFamily() {
         assertEquals("player", Outfits.lookOf(actor(0, Faction.PLAYER)))
-        assertEquals(setOf("runner", "runner_b"), (0..9).map { Outfits.lookOf(actor(it, Faction.PMC)) }.toSet())
+        assertEquals(setOf("rival", "rival_b"), (0..9).map { Outfits.lookOf(actor(it, Faction.PMC)) }.toSet())
         assertEquals(setOf("wader", "wader_b", "wader_c"), (0..9).map { Outfits.lookOf(actor(it, Faction.SCAV)) }.toSet())
         assertEquals("keeper", Outfits.lookOf(actor(3, Faction.KEEPER)))
         assertEquals("lockkeeper", Outfits.lookOf(actor(3, Faction.KEEPER, boss = true)))
-        assertEquals("wader", Outfits.familyOf("wader_c")); assertEquals("runner", Outfits.familyOf("player")); assertEquals("keeper", Outfits.familyOf("lockkeeper"))
-        assertEquals("guard", Outfits.legsOf("keeper")); assertEquals("keeper", Outfits.legsOf("lockkeeper")); assertEquals("runner", Outfits.legsOf("runner_b"))
+        assertEquals("wader", Outfits.familyOf("wader_c")); assertEquals("runner", Outfits.familyOf("player")); assertEquals("rival", Outfits.familyOf("rival_b")); assertEquals("keeper", Outfits.familyOf("lockkeeper"))
+        assertEquals("guard", Outfits.legsOf("keeper")); assertEquals("keeper", Outfits.legsOf("lockkeeper")); assertEquals("runner", Outfits.legsOf("rival_b"))
     }
 
     @Test fun aMissingLookFallsBackQuietlyToItsBaseThenItsFamily() {
         assertEquals(listOf("wader_c", "wader", "runner"), Outfits.candidates("wader_c"))
         assertEquals(listOf("lockkeeper", "keeper", "wader", "runner"), Outfits.candidates("lockkeeper"))
         assertEquals(listOf("player", "runner"), Outfits.candidates("player"))
+        assertEquals(listOf("rival_b", "rival", "runner"), Outfits.candidates("rival_b"))
         val said = ArrayList<String>()
         val a = atlas(
             "torso/runner/up", "legs/runner/walk#00", "arms/runner/ready#00", anims = mapOf("legs/runner/walk" to listOf("legs/runner/walk#00"), "arms/runner/ready" to listOf("arms/runner/ready#00"), "legs/runner/crouch" to listOf("legs/runner/walk#00")),
@@ -80,6 +84,19 @@ class PeopleTest {
         assertEquals("a crouched stance not drawn is the first step of the crouch", "legs/wader/crouch#00", w.legs.crouchIdle.frames[0].name)
     }
 
+    @Test fun aRivalWearsTheSameItemsHisOwnWayAndThePlayerDoesNot() {
+        val names = arrayOf("torso/runner/up", "torso/rival/up", "gear/bag_sling/up", "gear/rig_chest/up", "kit/rival/bag_sling/up", "legs/runner/idle")
+        val a = atlas(*names, anims = mapOf(
+            "legs/runner/walk" to listOf("legs/runner/walk#00"), "legs/runner/crouch" to listOf("legs/runner/walk#00"),
+            "arms/runner/ready" to listOf("arms/runner/ready#00"), "arms/rival/ready" to listOf("arms/rival/ready#00"),
+        ))
+        val rival = Wardrobe(a, "rival"); val player = Wardrobe(a, "player")
+        assertEquals("rival", rival.armsFamily); assertEquals("runner", rival.legsFamily)
+        assertEquals("kit/rival/bag_sling/up", rival.gear("bag_sling").up!!.name)
+        assertEquals("no version of his own: the item as on anyone", "gear/rig_chest/up", rival.gear("rig_chest").up!!.name)
+        assertEquals("gear/bag_sling/up", player.gear("bag_sling").up!!.name)
+    }
+
     @Test fun olderArtKeepsTheTorsoInEachPose() {
         val a = atlas(
             "legs/runner/walk#00", "death/runner_back",
@@ -96,7 +113,7 @@ class PeopleTest {
     }
 
     @Test fun helmetsSitOnTheBareHeadOfTheirFamilyAndTheLockkeeperIsBiggerWithALamp() {
-        assertEquals("runner_bare", Outfits.bareOf("player")); assertEquals("runner_bare", Outfits.bareOf("runner_b"))
+        assertEquals("runner_bare", Outfits.bareOf("player")); assertEquals("rival_bare", Outfits.bareOf("rival_b"))
         assertEquals("wader_bare", Outfits.bareOf("wader_c")); assertEquals("wader_bare", Outfits.bareOf("keeper")); assertEquals("wader_bare", Outfits.bareOf("lockkeeper"))
         assertEquals(1.08f, Outfits.sizeOf("lockkeeper"), 0f); assertEquals(1f, Outfits.sizeOf("keeper"), 0f)
         val a = atlas("torso/lockkeeper/up", "head/lockkeeper/up", "head/wader_bare/up", "head/runner_bare/up", "legs/keeper/idle")
@@ -274,6 +291,48 @@ class PeopleTest {
         assertEquals("aim, with no shot fired", Pose.AIM, v.pose)
     }
 
+    @Test fun noticingRunsOnceFromFirstSightToTheGunBeingUp() {
+        val n = Notice(); val dt = 1f / 60f
+        assertFalse(n.step(false, 0f, dt)); assertFalse(n.on); assertEquals(0f, n.mark, 0f)
+        assertTrue("the first moment", n.step(true, 0.02f, dt)); assertTrue(n.on)
+        repeat(10) { assertFalse("only once", n.step(true, 0.4f, dt)) }
+        assertEquals(0.4f, n.tell, 0f); assertEquals(1f, n.mark, 0f)
+        n.step(true, 1f, dt); assertFalse("the gun is up", n.on)
+        repeat(30) { n.step(true, 0.1f, dt) }
+        assertFalse("lost and seen again in the same fight is no surprise", n.on); assertEquals(0f, n.mark, 0f)
+        n.step(false, 0f, dt)
+        assertTrue("a new fight is", n.step(true, 0f, dt))
+        repeat(150) { n.step(true, 0f, dt) }
+        assertFalse("shot by someone unseen: he does not stand like that for ever", n.on)
+    }
+
+    @Test fun theGunGoesAcrossTheChestAndComesOutBeforeTheAim() {
+        val i = PoseInput()
+        i.tell = 0f; assertEquals(Pose.RAISE, Pose.choose(i)); assertEquals(0f, Pose.tellProgress(0.2f), 0f)
+        i.tell = 0.6f; i.raised = 0.6f; assertEquals("still coming out", Pose.RAISE, Pose.choose(i)); assertTrue(Pose.tellProgress(0.6f) in 0.3f..0.9f)
+        i.tell = 0.9f; i.raised = 0.9f; assertEquals(Pose.AIM, Pose.choose(i)); assertEquals(1f, Pose.tellProgress(0.9f), 0f)
+        i.tell = 0.2f; i.pistol = true; assertEquals(Pose.PISTOL_RAISE, Pose.choose(i))
+        i.sprinting = true; i.raised = 0f; assertEquals("running for cover he runs", Pose.PISTOL_SPRINT, Pose.choose(i))
+    }
+
+    @Test fun theMarkIsOnlyOverSomeoneInSightWhoSawThePlayer() {
+        val map = Brackwater.build(); val grid = RayGrid(map); val fx = Effects(grid)
+        /** The most the mark ever shows while the Wader sees the player, with the player's own sight reaching [sight] tiles. */
+        fun shown(sight: Float): Pair<Float, Float> {
+            val w = DebugSetup.raidWorld(DebugScene(SceneName.NOTICE, seed = 1), map, Actor(0, "You", Faction.PLAYER, 5f, 5f))
+            val views = w.actors.filter { !it.isPlayer }.map { ActorView(it) }
+            var mark = 0f; var look = 0f
+            repeat(20 * 60) {
+                w.update(1f / 60f)
+                for (v in views) { v.remember(); v.step(w, grid, fx, sight, 1f / 60f); mark = maxOf(mark, v.mark); look = maxOf(look, kotlin.math.abs(v.look)) }
+            }
+            return mark to look
+        }
+        val (mark, look) = shown(40f)
+        assertEquals(1f, mark, 0.01f); assertTrue("the head leads the shoulders: $look", look > 0.3f)
+        assertEquals("noticed by someone he cannot see: nothing", 0f, shown(0.5f).first, 0f)
+    }
+
     @Test fun aNewGunPlaysTheRaiseAndTheOldOneLetsGo() {
         val a = actor(1, Faction.SCAV).also { it.equipment.equip(ItemStack.loadedWeapon(Catalog.VK74)); it.equipment.equip(ItemStack.loadedWeapon(Catalog.P9)) }
         val map = Brackwater.build()
@@ -344,5 +403,33 @@ class PeopleTest {
         assertTrue(RaidScene.deepInside(10f, 10f, 5f, 5f, 15f, 15f))
         assertFalse("the strip at the eaves is covered-people's", RaidScene.deepInside(5.6f, 10f, 5f, 5f, 15f, 15f))
         assertFalse(RaidScene.deepInside(20f, 10f, 5f, 5f, 15f, 15f))
+    }
+
+    @Test fun backwardsStartsLateAndEndsEarly() {
+        val enter = 1.9f; val leave = 1.45f
+        assertFalse("1.7 rad off the aim is still a strafe", stillBackwards(false, 1.7f, 0f, enter, leave))
+        assertTrue(stillBackwards(false, 2.0f, 0f, enter, leave))
+        assertTrue("once backwards he stays so down to the leave angle", stillBackwards(true, 1.7f, 0f, enter, leave))
+        assertFalse(stillBackwards(true, 1.4f, 0f, enter, leave))
+        // The sweep that used to swap the feet every few frames: wobbling about the old single limit changes nothing now.
+        var back = false; var swaps = 0
+        for (m in floatArrayOf(1.85f, 1.95f, 1.85f, 1.95f, 1.8f, 1.92f)) { val now = stillBackwards(back, m, 0f, enter, leave); if (now != back) swaps++; back = now }
+        assertEquals(1, swaps)
+    }
+
+    @Test fun aHitShowsOnAManWhoseGunIsUpOnlyForTheFirstMoments() {
+        val i = PoseInput()
+        i.raised = 1f; i.flinching = true
+        assertEquals("a gun that is up stays up", Pose.AIM, Pose.choose(i))
+        i.freshHit = true
+        assertEquals(Pose.HIT, Pose.choose(i))
+        i.pistol = true; assertEquals(Pose.PISTOL_HIT, Pose.choose(i))
+        i.freshHit = false; assertEquals(Pose.PISTOL_AIM, Pose.choose(i))
+    }
+
+    @Test fun theGunComesUpWithTheAimStick() {
+        assertEquals(1f, raisedTarget(false, 1f, false), 0f)
+        assertEquals(0f, raisedTarget(false, 0f, false), 0f)
+        assertEquals("healing lowers it", 0f, raisedTarget(true, 1f, true), 0f)
     }
 }

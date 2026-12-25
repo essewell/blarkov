@@ -105,6 +105,8 @@ class Actor(val id: Int, val name: String, val faction: Faction, var x: Float, v
 
     var reloadLeft = 0f
     var reloadTotal = 0f
+    /** The rounds the player asked for by name; null reloads what is loaded already. */
+    var reloadWith: ItemDef? = null
     var healLeft = 0f
     var healTotal = 0f
     var healItem: ItemStack? = null

@@ -2,6 +2,7 @@
 
     python art/audio/drill_report.py drill_*.log            # markdown table, then the cues nothing played
     python art/audio/drill_report.py --cues a.log b.log     # only the cue list
+    python art/audio/drill_report.py --by-step weather.log  # what started under each marker (the weather drill)
 
 The drill (`--es sounddrill all` on a debug launch of the raid scene) writes one `DRILL <label>` line per step, then for
 each thing it injected the sound lines the engine wrote and one `drill-event` line that says how many sounds it made.
@@ -60,7 +61,31 @@ def table(rows):
     return "\n".join(out)
 
 
+def by_step(paths):
+    """The weather drill injects nothing: list every cue that started under each `DRILL <label>` marker, with how many times."""
+    steps, label = {}, None
+    for path in paths:
+        for raw in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+            m = LINE.search(raw)
+            if not m:
+                continue
+            t = m.group(1)
+            if t.startswith("DRILL "):
+                label = t[6:]
+                steps.setdefault(label, {})
+            elif label and PLAY.match(t) and PLAY.match(t).group(2) != "stop":
+                n = PLAY.match(t).group(2)
+                steps[label][n] = steps[label].get(n, 0) + 1
+    out = ["| Step | Cues started (times) |", "|---|---|"]
+    for label, c in steps.items():
+        out.append(f"| {label} | {', '.join(f'{n} x{k}' for n, k in c.items()) or '-'} |")
+    return "\n".join(out)
+
+
 def main(argv):
+    if "--by-step" in argv:
+        print(by_step([a for a in argv if not a.startswith("--")]))
+        return
     only_cues = "--cues" in argv
     paths = [a for a in argv if not a.startswith("--")]
     rows, played = read(paths)

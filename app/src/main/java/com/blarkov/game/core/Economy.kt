@@ -30,6 +30,10 @@ class Profile {
     private var firstRaidGear: Equipment? = null
     /** For each stack in [firstRaidGear], the uid of the stack it was copied from, so what came home another way can be left out. */
     private val firstRaidOrigin = HashMap<Long, Long>()
+    /** How many of each stackable thing the lockbox held at the door of the first raid: rounds poured onto a stack there keep that stack's uid. */
+    private val firstRaidLockbox = HashMap<ItemDef, Int>()
+    /** Found-in-raid units that went in at the door, so that bringing them home again is not counted as progress. In memory only. */
+    internal val carriedFir = HashMap<ItemDef, Int>()
     /** Set by [applyRaid] when the first raid was lost and the gear came back; the result screen reads it, then clears it. */
     var gearReturned = false
 
@@ -46,10 +50,15 @@ class Profile {
         forecast ?: Forecast.roll(rng, map, raids, taskLog.state("t_slack")?.status == TaskStatus.ACTIVE).also { forecast = it }
 
     /**
-     * Call when deploying, with what the player takes in. In the first raid only (no raid done yet) it keeps a copy, so that
-     * dying there gives the gear back once ([Words.GEAR_RETURNED]). The lockbox is left out: it comes home on its own.
+     * Call when deploying, with what the player takes in. It counts the found things for the tasks, and in the first raid only
+     * (no raid done yet) it keeps a copy, so that dying there gives the gear back once ([Words.GEAR_RETURNED]). The lockbox is
+     * left out of the copy: it comes home on its own.
      */
-    fun rememberFirstRaidGear(carried: Equipment) {
+    fun rememberCarried(carried: Equipment) {
+        carriedFir.clear()
+        for (s in carried.allStacks()) if (s.foundInRaid) carriedFir.merge(s.def, s.count, Int::plus)
+        firstRaidLockbox.clear()
+        for (pl in carried.secure.items) if (!pl.stack.foundInRaid) firstRaidLockbox.merge(pl.stack.def, pl.stack.count, Int::plus)
         firstRaidOrigin.clear()
         firstRaidGear = if (raids != 0) null else Equipment().also { copy ->
             for ((slot, s) in carried.slots) copy.slots[slot] = copyTracked(s)
@@ -73,12 +82,23 @@ class Profile {
     internal fun firstRaidRescue(kept: Collection<ItemStack>): Equipment? {
         val stored = firstRaidGear?.takeIf { raids == 0 } ?: return null
         val gone = kept.mapTo(HashSet()) { it.uid }
-        fun leaves(s: ItemStack) = firstRaidOrigin[s.uid] in gone
+        // Stackable things merge, so they are told apart by number: what the lockbox gained, whichever stack it went onto.
+        val gained = HashMap<ItemDef, Int>()
+        for (s in kept) if (s.def.maxStack > 1 && !s.foundInRaid) gained.merge(s.def, s.count, Int::plus)
+        for ((def, n) in firstRaidLockbox) gained.merge(def, -n, Int::plus)
+        /** Takes what already came home off [c], the copy of [s]. False when nothing of it is left. */
+        fun remains(s: ItemStack, c: ItemStack): Boolean {
+            if (s.def.maxStack == 1) return firstRaidOrigin[s.uid] !in gone
+            val n = (gained[s.def] ?: 0).coerceIn(0, c.count)
+            gained.merge(s.def, -n, Int::plus)
+            c.count -= n
+            return c.count > 0
+        }
         fun copyOf(s: ItemStack): ItemStack? {
-            if (leaves(s)) return null
             val c = s.deepCopy()
+            if (!remains(s, c)) return null
             val sg = s.grid ?: return c
-            sg.items.zip(c.grid?.items.orEmpty()).forEach { (o, n) -> if (leaves(o.stack)) c.grid?.remove(n.stack) }
+            sg.items.zip(c.grid?.items.orEmpty()).forEach { (o, n) -> if (!remains(o.stack, n.stack)) c.grid?.remove(n.stack) }
             return c
         }
         return Equipment().also { out ->
@@ -128,13 +148,11 @@ class Profile {
         return true
     }
 
-    /** Puts cash from the balance into the loadout (for the paid exit). */
+    /** Puts cash from the balance into the loadout (for the paid exit), all of it or none. */
     fun takeCash(amount: Int): Boolean {
-        if (roubles < amount) return false
-        val st = ItemStack(Catalog.MONEY, amount)
-        val left = loadout.carryGrids(includeSecure = true).fold(amount) { acc, g -> if (acc == 0) 0 else g.add(st) }
-        roubles -= (amount - left)
-        return left == 0
+        if (roubles < amount || !tryAddAcross(loadout.carryGrids(includeSecure = true), ItemStack(Catalog.MONEY, amount))) return false
+        roubles -= amount
+        return true
     }
 
     /** Converts every RUB stack in stash and loadout into balance. */
@@ -159,7 +177,8 @@ class Profile {
             for (pl in rescue.pockets.items) loadout.pockets.placeAt(pl.stack, pl.x, pl.y)
             gearReturned = true
         }
-        firstRaidGear = null; firstRaidOrigin.clear()
+        firstRaidGear = null; firstRaidOrigin.clear(); firstRaidLockbox.clear(); carriedFir.clear()
+        if (log.goodwillLost) taskLog.filledOrders += Tasks.MIRA_HEARD
         return changes
     }
 

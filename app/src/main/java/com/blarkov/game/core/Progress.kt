@@ -83,6 +83,9 @@ class Hideout {
         private val MEAL_STAMINA = listOf(0, 15, 25, 40)
         private val MARKS = listOf(15_000, 45_000, 120_000)
 
+        /** Everything the levels of [s] ask for. */
+        fun materials(s: Station): Set<ItemDef> = (1..MAX_LEVEL).flatMapTo(HashSet()) { l -> cost(s, l).items.map { it.first } }
+
         /** Level [level] (1 to 3) of [s]. Items per level are the ones docs/CONTENT.md lists, in order. */
         fun cost(s: Station, level: Int): StationCost {
             require(level in 1..MAX_LEVEL) { "level $level" }

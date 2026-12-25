@@ -44,6 +44,35 @@ class LootWhileSearchingTest {
     }
 
     @Test
+    fun thePanelIsPublishedOnlyWhenItHasSomethingNewToShow() {
+        val s = session(5)
+        s.run(Cmd.OpenInventory)
+        repeat(60 * 4) { s.step(1f / 60f) }   // the messages and the search are over
+        val still = s.loot.value!!
+        repeat(60) { s.step(1f / 60f) }
+        assertTrue("nothing changed for a second", still === s.loot.value)
+        s.world.player.weapon!!.magCount--
+        repeat(6) { s.step(1f / 60f) }
+        assertEquals("a round less in the gun does show", still.version + 1, s.loot.value!!.version)
+    }
+
+    @Test
+    fun withoutTheRadioAChanceExitIsNotKnownUntilThePlayerIsThere() {
+        fun raid(known: Boolean): RaidSession {
+            val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
+            return RaidSession(map, player, world = Spawner.newRaid(map, player, Random(4)), onEnd = {}, exitsKnown = known)
+        }
+        fun RaidSession.drain(): ExitMark { repeat(6) { step(1f / 60f) }; return hud.value.exits.first { it.name == "Storm Drain" } }
+        assertTrue(raid(true).drain().note != "not known")
+        val s = raid(false)
+        val e = map.extracts.first { it.name == "Storm Drain" }
+        s.world.player.x = e.cx; s.world.player.y = e.cy + 40f
+        assertEquals("not known", s.drain().note); assertFalse(s.drain().open)
+        s.world.player.x = e.cx; s.world.player.y = e.cy
+        assertTrue(s.drain().note != "not known")
+    }
+
+    @Test
     fun tappingAnItemTakesItBeforeTheSearchIsDone() {
         val s = session(3)
         val bandage = s.box().grid.items[2].stack

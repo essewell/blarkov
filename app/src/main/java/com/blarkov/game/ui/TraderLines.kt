@@ -4,6 +4,9 @@ import com.blarkov.game.core.Trader
 
 /** What each trader says, in the voice of docs/ART_BIBLE.md 11: dry, short, never a joke. Two sentences at most. */
 object TraderLines {
+    /** All of a task's objectives on one line for its docket: "Bring 3 Bandages, bring 1 Field medkit". */
+    fun objectiveLine(texts: List<String>): String = texts.mapIndexed { i, t -> if (i == 0) t else t.replaceFirstChar { it.lowercase() } }.joinToString(", ")
+
     private fun pick(salt: Int, vararg l: String) = l[Math.floorMod(salt, l.size)]
 
     /** [salt] only decides which of the lines is said, so the same screen says the same thing twice. */

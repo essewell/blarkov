@@ -37,7 +37,7 @@ Overcast and mineral. Values are sRGB albedo, before lighting.
 
 Albedo stays between 12% and 80% brightness so the lighting has room. Saturation stays under 45% except Signal, Arterial and Lamp.
 
-People are grouped by value, not hue: Waders are light and shapeless (oilskins, waders, sacking), Runners are dark and hard-edged (plates, helmets), the player always has a **Chalk shoulder band**, the Lockkeeper wears a long Bottle coat.
+People are grouped by value, not hue: Waders are light and shapeless (oilskins, waders, sacking), Runners are dark and hard-edged (plates, helmets; rivals in dull Oxide sleeves under square black boards), the player always has a **Chalk shoulder band**, the Lockkeeper wears a long Bottle coat.
 
 ## 3. Scale and camera
 

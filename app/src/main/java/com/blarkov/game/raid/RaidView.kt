@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.opengl.EGL14
 import android.os.Build
 import android.util.Log
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.blarkov.game.audio.AudioEngine
@@ -26,7 +27,12 @@ import kotlin.concurrent.withLock
  * background there is no surface, and both the raid and the drawing stand still.
  */
 @SuppressLint("ViewConstructor")
-class RaidView(context: Context, private val session: RaidSession) : SurfaceView(context), SurfaceHolder.Callback {
+class RaidView(
+    context: Context,
+    private val session: RaidSession,
+    /** The raid cannot go on. Called on the game thread as it ends. */
+    private val onBroken: () -> Unit = {},
+) : SurfaceView(context), SurfaceHolder.Callback {
     private val source = AssetSource(context)
     private val engine = AudioEngine.get(context)
     private val sound = engine.raid(session.world, (context as? Activity)?.intent?.getStringExtra("sounddrill"))
@@ -53,7 +59,8 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
         override fun onConfigurationChanged(newConfig: Configuration) {}
     }
 
-    private fun askToTrim() = lock.withLock { trim = true; news = true; changed.signalAll() }
+    /** While the raid is on screen this only leaves a note: letting go of the pictures there would black out a fight. */
+    private fun askToTrim() = lock.withLock { trim = true; changed.signalAll() }
 
     init {
         holder.addCallback(this)
@@ -79,6 +86,8 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
         val w = (getWidth() * scale).toInt(); val t = (getHeight() * scale).toInt()
         // The buffer is smaller than the view at a lower scale, and the display stretches it. This is called again with the new size.
         if (scale != 1f && w > 0 && t > 0 && (w != width || t != height)) { h.setFixedSize(w, t); return }
+        // The raid runs at 60. A 90 or 120 Hz display would otherwise have the phone draw every step twice, and get hot for it.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) h.surface.setFrameRate(FRAME_RATE, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
         lock.withLock {
             bufferW = width; bufferH = height
             wanted = h; news = true
@@ -112,8 +121,9 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
                 if (news && !game.follow()) return
                 game.frame()
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {   // an OutOfMemoryError too: whatever it was, the player gets the kit back and not a dead screen
             Log.e(TAG, "the game thread stopped", e)
+            onBroken()
         } finally {
             game.release()
             lock.withLock { using = false; changed.signalAll() }
@@ -130,34 +140,45 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
         private var last = 0L
         private var acc = 0f
         private var errors = 0
-
-        private fun trimIfAsked() { if (trim) { trim = false; renderer?.releaseMemory() } }
+        /** This surface has refused a brand new context too: wait for another one. */
+        private var refused = false
+        /** The surface holds a finished picture of the raid as it stands. */
+        private var shown = false
 
         /** Takes the new surface, or lets go of the old one and waits for the next. False when the view is gone. */
-        fun follow(): Boolean = lock.withLock {
-            egl?.detach()
-            using = false
-            changed.signalAll()
-            // The context is still current here, on its 1 x 1 buffer, so it can be tidied while the window is gone.
-            trimIfAsked()
-            while (wanted == null && !stop) { changed.awaitUninterruptibly(); trimIfAsked() }
-            if (stop) return false
-            news = false
-            val surface = wanted?.surface ?: return true
-            // The lock is held through this, so the surface cannot go away while it is being attached.
-            var e = egl ?: Egl().also { egl = it }
-            if (!e.attach(surface)) {
-                Log.w(TAG, "the GL context was lost in the background, building a new one")
-                rebuild()
-                e = Egl().also { egl = it }
-                if (!e.attach(surface)) { Log.e(TAG, "cannot draw to this surface"); wanted = null; news = true; return true }
+        fun follow(): Boolean {
+            val (w, h) = lock.withLock {
+                egl?.detach()
+                using = false; shown = false
+                changed.signalAll()
+                while (wanted == null && !stop) {
+                    // The context is still current here, on its 1 x 1 buffer, so it can be tidied while the window is gone.
+                    if (trim) { trim = false; renderer?.releaseMemory() }
+                    changed.awaitUninterruptibly()
+                }
+                if (stop) return false
+                news = false
+                bufferW to bufferH
             }
-            using = true
-            if (renderer == null) { drawnW = bufferW; drawnH = bufferH; renderer = WorldRenderer(scene, source, drawnW, drawnH) }
-            // A new window size (split screen, a bigger display) gets new targets; the pictures already loaded stay.
-            else if (drawnW != bufferW || drawnH != bufferH) { drawnW = bufferW; drawnH = bufferH; renderer?.resize(drawnW, drawnH) }
-            last = System.nanoTime(); acc = 0f
-            true
+            // Built outside the lock, on the 1 x 1 buffer: it takes long enough for the UI thread to freeze if it had to wait for it.
+            val e = egl ?: Egl().also { egl = it }
+            if (renderer == null) { drawnW = w; drawnH = h; renderer = WorldRenderer(scene, source, w, h) }
+            // The lock is held through this, so the surface cannot go away while it is being attached. If it went meanwhile, news is set again.
+            return lock.withLock {
+                val surface = wanted?.surface ?: return true
+                if (!e.attach(surface)) {
+                    if (refused) { Log.e(TAG, "cannot draw to this surface"); wanted = null }
+                    else { Log.w(TAG, "the GL context was lost in the background, building a new one"); rebuild() }
+                    refused = !refused; news = true
+                    return true
+                }
+                refused = false
+                using = true
+                // A new window size (split screen, a bigger display) gets new targets; the pictures already loaded stay.
+                if (drawnW != bufferW || drawnH != bufferH) { drawnW = bufferW; drawnH = bufferH; renderer?.resize(drawnW, drawnH) }
+                last = System.nanoTime(); acc = 0f
+                true
+            }
         }
 
         fun frame() {
@@ -166,10 +187,11 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
             val dt = ((now - last) / 1e9f).coerceAtMost(MAX_FRAME_SEC)
             last = now
             val w = session.world
+            val ready = r.ready
             try {
                 session.loadFrac = r.loadFrac
                 // The raid starts when it can be seen.
-                if (r.ready) {
+                if (ready) {
                     acc += if (w.time < (session.watch?.slowUntil ?: 0f)) dt else dt * speed
                     while (acc >= STEP_SEC) {
                         scene.beforeStep(w)
@@ -181,6 +203,8 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
                         acc -= STEP_SEC
                     }
                 }
+                // Paused, or under the chart, the picture does not change or cannot be seen: the phone rests instead of drawing it.
+                if (shown && (session.paused || session.covered)) { rest(); return }
                 val i = session.input
                 val aiming = i.aimX != 0f || i.aimY != 0f || w.player.triggerHeld
                 scene.frame(w, aiming, acc / STEP_SEC, dt)
@@ -193,10 +217,13 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
             }
             val status = egl?.swap() ?: return
             r.frameDone()
-            if (status == EGL14.EGL_SUCCESS) return
+            if (status == EGL14.EGL_SUCCESS) { shown = ready; return }
             Log.w(TAG, "swap failed: 0x${status.toString(16)}")
             if (status == EGL14.EGL_CONTEXT_LOST) { rebuild(); news = true }
         }
+
+        /** One step's wait, cut short when the surface goes away. */
+        private fun rest() = lock.withLock { if (!news) changed.awaitNanos(STEP_NANOS); Unit }
 
         private fun rebuild() { renderer?.close(); renderer = null; egl?.release(); egl = null }
 
@@ -206,6 +233,8 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
     private companion object {
         const val TAG = "RaidView"
         const val STEP_SEC = 1f / 60f
+        const val STEP_NANOS = 1_000_000_000L / 60
+        const val FRAME_RATE = 60f
         const val MAX_FRAME_SEC = 0.1f
         const val MAX_ERRORS = 30
         const val MAX_SPEED = 20f

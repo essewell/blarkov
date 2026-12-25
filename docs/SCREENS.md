@@ -203,7 +203,7 @@ Mood lines: Low Tide "Clear enough. You can be seen a long way." Ebb Rain "Sound
 | Exits | top middle, strip 300 x 40 | each exit a mark at its bearing, name and distance for the nearest one only; open is `glyph_exit` in Signal, closed is `glyph_shut` in Pewter |
 | Ammo | upper right, left of Chart, 112 x 40 | "24 / 90", mode as rounds; the weapon's name only for 3 s after a swap |
 | Body | upper left under the clock, 44 x 88 | only when something is wrong; the hurt part filled from the foot, `glyph_bleed` "Bleeding", `glyph_fracture` "Leg broken" |
-| Progress | middle, 40 below the centre, 220 x 32 | words and tide line: "Reloading", "Dressing the wound", "Leaving by the Toll Arch 4" |
+| Progress | foot, middle, over the breath line, 220 x 32; the player stays uncovered | words and tide line: "Reloading", "Dressing the wound", "Leaving by the Toll Arch 4" |
 | Coach | under the exits strip, one line, 14 sp | goes away by itself after 6 s |
 | Note | above the progress, 2 s | "Locked. Needs the Purser's key.", "Picked up 60 FMJ" |
 
@@ -281,7 +281,7 @@ Empty, full, long name, cannot afford, locked, refused, one item, very many. The
 - **Words for a screen reader.** Every key has a description. A tray item reads "name, count, found in a raid" and offers press and long press as actions; the finger gestures sit on one overlay a screen reader cannot press. The settings slides step by notch with the reader's own gesture.
 - **Contrast** (measured on the texture files, against 4.5 to 1 for text and 3 to 1 for large text): Chalk on enamel, steel, timber and cloth 7.5 to 10; Chalk on oxide 5.1; Soot on brass 5.2; Soot on paper 9.8. Pewter on dark is only 3.1, so it is for large text only; small grey text on dark is `PewterLight` (4.8 to 6.2). Oxide as text on dark is 1.5, so a red number on dark is `OxideLight` (4.6). The "Left early" stamp is Steel, not Pewter (1.7 on paper).
 - **Dead end.** Nothing to shoot with and under 15,000 marks: opening Deploy puts the Tern 9 pistol, 24 rounds and a bandage in the loadout and says so ("Gravik left a pistol..."). It happens once; after that the rule no longer holds.
-- **English whatever the phone speaks.** The layout never mirrors (`supportsRtl="false"`) and every `Text` starts from an English, left to right style (`ProvideTextStyle` in `MainActivity`). On an Arabic phone the raid keys had flipped, full stops had jumped to the front of lines, and "11,700 mk" read "mk 11,700".
+- **English whatever the phone speaks.** The layout never mirrors (`supportsRtl="false"`) and every `Type` style is fixed left to right (`textDirection` in `Theme.kt`; a `ProvideTextStyle` would not reach a `Text` that is given its own style). On an Arabic phone the raid keys had flipped, full stops had jumped to the front of lines, and "11,700 mk" read "mk 11,700".
 - **Digits** are formatted with `Locale.ROOT`, so a phone in Arabic or Persian still draws 0 to 9 in clocks, counts and sprite names.
 
 Debug scenes only (nothing is saved): `--es profile empty` opens any menu scene with a poor profile (no marks, no gun, empty stash); `--ez left true` and `--ei hud 0|1|2` set the left-handed layout and the HUD size.

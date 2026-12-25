@@ -10,27 +10,28 @@ import com.blarkov.game.core.Faction
  */
 object Outfits {
     private val WADERS = arrayOf("wader", "wader_b", "wader_c")
-    private val RUNNERS = arrayOf("runner", "runner_b")
+    private val RIVALS = arrayOf("rival", "rival_b")
 
     fun lookOf(a: Actor): String = when {
         a.isBoss -> "lockkeeper"
         a.faction == Faction.PLAYER -> "player"
         a.faction == Faction.SCAV -> WADERS[Math.floorMod(a.id, WADERS.size)]
-        a.faction == Faction.PMC -> RUNNERS[Math.floorMod(a.id, RUNNERS.size)]
+        a.faction == Faction.PMC -> RIVALS[Math.floorMod(a.id, RIVALS.size)]
         else -> "keeper"
     }
 
     fun familyOf(look: String): String = when {
         look.startsWith("wader") -> "wader"
+        look.startsWith("rival") -> "rival"
         look == "keeper" || look == "lockkeeper" -> "keeper"
         else -> "runner"
     }
 
-    /** Keepers walk in dark trousers of their own; the Lockkeeper's coat has legs of its own too. */
-    fun legsOf(look: String): String = if (look == "keeper") "guard" else familyOf(look)
+    /** Keepers walk in dark trousers of their own; the Lockkeeper's coat has legs of its own too. Every Runner, the player or a rival, has the same legs. */
+    fun legsOf(look: String): String = when (val family = familyOf(look)) { "rival" -> "runner"; else -> if (look == "keeper") "guard" else family }
 
-    /** The head drawn under a helmet: a runner's own, or the plain wader head for everyone else. */
-    fun bareOf(look: String): String = if (familyOf(look) == "runner") "runner_bare" else "wader_bare"
+    /** The head drawn under a helmet: a runner's or a rival's own, or the plain wader head for everyone else. */
+    fun bareOf(look: String): String = when (val family = familyOf(look)) { "runner", "rival" -> "${family}_bare"; else -> "wader_bare" }
 
     /** How large a look is drawn compared with the others: the Lockkeeper is the boss and stands over them. */
     fun sizeOf(look: String): Float = if (look == "lockkeeper") LOCKKEEPER_SIZE else 1f
@@ -107,7 +108,8 @@ class Wardrobe(private val atlas: Atlas, requested: String) {
     val deathArms = Array(DeathFall.values().size) { atlas.findAnim("arms/$armsFamily/${DeathFall.values()[it].name.lowercase()}") }
     val deathLegs = Array(DeathFall.values().size) { atlas.findAnim("legs/$legsFamily/${DeathFall.values()[it].name.lowercase()}") }
 
-    fun gear(id: String): ViewSet = gear.getOrPut(id) { ViewSet(atlas, "gear/$id") }
+    /** A family may wear an item its own way (`kit/<family>/<item>`): a rival's packs are square and his helmet is painted, so he never has the player's outline. */
+    fun gear(id: String): ViewSet = gear.getOrPut(id) { ViewSet(atlas, "kit/$armsFamily/$id").takeIf { it.any } ?: ViewSet(atlas, "gear/$id") }
 
     /** Arms (and, in the older art, everything but the legs) for a pose; poses that were not drawn use the nearest one that was. */
     fun pose(name: String): PoseLayers? {

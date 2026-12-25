@@ -5,10 +5,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.intl.LocaleList
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -118,13 +114,10 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFE0B050), background = Color.Black)) {
               ProvideFeedback(ui.feedback(), vibrate = false) {
-                // The words are English whatever the phone speaks: an Arabic locale reversed "11,700 mk" to "mk 11,700".
-                ProvideTextStyle(TextStyle(localeList = LocaleList("en"), textDirection = TextDirection.Ltr)) {
-                    when (val s = screen) {
-                        Screen.Menu -> MenuHost(game, router, onRaid = { ui.stamp("deploy"); deploy() }, onExit = { finish() })
-                        is Screen.Raid -> RaidScreen(s.session, game)
-                        is Screen.PostRaid -> ResultScreen(s.data, game.lastMood, s.firstLoss) { router.reset(Dest.Hideout); screen = Screen.Menu }
-                    }
+                when (val s = screen) {
+                    Screen.Menu -> MenuHost(game, router, onRaid = { ui.stamp("deploy"); deploy() }, onExit = { finish() })
+                    is Screen.Raid -> RaidScreen(s.session, game) { runOnUiThread(::raidBroke) }
+                    is Screen.PostRaid -> ResultScreen(s.data, game.lastMood, s.firstLoss) { router.reset(Dest.Hideout); screen = Screen.Menu }
                 }
               }
             }
@@ -211,6 +204,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); checkpoint?.back() }
     override fun onStop() { checkpoint?.away(); super.onStop() }
+    /** Another app may have taken the sound for good while its window was on top: nothing else tells the menus to ask for it again. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) AudioEngine.get(applicationContext).retakeFocus() }
 
     private fun deploy(scene: DebugScene? = null) {
         // A second tap on "Go in" while the first raid is starting must not start another.
@@ -221,7 +216,7 @@ class MainActivity : ComponentActivity() {
         val before = ProfileCodec.encode(profile)
         val secure = profile.loadout.secure.items.toList()
         player.equipment.moveAllFrom(profile.loadout)
-        profile.rememberFirstRaidGear(player.equipment)
+        profile.rememberCarried(player.equipment)
         player.activeSlot = if (player.equipment[Slot.PRIMARY] != null) Slot.PRIMARY else Slot.HOLSTER
         if (scene == null) game.raidStarted(forecast)
         val kept = if (!persist) null else RaidCheckpoint(before, ProfileCodec.encodeLostRaid(profile, secure)) { save, kitKept ->
@@ -245,8 +240,18 @@ class MainActivity : ComponentActivity() {
         val session = RaidSession(
             map, player, { kept?.lockbox(ProfileCodec.encodeLostRaid(profile, it)) }, world, if (scene == null) TaskProbe.of(profile) else null, onEnd,
             hints = profile.hints, onLost = { kept?.decided() }, watch = watch,
+            exitsKnown = scene != null || profile.hideout.radio(forecast).openChanceExits != null,
         )
         screen = Screen.Raid(session)
+    }
+
+    /** The game's own fault, not the player's: the same as the phone closing it in the background. The kit is back and the title says so. */
+    private fun raidBroke() {
+        val kept = checkpoint ?: return
+        kept.away()
+        kept.close()
+        checkpoint = null
+        recreate()
     }
 
     private fun onRaidEnd(result: RaidResult) {

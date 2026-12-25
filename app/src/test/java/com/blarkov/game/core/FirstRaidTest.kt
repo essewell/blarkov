@@ -122,7 +122,7 @@ class FirstRaidTest {
         val p = Profile.fresh()
         val carried = Equipment().also { it.moveAllFrom(p.loadout) }
         val gun = carried[Slot.PRIMARY]!!
-        p.rememberFirstRaidGear(carried)
+        p.rememberCarried(carried)
         // he dies with nothing left on him
         lostRaid(p)
         assertTrue(p.gearReturned)
@@ -131,7 +131,7 @@ class FirstRaidTest {
         // the second time is lost for good
         p.gearReturned = false
         val again = Equipment().also { it.moveAllFrom(p.loadout) }
-        p.rememberFirstRaidGear(again)
+        p.rememberCarried(again)
         lostRaid(p)
         assertFalse(p.gearReturned)
         assertNull(p.loadout[Slot.PRIMARY])
@@ -140,7 +140,7 @@ class FirstRaidTest {
     @Test fun survivingTheFirstRaidKeepsWhatHeHasAndReturnsNothing() {
         val p = Profile.fresh()
         val carried = Equipment().also { it.moveAllFrom(p.loadout) }
-        p.rememberFirstRaidGear(carried)
+        p.rememberCarried(carried)
         p.applyRaid(carried, RaidStatus.SURVIVED, 0, RaidLog())
         assertFalse(p.gearReturned)
         assertNotNull(p.loadout[Slot.PRIMARY])
@@ -151,7 +151,7 @@ class FirstRaidTest {
         val p = Profile.fresh()
         p.loadout.secure.add(ItemStack(Catalog.WATCH))
         val carried = Equipment().also { it.moveAllFrom(p.loadout) }
-        p.rememberFirstRaidGear(carried)
+        p.rememberCarried(carried)
         // the secure container comes home by itself, so a rescue must not double it
         val secureBefore = carried.secure.items.size
         lostRaid(p, Equipment().also { it.secure.add(ItemStack(Catalog.WATCH)) })

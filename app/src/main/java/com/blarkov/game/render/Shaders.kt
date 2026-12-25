@@ -240,12 +240,13 @@ void main() {
     color *= 0.55 + 0.6 * drops.a;
   } else if (kind == 1) {
     float grow = vA2.y;
-    float edge = r / max(grow, 0.05) + (broad.a - 0.5) * 0.9 + (fine.a - 0.5) * 0.15;
+    // The ragged edge reaches 1.5 times the radius, so the radius is scaled to leave it inside the quad and not cut straight.
+    float edge = r * 1.5 / max(grow, 0.05) + (broad.a - 0.5) * 0.9 + (fine.a - 0.5) * 0.35;
     cover = smoothstep(0.98, 0.90, edge);
     float rim = smoothstep(0.72, 0.95, edge);
-    n = vP2 / max(r, 0.01) * rim * 0.45;
-    gloss = 0.6;
-    color *= mix(0.75, 1.15, rim);
+    n = vP2 / max(r, 0.01) * rim * 0.12;
+    gloss = 0.3;
+    color *= mix(0.9, 1.0, rim);
   } else if (kind == 2) {
     float e = r + (fine.a - 0.5) * 0.9;
     float hole = smoothstep(0.34, 0.20, e);
@@ -590,14 +591,14 @@ void main() {
   // Hurt: arterial red presses in from the side it came from, and pulses faintly at the rim when badly wounded.
   float rim = smoothstep(0.35, 1.5, dot(v, v));
   vec2 sv = vec2(v.x, -v.y);
-  float side = smoothstep(0.1, 1.0, dot(normalize(sv + 0.0001), uHurt.xy)) * smoothstep(0.35, 1.05, length(sv));
+  float side = smoothstep(0.1, 1.0, dot(normalize(sv + 0.0001), uHurt.xy)) * smoothstep(0.80, 1.25, length(sv));
   // Badly wounded: the colour drains, the edges close in, and the vignette beats with the heart (a double thump, faster as it gets worse).
   float low = uHurt.w;
   float ph = uBeat;
   float beat = exp(-ph * 14.0) + 0.55 * exp(-abs(ph - 0.28) * 22.0);
   c = mix(c, vec3(dot(c, vec3(0.30, 0.55, 0.15))) * vec3(0.96, 1.0, 1.02), 0.55 * low);
   c *= 1.0 - low * (0.10 + 0.16 * beat) * smoothstep(0.15, 1.4, dot(v, v));
-  float red = clamp(uHurt.z * (0.25 * rim + 0.85 * side) + low * (0.07 + 0.22 * beat) * rim, 0.0, 0.8);
+  float red = clamp(uHurt.z * (0.25 * rim + 0.6 * side) + low * (0.07 + 0.22 * beat) * rim, 0.0, 0.5);
   c = mix(c, vec3(0.42, 0.055, 0.06) * (0.35 + 0.9 * grey), red);
 
   c *= uFade;

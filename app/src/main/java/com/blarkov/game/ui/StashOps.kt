@@ -32,13 +32,19 @@ object StashOps {
     const val NO_ROOM_ON_YOU = "No room on you."
     const val WRONG_PLACE = "That does not go there."
     const val LOCKBOX_LOOSE = "The lockbox takes loose things only."
+    /** A rig or pack with things in it goes nowhere but on you: nothing nests (core/Inventory.kt). */
+    const val EMPTY_IT_FIRST = "Empty it first."
 
     fun gridOf(p: Profile, name: String): Grid? = if (name == STASH) p.stash else p.loadout.gridNamed(name)
 
     /** Tap: an item goes to where it belongs: stash to loadout, anything on you to the stash. */
     fun autoMove(p: Profile, s: ItemStack): String? = when {
-        p.stash.contains(s) -> if (p.stashToLoadout(s)) null else NO_ROOM_ON_YOU
-        p.loadout.allStacks().any { it === s } -> if (p.loadoutToStash(s)) null else STASH_FULL
+        // Gear that has a slot and finds it taken swaps in: a better vest tapped in the stash is worn, not carried as dead weight.
+        p.stash.contains(s) -> {
+            val taken = p.loadout.slotFor(s)?.takeIf { p.loadout[it] != null }
+            if (taken != null) drop(p, s, Drop.OnSlot(taken)) else if (p.stashToLoadout(s)) null else NO_ROOM_ON_YOU
+        }
+        p.loadout.allStacks().any { it === s } -> if (p.loadoutToStash(s)) null else if (s.grid?.isEmpty() == false) EMPTY_IT_FIRST else STASH_FULL
         else -> "That is not yours to move."
     }
 
@@ -70,6 +76,7 @@ object StashOps {
             val g = gridOf(p, to.grid)
             when {
                 g == null -> WRONG_PLACE
+                s.grid?.isEmpty() == false -> EMPTY_IT_FIRST
                 to.grid == "Secure" && s.grid != null -> LOCKBOX_LOOSE
                 else -> {
                     s.rotated = rotated
@@ -100,7 +107,7 @@ object StashOps {
             // Swap: the old one takes the freed place if that was in the stash or another slot, else the stash.
             if (!p.stash.tryAdd(old)) {
                 p.loadout.slots.remove(slot); p.loadout.slots[slot] = old
-                return STASH_FULL
+                return if (old.grid?.isEmpty() == false) EMPTY_IT_FIRST else STASH_FULL
             }
         }
         return null
@@ -122,11 +129,11 @@ object StashOps {
         val sorted = before.map { it.stack }.sortedWith(
             compareBy<ItemStack>({ ORDER.indexOf(it.def.category) }, { it.def.ammo?.caliber?.ordinal ?: 0 }, { -(it.def.w * it.def.h) }, { it.def.name }, { -it.count }),
         )
-        val rot = before.associate { it.stack to it.stack.rotated }
+        val undo = p.stash.snapshot()
         p.stash.clear()
         if (sorted.all { p.stash.add(it) == 0 }) return true
-        p.stash.clear()
-        before.forEach { it.stack.rotated = rot.getValue(it.stack); p.stash.placeAt(it.stack, it.x, it.y) }
+        // Adding also pours small stacks together, so the counts have to go back too, not only the places.
+        undo()
         return false
     }
 
@@ -179,6 +186,9 @@ object StashOps {
         val wa = s.def.weapon; val wb = worn.def.weapon
         if (wa != null && wb != null) {
             out += line("Magazine", wa.magSize.toFloat(), wb.magSize.toFloat(), { "%d".format(java.util.Locale.ROOT, it.toInt()) })
+            val ra = s.magAmmo?.ammo; val rb = worn.magAmmo?.ammo
+            // Without damage the heavy rifles read as worse than a carbine on every line.
+            if (ra != null && rb != null) out += line("Hits for", ra.damage * wa.pellets, rb.damage * wb.pellets, { "%d".format(java.util.Locale.ROOT, it.toInt()) })
             out += line("Rounds a minute", wa.rpm.toFloat(), wb.rpm.toFloat(), { "%d".format(java.util.Locale.ROOT, it.toInt()) })
             out += line("Reload", wa.reloadSec, wb.reloadSec, { "%.1f s".format(java.util.Locale.ROOT, it) }, higherIsBetter = false)
             out += line("Spread", wa.baseSpread, wb.baseSpread, { "%.1f deg".format(java.util.Locale.ROOT, it) }, higherIsBetter = false)
@@ -216,15 +226,14 @@ class SellPlan private constructor(val trader: Trader, val rows: List<Row>) {
         fun of(p: Profile, trader: Trader, marked: Collection<ItemStack>): SellPlan = SellPlan(
             trader,
             marked.filter { p.stash.contains(it) && trader.sellPrice(it) > 0 && it.grid?.isEmpty() != false }
-                .map { Row(it, trader.sellPrice(it), neededByTask(p, it)) },
+                .map { Row(it, trader.sellPrice(it), neededByTask(p, it, marked)) },
         )
 
-        /** A found-in-raid item an accepted task still has to hand in. */
-        fun neededByTask(p: Profile, s: ItemStack): Boolean {
+        /** Would selling [s] on top of what is [marked] already leave an accepted task short of found-in-raid things to hand in? */
+        fun neededByTask(p: Profile, s: ItemStack, marked: Collection<ItemStack> = emptyList()): Boolean {
             if (!s.foundInRaid) return false
-            return Tasks.active(p).any { def ->
-                def.objectives.any { it is Objective.HandIn && it.itemId == s.def.id && p.countFir(s.def) <= it.target }
-            }
+            val left = p.countFir(s.def) - s.count - marked.filter { it !== s && it.def === s.def && it.foundInRaid }.sumOf { it.count }
+            return Tasks.active(p).any { def -> def.objectives.any { it is Objective.HandIn && it.itemId == s.def.id && left < it.target } }
         }
 
         /** The words when [trader] will not take [s]. */

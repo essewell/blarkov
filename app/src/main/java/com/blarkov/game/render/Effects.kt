@@ -6,6 +6,7 @@ import com.blarkov.game.core.Fx
 import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Gait
 import com.blarkov.game.core.Surface
+import com.blarkov.game.core.Tuning
 import com.blarkov.game.core.Weather
 import com.blarkov.game.core.World
 import kotlin.math.cos
@@ -150,8 +151,9 @@ class Effects(private val grid: RayGrid, private val surfaceAt: (Float, Float) -
         val look = FlashLook.of(Catalog.find(f.weaponId)?.weapon?.caliber ?: v?.actor?.weapon?.def?.weapon?.caliber)
         d[i + 6] = look.length; d[i + 7] = look.width
         repeat(5) {
-            val s = r(0.4f, 2.6f)
-            puff(x, y, 1.2f, cos(f.angle) * s + r(-0.3f, 0.3f), sin(f.angle) * s + r(-0.3f, 0.3f), 0.25f, r(0.5f, 1.3f), r(0.10f, 0.2f), 0.75f, 0.42f, 0.43f, 0.42f, 0.17f)
+            // Smoke leaves along the barrel and is gone in a breath, not a ball that hangs at the muzzle.
+            val s = r(2f, 7f)
+            puff(x, y, 1.2f, cos(f.angle) * s + r(-0.3f, 0.3f), sin(f.angle) * s + r(-0.3f, 0.3f), 0.25f, r(0.25f, 0.7f), r(0.10f, 0.2f), 0.75f, 0.42f, 0.43f, 0.42f, 0.12f)
         }
         repeat(3) { spark(x, y, f.angle + r(-0.35f, 0.35f), r(6f, 13f), r(0.05f, 0.11f), 1f, 0.72f, 0.35f) }
         if (f.byPlayer) {
@@ -174,12 +176,11 @@ class Effects(private val grid: RayGrid, private val surfaceAt: (Float, Float) -
         var x0 = f.x0; var y0 = f.y0
         val v = actors.byId(f.shooterId)
         if (v != null) {
-            // The bullet starts inside the drawn gun; show it from the muzzle on.
-            val dx = f.x1 - f.x0; val dy = f.y1 - f.y0; val len = hypotF(dx, dy)
-            val from = hypotF(f.x0 - v.x, f.y0 - v.y)
-            val cut = v.muzzleDist - from
+            // The bullet starts inside the drawn gun; the line begins at the muzzle, so there is no second line beside the flash. Its end stays where the bullet stopped.
+            val len = hypotF(f.x1 - f.x0, f.y1 - f.y0)
+            val cut = v.muzzleDist - hypotF(f.x0 - v.x, f.y0 - v.y)
             if (cut >= len) return
-            if (cut > 0f) { x0 += dx / len * cut; y0 += dy / len * cut }
+            x0 = v.muzzleX; y0 = v.muzzleY
         }
         val i = tracers.take(); val d = tracers.data
         d[i] = TRACER_SEC; d[i + 1] = x0; d[i + 2] = y0; d[i + 3] = f.x1; d[i + 4] = f.y1
@@ -213,7 +214,8 @@ class Effects(private val grid: RayGrid, private val surfaceAt: (Float, Float) -
         val i = marks.take(); val d = marks.data
         d[i] = MARK_BLOOD; d[i + 1] = f.x + cos(f.angle) * (0.35f + len * 0.6f); d[i + 2] = f.y + sin(f.angle) * (0.35f + len * 0.6f); d[i + 3] = f.angle + r(-0.2f, 0.2f)
         d[i + 4] = len; d[i + 5] = len * 0.55f; setBlood(d, i + 6); d[i + 9] = rng.nextFloat() * 50f; d[i + 10] = 0.95f
-        repeat(4) { val a = f.angle + r(-0.4f, 0.4f); val v = r(1f, 4f); puff(f.x, f.y, 1.2f, cos(a) * v, sin(a) * v, 0f, r(0.18f, 0.4f), r(0.05f, 0.11f), 0.5f, 0.17f, 0.014f, 0.016f, 0.55f) }
+        // Small dark drops thrown away from the shooter: the hit shows where it came from even when the body does not move much.
+        repeat(r(8f, 10.99f).toInt()) { val a = f.angle + r(-0.5f, 0.5f); val v = r(3f, 7f); put(CHIP, f.x, f.y, 1.1f, cos(a) * v, sin(a) * v, r(0.3f, 1.6f), r(0.3f, 0.7f), r(0.012f, 0.026f), 0f, 0.10f, 0.009f, 0.011f, 1f) }
     }
 
     private fun setBlood(d: FloatArray, i: Int) { d[i] = 0.070f; d[i + 1] = 0.006f; d[i + 2] = 0.007f }
@@ -222,7 +224,7 @@ class Effects(private val grid: RayGrid, private val surfaceAt: (Float, Float) -
     fun pool(x: Float, y: Float) {
         if (surfaceAt(x, y) == Surface.SHALLOW_WATER) return
         val i = marks.take(); val d = marks.data
-        d[i] = MARK_POOL; d[i + 1] = x; d[i + 2] = y; d[i + 3] = r(0f, 6f); val s = r(0.75f, 1.05f); d[i + 4] = s; d[i + 5] = s * r(0.75f, 1f)
+        d[i] = MARK_POOL; d[i + 1] = x; d[i + 2] = y; d[i + 3] = r(0f, 6f); val s = r(0.9f, 1.2f); d[i + 4] = s; d[i + 5] = s * r(0.75f, 1f)
         setBlood(d, i + 6); d[i + 9] = rng.nextFloat() * 50f; d[i + 10] = 0.96f
     }
 
@@ -276,7 +278,7 @@ class Effects(private val grid: RayGrid, private val surfaceAt: (Float, Float) -
 
     private fun step(dt: Float) {
         clock += dt
-        hitMarker = (hitMarker - dt).coerceAtLeast(0f); hurt = (hurt - dt * 0.8f).coerceAtLeast(0f)
+        hitMarker = (hitMarker - dt).coerceAtLeast(0f); hurt = (hurt - dt * HURT_FADE_PER_SEC).coerceAtLeast(0f)
         val slow = exp(-3.2f * dt)
         val p = particles.data
         particles.each { i ->
@@ -329,7 +331,9 @@ class Effects(private val grid: RayGrid, private val surfaceAt: (Float, Float) -
         /** One near miss per shooter in this time: a shotgun's pellets arrive together and are one event to the eye and to the camera. */
         const val NEAR_MISS_GAP_SEC = 0.1f
         const val KILL_SEC = 0.42f
-        const val BELL_SEC = 3.2f
+        /** The picture rings exactly as long as the game lets him: the bell is out of his hand when he shoots. */
+        const val HURT_FADE_PER_SEC = 1.8f
+        const val BELL_SEC = Tuning.BELL_PAUSE_SEC
         const val POOL_GROW_SEC = 14f
         /** From the tile edge to the drawn face of a wall. */
         private const val WALL_INSET = (1f - MapField.WALL_THICK) / 2f

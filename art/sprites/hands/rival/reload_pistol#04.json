@@ -1,0 +1,12 @@
+{
+ "name": "hands/rival/reload_pistol#04",
+ "w": 39,
+ "h": 42,
+ "px": -15.0,
+ "py": 19.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

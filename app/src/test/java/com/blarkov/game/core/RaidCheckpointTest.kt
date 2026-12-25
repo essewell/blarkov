@@ -36,7 +36,7 @@ class RaidCheckpointTest {
             brought = counts(profile)
             val secure = profile.loadout.secure.items.toList()
             player.equipment.moveAllFrom(profile.loadout)
-            profile.rememberFirstRaidGear(player.equipment)
+            profile.rememberCarried(player.equipment)
             check = RaidCheckpoint(before, ProfileCodec.encodeLostRaid(profile, secure)) { s, k -> saved = s; kept = k }
             profile.forecast = null; profile.takeMeal()
         }
