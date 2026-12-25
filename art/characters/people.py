@@ -152,21 +152,21 @@ def breathless(t):
     s, b = math.sin(2 * math.pi * t), math.sin(4 * math.pi * t)
     return F.Pose(chest=(0.13 + 0.012 * b, 0.028 * s, 1.1 + 0.02 * b), yaw=-8.0 + 7 * s, pitch=LEAN, rhand=(0.25 + 0.01 * s, -0.285 + 0.02 * s, 0.8), lhand=(0.33, 0.205 + 0.01 * s, 0.72),
                   rpole=(-0.5, -1, 0.1), lpole=(-0.3, 1, 0.2), rgrip=('fist', -24.0 + 4 * s), lgrip=('open', -18.0), gun=(0.25 + 0.01 * s, -0.273 + 0.02 * s, -24.0 + 4 * s),
-                  head=(0.03 + 0.012 * b, 0.0, -0.02), head_yaw=5 * s)
+                  head=(-0.055 + 0.012 * b, 0.0, -0.02), head_yaw=5 * s)
 
 
 def heal(t):
     """The right hand winds a bandage round the left forearm."""
     a = 2 * math.pi * t
     return F.Pose(chest=(0.0, 0.0, 1.22), yaw=-10.0 + 2 * math.sin(a), pitch=LEAN, lhand=(0.50, -0.05, 1.05), rhand=(0.42 + 0.045 * math.cos(a), 0.05 + 0.085 * math.sin(a), 1.14 + 0.05 * math.cos(a)),
-                  rpole=(-0.3, -1, -0.1), lpole=(0.1, 1, -0.2), rgrip=('fist', 64.0 + 14 * math.sin(a)), lgrip=('fist', -30.0), held='roll', head=(-0.035, 0.0, -0.01), head_yaw=3 * math.sin(a))
+                  rpole=(-0.3, -1, -0.1), lpole=(0.1, 1, -0.2), rgrip=('fist', 64.0 + 14 * math.sin(a)), lgrip=('fist', -30.0), held='roll', head=(-0.055, 0.0, -0.01), head_yaw=3 * math.sin(a))
 
 
 def loot(t):
     """Both hands in a box, one after the other."""
     s, c = math.sin(2 * math.pi * t), math.cos(2 * math.pi * t)
     return F.Pose(chest=(0.13, 0.0, 1.12), yaw=8 * s, pitch=LEAN, rhand=(0.53 + 0.08 * s, -0.125 + 0.035 * c, 0.85), lhand=(0.53 - 0.08 * s, 0.125 + 0.035 * c, 0.85), rpole=(-0.4, -1, 0.1),
-                  lpole=(-0.4, 1, 0.1), rgrip=('open', 12.0 + 16 * c), lgrip=('open', -12.0 + 16 * c), head=(0.05, 0.0, -0.05), head_yaw=8 * s)
+                  lpole=(-0.4, 1, 0.1), rgrip=('open', 12.0 + 16 * c), lgrip=('open', -12.0 + 16 * c), head=(-0.055, 0.0, -0.05), head_yaw=8 * s)
 
 
 def bell(t):
