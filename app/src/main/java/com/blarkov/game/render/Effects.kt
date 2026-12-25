@@ -43,8 +43,8 @@ class Effects(private val grid: RayGrid, private val surfaceAt: (Float, Float) -
     val particles = Pool(420, 16)
     /** life, x0, y0, x1, y1, short (1: a pellet, drawn as a short streak that runs along the line) */
     val tracers = Pool(48, 6)
-    /** life, x, y, angle, strength, seed, length scale, width scale (see [FlashLook]) */
-    val flashes = Pool(10, 8)
+    /** life, x, y, angle, strength, seed, length scale, width scale (see [FlashLook]), shooter id or -1 */
+    val flashes = Pool(10, 9)
     /** kind, x, y, angle, half length, half width, r, g, b, seed, strength, age */
     val marks = Pool(360, 12)
     /** delay, x, y, z, vx, vy, vz, angle, spin, kind (0 brass, 1 shell), age */
@@ -84,6 +84,7 @@ class Effects(private val grid: RayGrid, private val surfaceAt: (Float, Float) -
             is Fx.Bell -> actors.byId(f.actorId)?.ring(BELL_SEC)
             else -> {}
         }
+        followMuzzles(actors)
         if (w.mood.weather == Weather.RAIN) drips(camera, dt)
         if (w.mood.weather == Weather.HAZE || w.mood.weather == Weather.DUSK) motes(camera, dt, w.mood.weather == Weather.DUSK)
         step(dt)
@@ -149,7 +150,7 @@ class Effects(private val grid: RayGrid, private val surfaceAt: (Float, Float) -
         val i = flashes.take(); val d = flashes.data
         d[i] = FLASH_SEC; d[i + 1] = x; d[i + 2] = y; d[i + 3] = f.angle; d[i + 4] = strength; d[i + 5] = rng.nextFloat()
         val look = FlashLook.of(Catalog.find(f.weaponId)?.weapon?.caliber ?: v?.actor?.weapon?.def?.weapon?.caliber)
-        d[i + 6] = look.length; d[i + 7] = look.width
+        d[i + 6] = look.length; d[i + 7] = look.width; d[i + 8] = if (v != null) f.shooterId.toFloat() else -1f
         repeat(5) {
             // Smoke leaves along the barrel and is gone in a breath, not a ball that hangs at the muzzle.
             val s = r(2f, 7f)
@@ -160,6 +161,15 @@ class Effects(private val grid: RayGrid, private val surfaceAt: (Float, Float) -
             // A heavier gun shakes more; the picture's own recoil is in the person.
             val kick = Recoil.punch(v?.actor?.weapon?.def)
             camera.addTrauma(0.10f + strength * 0.08f + 0.04f * kick); camera.kick(f.angle + PI_F, 0.035f + 0.035f * strength + 0.012f * kick)
+        }
+    }
+
+    /** A flash lives three frames and its gun kicks back in that time: it stays on the muzzle as last drawn. */
+    private fun followMuzzles(actors: ActorViews) {
+        val d = flashes.data
+        flashes.each { i ->
+            val v = if (d[i] > 0f && d[i + 8] >= 0f) actors.byId(d[i + 8].toInt()) else null
+            if (v != null) { d[i + 1] = v.muzzleX; d[i + 2] = v.muzzleY }
         }
     }
 
@@ -212,7 +222,9 @@ class Effects(private val grid: RayGrid, private val surfaceAt: (Float, Float) -
         if (surfaceAt(f.x, f.y) == Surface.SHALLOW_WATER) return
         val len = r(0.35f, 0.75f)
         val i = marks.take(); val d = marks.data
-        d[i] = MARK_BLOOD; d[i + 1] = f.x + cos(f.angle) * (0.35f + len * 0.6f); d[i + 2] = f.y + sin(f.angle) * (0.35f + len * 0.6f); d[i + 3] = f.angle + r(-0.2f, 0.2f)
+        // Each hit lands a little to one side and at its own angle: a burst along one line is a spray, not one straight-edged carpet.
+        val side = r(-0.15f, 0.15f)
+        d[i] = MARK_BLOOD; d[i + 1] = f.x + cos(f.angle) * (0.35f + len * 0.6f) - sin(f.angle) * side; d[i + 2] = f.y + sin(f.angle) * (0.35f + len * 0.6f) + cos(f.angle) * side; d[i + 3] = f.angle + r(-0.45f, 0.45f)
         d[i + 4] = len; d[i + 5] = len * 0.55f; setBlood(d, i + 6); d[i + 9] = rng.nextFloat() * 50f; d[i + 10] = 0.95f
         // Small dark drops thrown away from the shooter: the hit shows where it came from even when the body does not move much.
         repeat(r(8f, 10.99f).toInt()) { val a = f.angle + r(-0.5f, 0.5f); val v = r(3f, 7f); put(CHIP, f.x, f.y, 1.1f, cos(a) * v, sin(a) * v, r(0.3f, 1.6f), r(0.3f, 0.7f), r(0.012f, 0.026f), 0f, 0.10f, 0.009f, 0.011f, 1f) }

@@ -105,6 +105,10 @@ object Tuning {
     /** Seconds before a surrendered Wader is out of the raid. */
     const val GIVE_UP_LEAVE_SEC = 25f
     const val FLANK_MAX_SEC = 12f
+    /** Closest two bots of one side stand to each other, tiles; the drawn figure is wider than the body circle. */
+    const val FRIEND_APART_TILES = 1.05f
+    /** Share of the usual push applied between that distance and touching. */
+    const val FRIEND_APART_PUSH = 0.25f
     const val SQUAD_TILES = 25f
 
     // How much there is to find (see docs/BALANCE.md).

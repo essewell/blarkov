@@ -2,6 +2,7 @@ package com.blarkov.game.render
 
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.DeathFall
+import com.blarkov.game.core.FireMode
 import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Gait
 import com.blarkov.game.core.Mode
@@ -210,21 +211,26 @@ class ActorView(val actor: Actor) {
     /** A heavy gun swings slowly, a light one snaps back; a loaded person settles slower too. */
     private fun tuneSprings() {
         val weight = actor.weapon?.def?.weight ?: 1f
-        kick.tune(Burden.gunStiffness(weight), 0.5f)
-        twist.tune(Burden.gunStiffness(weight) * 0.75f, 0.45f)
+        val stiff = Burden.gunStiffness(weight, automatic())
+        kick.tune(stiff, 0.5f)
+        twist.tune(stiff * 0.75f, 0.45f)
         dip.tune(260f - 90f * load, 0.4f)
     }
+
+    private fun automatic() = actor.weapon?.def?.weapon?.modes?.contains(FireMode.AUTO) == true
 
     /** The picture's reaction to a hit: pushed along the bullet's path, shoulders turned toward the side it came from. */
     private fun struck() {
         val a = actor
         val side = sin(a.flinchAngle - a.aim)
-        val push = 4.5f + 3.5f * (1f - load * 0.4f)
+        // The rest of a burst shoves him half as hard and does not hold the flinch: it is the first hit that shows, then each one after a beat.
+        val again = hitFor > 0f
+        val push = (4.5f + 3.5f * (1f - load * 0.4f)) * (if (again) AGAIN_PUSH else 1f)
         hitX.vel += cos(a.flinchAngle) * push; hitY.vel += sin(a.flinchAngle) * push
         twist.vel += side * 9f - cos(a.flinchAngle - a.aim) * 2.5f
         kick.vel -= 2f
-        // A man who is fighting does not change his arms (the flinch pose is for one with his gun down), so the hit shows in the body alone.
-        hitFor = HIT_SHOW_SEC
+        // A bot with his gun up flinches with his arms for [HIT_SHOW_SEC] after a hit (`freshHit`); the player's arms stay on his gun.
+        if (!again) hitFor = HIT_SHOW_SEC
     }
 
     private fun choosePose(w: World, sprinting: Boolean, dt: Float) {
@@ -300,10 +306,24 @@ class ActorView(val actor: Actor) {
     /** The Lockkeeper rings his bell. */
     fun ring(seconds: Float) { ringLeft = seconds }
 
+    /** The shot leaves along the true aim, so the drawn body (and its muzzle and ejection port) is turned to it first: after a flick the flash is on the gun. */
+    private fun snapToAim() {
+        val turn = wrapAngle(actor.aim - body)
+        if (abs(turn) > 1e-3f) {
+            val c = cos(turn); val s = sin(turn)
+            var dx = muzzleX - x; var dy = muzzleY - y
+            muzzleX = x + dx * c - dy * s; muzzleY = y + dx * s + dy * c
+            dx = ejectX - x; dy = ejectY - y
+            ejectX = x + dx * c - dy * s; ejectY = y + dx * s + dy * c
+        }
+        body = actor.aim; bodyNow = actor.aim; lastBody = actor.aim
+    }
+
     fun fired() {
+        snapToAim()
         val spec = actor.weapon?.def?.weapon
         val k = Recoil.punch(actor.weapon?.def)
-        kick.vel -= (1.6f + 0.9f * k).coerceAtMost(7f)
+        kick.vel -= (1.6f + 0.9f * k).coerceAtMost(7f) * (if (automatic()) AUTO_KICK else 1f)
         ringLeft = 0f
         twist.vel += (if ((time * 997f).toInt() % 2 == 0) 1f else -1f) * (0.6f + 0.35f * k).coerceAtMost(2.6f)
         if (spec?.pump == true) pumpClock = 0f
@@ -322,6 +342,8 @@ class ActorView(val actor: Actor) {
         private const val BODY_REACH = 0.8f
         /** Tiles walked in one full cycle, two footsteps. */
         fun cycleLength(g: Gait) = 2f * when (g) { Gait.CREEP -> Tuning.STRIDE_CREEP; Gait.WALK -> Tuning.STRIDE_WALK; Gait.SPRINT -> Tuning.STRIDE_SPRINT }
+        private const val AUTO_KICK = 1.5f
+        private const val AGAIN_PUSH = 0.5f
         const val POSE_FADE_SEC = 0.11f
         const val LEGS_FADE_SEC = 0.14f
         const val PUMP_SEC = 0.9f
