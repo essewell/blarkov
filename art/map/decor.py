@@ -14,6 +14,7 @@ from lib import foliage, mats, model
 from lib.mats import PAL, Surf
 from lib.nodes import shade
 
+import areas
 import buildings
 import mapdata as md
 import props
@@ -21,7 +22,7 @@ from fieldset import smooth
 
 CHANDLERY = (14, 2, 31, 14)         # game tile box of the dressed building and its forecourt
 CREEK = [(8.2, 4.6), (10.4, 6.0), (12.0, 7.6), (12.7, 9.4), (12.5, 11.5)]
-DINGHY = (11.9, 6.0, -18)           # game x, y, heading in degrees (blender)
+DINGHY = (12.0, 6.0, -18)           # game x, y, heading in degrees (blender) of the one on the creek
 BOLLARD = (14.5, 10.5)
 
 
@@ -170,10 +171,9 @@ def _jerrycan(at, rot):
     return model.group([body, cap, handle], bp(*at), rot)
 
 
-def _dinghy(at, heading):
-    """A clinker dinghy aground on the mud, a little over on its side: planked bowl, gunwale, three thwarts, an oar, a bailer,
-    and a painter running over the mud to the bollard on the forecourt."""
-    hull_m = mats.planks(board=0.1, axis='x', color='bottle', wear=0.7, grime=0.8, wet=0.35, space='object', seed=4)
+def dinghy(at=(0, 0), rot=0, seed=0, variant=0, **_):
+    """A clinker dinghy aground on the mud, a little over on its side: planked bowl, gunwale, three thwarts, a bailer."""
+    hull_m = mats.planks(board=0.1, axis='x', color=('bottle', 'oxide')[variant % 2], wear=0.7, grime=0.8, wet=0.35, space='object', seed=4)
     inner_m = mats.worn_wood(wear=0.7, grime=0.9, wet=0.4, seed=6, space='object')
     trim = mats.worn_wood(wear=0.8, grime=0.8, seed=5, space='object')
     L = 1.65
@@ -195,8 +195,18 @@ def _dinghy(at, heading):
     for x in (-0.75, 0.0, 0.7):
         parts.append(model.box((0.2, 2 * half(x) - 0.04, 0.035), inner_m, (x, 0, float(bowl(x, 0.0)) + 0.1), bevel=0.008))
     parts.append(model.cylinder(0.07, 0.08, mats.enamel(color='chalk', wear=0.8, grime=0.9), (-1.05, 0.1, 0.1), segments=12))
-    hull_g = model.group(parts, bp(*at), heading)
-    hull_g.rotation_euler = (math.radians(6), math.radians(-5), math.radians(heading))
+    hull_g = model.group(parts, (*at, 0), rot)
+    hull_g.rotation_euler = (math.radians(6), math.radians(-5), math.radians(rot))
+    return hull_g
+
+
+props.BUILDERS['dinghy'] = dinghy
+
+
+def _dinghy_gear(at, heading):
+    """The oar on the mud beside the creek's dinghy, and its painter running to the bollard on the forecourt."""
+    L = 1.65
+    trim = mats.worn_wood(wear=0.8, grime=0.8, seed=5, space='object')
     oar = model.group([model.tube([(-0.7, 0, 0.02), (1.3, 0, 0.02)], 0.017, trim, per=0),
                        model.box((0.55, 0.13, 0.015), trim, (1.25, 0, 0.0), bevel=0.004)], bp(at[0] + 0.3, at[1] + 1.35), heading + 14)
     c, s_ = math.cos(math.radians(heading)), math.sin(math.radians(heading))
@@ -204,7 +214,7 @@ def _dinghy(at, heading):
     rope = model.tube([(stern[0], -stern[1], 0.2), (stern[0] - 0.9, -stern[1] - 0.6, 0.03), (stern[0] + 1.6, -stern[1] - 1.3, 0.02),
                        (BOLLARD[0] - 1.0, -BOLLARD[1] + 0.7, 0.02), (BOLLARD[0], -BOLLARD[1], 0.12)], 0.016,
                       mats.rope(wear=0.7, grime=0.9, wet=0.6, space='object'), per=8, sides=6)
-    return [hull_g, oar, rope]
+    return [oar, rope]
 
 
 # -- the placer ----------------------------------------------------------------------------------------------------------
@@ -232,27 +242,28 @@ def _prop(m, p, rng_seed):
     if k == 'shelving':
         gx, gy, rot, length, depth = _shelf_pose(p)
         return props.shelving(xy(gx, gy), rot, rng_seed, length, depth, p.get('height', 2.2))
-    fn = props.BUILDERS.get(k)
-    if not fn:
-        return None
     x, y = p['x'], p['y']
-    rot = -math.degrees(p['rot'])
-    if k in ('crate', 'freight_box'):
-        return fn(xy(x, y), rot, rng_seed, w=p['w'], h=p['h'], height=p['height'])
-    if k == 'hand_pump':
-        return fn(xy(x, y), 0, rng_seed)
-    return fn(xy(x, y), rot, rng_seed)
+    rot = 0 if k == 'hand_pump' else -math.degrees(p['rot'])
+    fn = areas.builders().get(k)
+    if fn:
+        return fn(xy(x, y), rot, rng_seed, variant=p['variant'], w=p['w'], h=p['h'], height=p['height'])
+    if not p['solid']:                                          # nobody has modelled it yet: a plain block of the right size, or nothing
+        return None
+    return model.group([model.box((p['w'] * 0.92, p['h'] * 0.92, p['height']), mats.canvas(color='webbing', space='object'), bevel=0.03)], (*xy(x, y), 0), rot)
+
+
+def props_in(m, win):
+    """The map's props that reach into a tile rectangle."""
+    return [p for p in m.props if near(win, (p['x'] - 0.5, p['y'] - 0.5, p['x'] + 0.5, p['y'] + 0.5), 2.2 + max(p['w'], p['h']) / 2)]
 
 
 def solid(m, G, win, cx, cy):
     rng = np.random.default_rng(md.seed_at(cx, cy, 77))
     buildings.build_walls(m, win)
-    for p in m.props:
-        if not near(win, (p['x'] - 0.5, p['y'] - 0.5, p['x'] + 0.5, p['y'] + 0.5), 2.2 + max(p['w'], p['h']) / 2):
-            continue
+    for p in props_in(m, win):
         _prop(m, p, md.seed_at(p['x'] * 2, p['y'] * 2, 3))
     if near(win, (7, 3, 15, 13), 1.0):
-        _dinghy((DINGHY[0], DINGHY[1]), DINGHY[2])
+        _dinghy_gear((DINGHY[0], DINGHY[1]), DINGHY[2])
         pts = []
         r2 = np.random.default_rng(5)
         for t in np.linspace(0, 1, 26):
