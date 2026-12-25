@@ -1,4 +1,6 @@
-"""Armor, helmets, rigs, bags, meds and keys. Lit from the top left and tilted 25 degrees by build.py."""
+"""Armor, helmets, rigs, bags, meds and keys. Lit from the top left and tilted 25 degrees by build.py.
+
+Gear leaves this file when it gets a model that is worn (art/characters/gear_*.py): that model draws the icon too."""
 from parts import *  # noqa: F401,F403
 
 PAL['police'] = shade(PAL['eel'], 0.7)
@@ -48,11 +50,6 @@ def vest(fabric, plate=None, pouches=False, molle=False, badge=False, stripe=Fal
         cyl(0.012, 0.007, mats.enamel(wear=0.2, edge=0.003), (-0.09, 0.09, 0.032), 'z', bevel=0.001)
 
 
-def ar_soft():
-    vest(mats.wool(color='wool', wear=0.3, edge=0.01), plate=None, stripe=False)
-    bar(0.04, -0.02, 0.15, 0.04, mats.canvas(color='chalk', wear=0.4, edge=0.004), 0.027, 0.033, 0.002)    # sewn-in label
-
-
 def ar_police():
     vest(mats.wool(color='police', wear=0.2, edge=0.01), badge=True, stripe=True)
 
@@ -71,20 +68,12 @@ def ar_heavy():
 
 
 def _helmet(shell, trim, kind):
-    s = {'cap': 0.9, 'combat': 1.0, 'heavy': 1.1}[kind]
-    if kind == 'cap':
-        prof = [(0, 0.02), (0.16, 0.02), (0.18, 0.04), (0.17, 0.08), (0.14, 0.13), (0.08, 0.16), (0, 0.17)]
-    else:
-        prof = [(0, 0.0), (0.2, 0.0), (0.215, 0.015), (0.205, 0.05), (0.18, 0.12), (0.12, 0.175), (0.05, 0.195), (0, 0.2)]
+    prof = [(0, 0.0), (0.2, 0.0), (0.215, 0.015), (0.205, 0.05), (0.18, 0.12), (0.12, 0.175), (0.05, 0.195), (0, 0.2)]
     parts = [model.lathe(prof, shell, segments=64)]
-    if kind == 'cap':
-        parts.append(poly([(0.12, -0.12), (0.12, 0.12), (0.27, 0.1), (0.3, 0.0), (0.27, -0.1)], shell, 0.0, 0.012, 0.004))   # brim
-        parts.append(cyl(0.012, 0.012, BRASS(), (0.0, 0.0, 0.17), 'z', bevel=0.002))
-    else:
-        parts.append(model.lathe([(0.205, 0.0), (0.222, 0.0), (0.225, 0.014), (0.21, 0.02)], trim, segments=64))
-        for sy in (-1, 1):
-            parts.append(bar(-0.07, sy * 0.202 - 0.006, 0.07, sy * 0.202 + 0.006, GM(), 0.04, 0.09, 0.004))   # side rail
-        parts.append(bar(0.17, -0.045, 0.24, 0.045, GM(), 0.03, 0.045, 0.004))                                # front mount
+    parts.append(model.lathe([(0.205, 0.0), (0.222, 0.0), (0.225, 0.014), (0.21, 0.02)], trim, segments=64))
+    for sy in (-1, 1):
+        parts.append(bar(-0.07, sy * 0.202 - 0.006, 0.07, sy * 0.202 + 0.006, GM(), 0.04, 0.09, 0.004))       # side rail
+    parts.append(bar(0.17, -0.045, 0.24, 0.045, GM(), 0.03, 0.045, 0.004))                                    # front mount
     if kind == 'heavy':
         parts.append(model.lathe([(0.21, 0.02), (0.235, 0.025), (0.24, 0.1), (0.22, 0.135), (0.2, 0.1)], shell, segments=64))
         parts.append(poly([(0.18, -0.13), (0.3, -0.1), (0.31, 0.1), (0.18, 0.13)], GM(wear=0.3, seed=7), 0.0, 0.016, 0.004))  # visor
@@ -98,10 +87,6 @@ def _helmet(shell, trim, kind):
 
 def _lay(parts, pitch=-58):
     model.group(parts, rot=(pitch, 0, 0))
-
-
-def h_cap():
-    _lay(_helmet(mats.wool(color='wool', wear=0.3, edge=0.01), mats.leather(), 'cap'))
 
 
 def h_combat():
@@ -142,10 +127,6 @@ def rig(w, h, rows, cols, fabric, extra=False):
         cyl(0.016, 0.01, GM(), (0.0, h / 2 - 0.07, 0.06), 'z')
 
 
-def rig_chest():
-    rig(0.3, 0.2, 1, 3, mats.canvas(color='webbing', wear=0.4, edge=0.01))
-
-
 def rig_tac():
     rig(0.4, 0.3, 2, 3, mats.canvas(color='webbing', wear=0.4, edge=0.01), extra=True)
 
@@ -170,10 +151,6 @@ def bag(w, h, d, fabric, flap=0.45, pockets=0, roll=False, straps=2):
     for sx in (-1, 1):                                                                       # shoulder straps lying beside
         for i in range(straps - 1):
             model.tube([(sx * (w / 2 + 0.02), h / 2 - 0.03, 0.01), (sx * (w / 2 + 0.07 + i * 0.02), 0.0, 0.012), (sx * (w / 2 + 0.05), -h / 2 + 0.03, 0.012)], 0.013, web, sides=8, per=8)
-
-
-def bag_sling():
-    bag(0.22, 0.28, 0.1, mats.canvas(color='canvas', wear=0.4, edge=0.01), flap=0.55)
 
 
 def bag_day():
@@ -260,11 +237,11 @@ def k_station():     # back room key: round bow, long wooden float as a tag
 
 
 GEAR = {
-    'ar_soft': (ar_soft, (3, 3), 25, 0), 'ar_police': (ar_police, (3, 3), 25, 0), 'ar_carrier': (ar_carrier, (3, 3), 25, 0),
+    'ar_police': (ar_police, (3, 3), 25, 0), 'ar_carrier': (ar_carrier, (3, 3), 25, 0),
     'ar_heavy': (ar_heavy, (3, 3), 25, 0),
-    'h_cap': (h_cap, (2, 2), 25, 0), 'h_combat': (h_combat, (2, 2), 25, 0), 'h_heavy': (h_heavy, (2, 2), 25, 0),
-    'rig_chest': (rig_chest, (2, 2), 25, 0), 'rig_tac': (rig_tac, (3, 3), 25, 0),
-    'bag_sling': (bag_sling, (2, 2), 25, 0), 'bag_day': (bag_day, (3, 3), 25, 0), 'bag_raid': (bag_raid, (4, 4), 25, 0),
+    'h_combat': (h_combat, (2, 2), 25, 0), 'h_heavy': (h_heavy, (2, 2), 25, 0),
+    'rig_tac': (rig_tac, (3, 3), 25, 0),
+    'bag_day': (bag_day, (3, 3), 25, 0), 'bag_raid': (bag_raid, (4, 4), 25, 0),
     'm_bandage': (m_bandage, (1, 1), 25, 0), 'm_kit': (m_kit, (1, 2), 25, 0), 'm_surgery': (m_surgery, (2, 1), 25, 0),
     'k_dorm104': (k_dorm104, (1, 1), 25, -40), 'k_dorm212': (k_dorm212, (1, 1), 25, -40), 'k_office': (k_office, (1, 1), 25, -40),
     'k_station': (k_station, (1, 1), 25, -40),

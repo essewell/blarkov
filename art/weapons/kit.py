@@ -24,7 +24,7 @@ from lib import mats, model, render  # noqa: E402
 from lib.mats import PAL  # noqa: E402
 from lib.nodes import hexc  # noqa: E402
 
-for k, v in dict(gun_bottle='#2B5347', gun_pewter='#6E7678', gun_oxide='#7E4630', gun_timber='#59402F', gun_dark='#2F3334', gun_brass='#8F7440', gun_cord='#9C8A62').items():
+for k, v in dict(gun_bottle='#2B5347', gun_pewter='#6E7678', gun_oxide='#673524', gun_timber='#4C3A2B', gun_dark='#2F3334', gun_brass='#84693A', gun_cord='#9C8A62').items():
     PAL.setdefault(k, hexc(v))
 
 FORE = (0.27, 0.0)
@@ -35,7 +35,7 @@ WELL = (0.12, 0.05)
 paint = lambda color='gun_bottle', seed=0: mats.painted_steel(color=color, wear=0.8, grime=0.35, rust=0.12, fade=0.25, seed=seed, edge=0.0075)
 steel = lambda seed=0: mats.gunmetal(color='gun_pewter', wear=0.7, grime=0.4, seed=seed, edge=0.006)
 dark = lambda seed=0: mats.gunmetal(color='gun_dark', wear=0.45, grime=0.2, seed=seed, edge=0.005)
-brass = lambda seed=0: mats.brass(wear=0.7, grime=0.4, seed=seed, edge=0.006)
+brass = lambda seed=0: mats.brass(color='gun_brass', wear=0.6, grime=0.55, seed=seed, edge=0.006)
 timber = lambda color='gun_timber', axis='x', seed=0: mats.worn_wood(color=color, axis=axis, wear=0.45, grime=0.25, seed=seed, edge=0.008)
 cord = lambda: mats.rope(color='gun_cord', wear=0.2, grime=0.35)
 
@@ -168,4 +168,4 @@ def main(item, build, anchors, cells, mag=None, mag_at=(*WELL, 0.05), mag_rot=0,
     if not args or 'icon' in args:
         render.reset(samples=16)
         scene(True)
-        render.icon(item, cells, tilt=tilt, turn=turn, exposure=0.75)
+        render.icon(item, cells, tilt=tilt, turn=turn, exposure=0.62)

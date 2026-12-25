@@ -1,4 +1,4 @@
-"""What worn gear shares. The pieces are in gear_*.py, for example gear_starter.py. Icons are drawn by art/icons/gear.py.
+"""What worn gear shares. The pieces are in gear_*.py, for example gear_starter.py. One model gives the sprites and the icon.
 
 Gear is rigid and rides on the wearer's chest or head anchor, so a piece is one function that returns its objects:
 
@@ -8,10 +8,13 @@ Gear is rigid and rides on the wearer's chest or head anchor, so a piece is one 
 It has to fit everybody, so build on BODY, which is as wide as the widest coat. What the player sees is the top of the
 shoulders, the pouches in front of the chest and the pack behind; arms, gun and head are drawn over it.
 """
+import math
 import sys
 from pathlib import Path
 
+import bpy
 import numpy as np
+from mathutils import Matrix
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -46,10 +49,25 @@ def pouch(at, size, mat, flap=None, turn=0.0, web=None, pop=None):
     return model.group(ob, at=at, rot=(0, 0, turn))
 
 
-def main(pieces):
-    """pieces: {item id: builder}. Ids starting with h_ are helmets. Name some on the command line, or get them all."""
+def icon(item, build, cells):
+    """The piece as it lies in the inventory: three quarters from the front, a pack from behind, a hat from above."""
+    look = {'h': (0, 42, 38), 'b': (0, -14, 152)}.get(item[0], (0, 16, 24))
+    stand = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]]) @ F.turn(*look)            # front to the camera, up is up
+    model.group([model.group(build())], rot=[math.degrees(a) for a in Matrix(stand.tolist()).to_euler()])
+    bpy.context.view_layer.update()                                                # render.icon reads matrix_world
+    render.icon(item, cells, exposure=0.6)
+
+
+def main(pieces, cells):
+    """pieces: {item id: builder}, cells: {item id: (columns, rows) of the icon}. Ids starting with h_ are helmets.
+    Command line: item ids, or all of them; and `sprite` or `icon` for only one of the two."""
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    render.reset()
-    for item in args or pieces:
-        hat = item.startswith('h_')
-        P.views(f'gear/{item}', pieces[item], head=hat, contact=0.35 if hat else 0.25, height=1.8 if hat else P.SPRITE_H)
+    only = {'sprite', 'icon'} & set(args) or {'sprite', 'icon'}
+    for item in [a for a in args if a not in ('sprite', 'icon')] or pieces:
+        if 'sprite' in only:
+            render.reset()
+            hat = item.startswith('h_')
+            P.views(f'gear/{item}', pieces[item], head=hat, contact=0.35 if hat else 0.25, height=1.8 if hat else P.SPRITE_H)
+        if 'icon' in only:
+            render.reset(samples=16)
+            icon(item, pieces[item], cells[item])

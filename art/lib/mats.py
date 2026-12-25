@@ -431,11 +431,11 @@ def gunmetal(g, color='gunmetal'):
 
 
 @_material(wear=0.4, grime=0.3, edge=0.025)
-def brass(g):
+def brass(g, color='brass'):
     n = g.noise(g.p, 8, 5)
-    c = g.mix(shade(PAL['brass'], 0.6), shade(PAL['brass'], 1.15), n)
+    c = g.mix(shade(PAL[color], 0.6), shade(PAL[color], 1.15), n)
     c = g.mix(c, shade(PAL['bottle'], 1.8), g.step(g.noise(g.p, 14, 5), 0.72, 1.0) * 0.4)
-    return Surf(c, n * 0.001, 0.62, 0.9, under=shade(PAL['brass'], 1.6), under_gloss=0.8)
+    return Surf(c, n * 0.001, 0.62, 0.9, under=shade(PAL[color], 1.6), under_gloss=0.8)
 
 
 @_material(wear=0, grime=0.35)

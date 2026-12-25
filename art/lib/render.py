@@ -288,8 +288,8 @@ def icon(item, cells, tilt=0.0, turn=0.0, fill=0.88, cell_px=128, samples=128, o
         ppm = min(w * fill / (x1 - x0), h * fill / (y1 - y0))
         mid, size = Vector(((x0 + x1) / 2, (y0 + y1) / 2, 0)), max(x1 - x0, y1 - y0)
         _camera(mid.x, mid.y, w / ppm, h / ppm)
-        for pos, watts, wide, color in (((-1.2, 1.4, 2.0), 110, 1.0, (1, 0.96, 0.9)),
-                                        ((1.6, -0.8, 1.0), 25, 2.0, (0.75, 0.87, 1))):
+        for pos, watts, wide, color in (((-1.4, 1.5, 1.5), 135, 0.7, (1, 0.95, 0.88)),
+                                        ((1.6, -0.8, 1.0), 22, 1.2, (0.75, 0.87, 1))):
             light = bpy.data.lights.new('icon', 'AREA')
             light.energy, light.size, light.color = watts * exposure * size * size, wide * size, color
             o = bpy.data.objects.new('icon', light)
@@ -298,7 +298,7 @@ def icon(item, cells, tilt=0.0, turn=0.0, fill=0.88, cell_px=128, samples=128, o
             s.collection.objects.link(o)
             lights.append(o)
         bg = next(n for n in s.world.node_tree.nodes if n.type == 'BACKGROUND')
-        bg.inputs[0].default_value, bg.inputs[1].default_value = (0.75, 0.85, 0.9, 1), 0.6 * exposure
+        bg.inputs[0].default_value, bg.inputs[1].default_value = (0.75, 0.85, 0.9, 1), 0.32 * exposure
         s.cycles.samples, s.cycles.max_bounces, s.cycles.pixel_filter_type = samples, 4, 'BLACKMAN_HARRIS'
         r = s.render
         r.resolution_x, r.resolution_y, r.resolution_percentage = w, h, 100

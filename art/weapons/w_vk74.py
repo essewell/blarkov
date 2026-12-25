@@ -28,6 +28,10 @@ def build():
     ob.append(model.box((0.066, 0.014, 0.012), K.dark(), at=(0.115, -0.050, 0.060), bevel=0.003))
     ob.append(model.cylinder(0.009, 0.036, metal, at=(0.075, -0.045, 0.048), rot=(90, 0, 0), segments=20))
     ob.append(model.lathe([(0, 0), (0.013, 0), (0.017, 0.009), (0.013, 0.019), (0, 0.021)], trim, at=(0.075, -0.078, 0.048), rot=(90, 0, 0), segments=24))
+    # a tally plate and the rivets of the seam on the right side, where the icon looks
+    ob.append(model.box((0.052, 0.004, 0.020), K.steel(9), at=(-0.012, -0.0445, 0.028), bevel=0.0015))
+    ob += [model.lathe([(0, 0), (0.0058, 0), (0.0046, 0.0032), (0, 0.0044)], trim, at=(x, y, 0.022), rot=(90, 0, 0), segments=14)
+           for x, y in ((-0.066, -0.043), (-0.05, -0.043), (0.028, -0.043), (0.172, -0.052), (0.094, -0.052))]
     # short barrel in its wide slotted brass jacket
     ob += K.jacket(0.2, 0.425, 0.044, 0.014, 0.076, 5, trim)
     ob.append(model.box((0.02, 0.098, 0.066), metal, at=(0.205, 0, 0.012), bevel=0.006))
@@ -39,8 +43,8 @@ def build():
     ob += K.wound((-0.030, 0, 0.122), (0.130, 0, 0.122), 0.0125, K.timber())
     # ring butt: a bent hoop of red timber on a steel tang, brass at the shoulder
     ob.append(K.plate([(-0.15, -0.017), (-0.095, -0.028), (-0.095, 0.028), (-0.15, 0.017)], 0.018, 0.062, metal, 0.006))
-    ob.append(K.ring(-0.205, 0, 0.066, 0.050, 0.040, 0.033, 0.046, K.timber('gun_oxide', seed=2)))
-    ob.append(K.ring(-0.205, 0, 0.0675, 0.0515, 0.040, 0.037, 0.051, trim, (math.pi * 0.78, math.pi * 1.22)))
+    ob.append(K.ring(-0.205, 0, 0.068, 0.054, 0.040, 0.027, 0.046, K.timber('gun_oxide', seed=2)))
+    ob.append(K.ring(-0.205, 0, 0.0688, 0.0548, 0.040, 0.031, 0.051, trim, (math.pi * 0.78, math.pi * 1.22)))
     ob.append(model.box((0.03, 0.044, 0.056), trim, at=(-0.142, 0, 0.012), bevel=0.006))
     # underneath, for the icon
     ob += [K.grip(K.timber('gun_timber', 'z'))] + K.trigger()
