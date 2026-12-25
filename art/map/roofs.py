@@ -78,7 +78,7 @@ def _ply(seed):
         s.color = g.mix(s.color, shade(PAL['soot'], 0.9), g.step(g.noise(g.p, 1.8, 4), 0.55, 0.8) * 0.5)                # water stains
         s.gloss = g.mix(s.gloss, 0.45, 0.4)
         return s
-    return mats.custom('ply_old', build, wear=0.85, grime=0.9, wet=0.5, seed=seed % 4, **W)
+    return mats.custom('ply_old', build, wear=0.12, grime=0.9, wet=0.5, seed=seed % 4, **W)
 
 
 def _frame_mats(seed):
