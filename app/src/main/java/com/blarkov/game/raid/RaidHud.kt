@@ -105,8 +105,9 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
         // ── Top left: the clock; the body below it only when something is wrong ──
         Column(Modifier.align(Alignment.TopStart), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             RaidClock(hud)
-            if (hud.heavy) HeavyTag(hud.weightKg)
-            if (hud.bleeding || hud.hp.any { it < 0.999f }) BodyFigure(hud)
+            // The loot panel says the weight itself, and the trays need the room.
+            if (!lootOpen && hud.heavy) HeavyTag(hud.weightKg)
+            if (!lootOpen && (hud.bleeding || hud.hp.any { it < 0.999f })) BodyFigure(hud)
         }
 
         // ── Top right: pause, chart, ammunition ──
@@ -125,7 +126,7 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = stripW), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             CompassStrip(hud, stripW)
             Coach(hud.coach)
-            for (t in hud.taskTicks) TaskTickTag(t)
+            if (!lootOpen) for (t in hud.taskTicks) TaskTickTag(t)
         }
 
         // ── Middle: what is happening, and what just happened ──

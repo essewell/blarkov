@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.blarkov.game.core.Catalog
 import com.blarkov.game.core.Mood
 import com.blarkov.game.core.RaidStatus
 import com.blarkov.game.core.Words
@@ -191,6 +193,7 @@ private fun SteelSide(d: ResultData, beat: Int, modifier: Modifier) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     shown.forEachIndexed { i, it -> if (beat >= PAPER_BEATS / 2 + i) ItemRow(it) }
                     if (shown.isEmpty() && beat >= 2) Text(if (lost) "The lockbox was empty." else "You came out with nothing.", style = Type.Body)
+                    Spacer(Modifier.height(64.dp))
                 }
             }
         }
@@ -220,7 +223,7 @@ private fun ItemRow(i: HomeItem) {
             if (icon != null) Image(icon, null, Modifier.size(38.dp), contentScale = ContentScale.Fit)
             if (i.found) WaxSeal(Modifier.align(Alignment.TopEnd), 9.dp)
         }
-        Text(i.name + if (i.count > 1) " x${i.count}" else "", style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(i.name + if (i.count > 1 && i.id != Catalog.MONEY.id) " x${i.count}" else "", style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text("%.1f kg".format(java.util.Locale.ROOT, i.kg), style = Type.Small.copy(color = Ink.Pewter), textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
         Text(Words.marks(i.value), style = Type.Label.copy(fontFeatureSettings = "tnum"), textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(84.dp))
     }
