@@ -806,6 +806,7 @@ def smoke_rack(at=(0, 0), rot=0, seed=0, variant=0, w=3.0, h=1.0, **_):
         pts = [(x + i * 0.07, y + 0.05 * math.sin(i * 1.3 + x), 0.02) for i in range(7)]
         parts.append(model.loft(pts, [(0.012, 0.02)] * 7, skin, 6))
     parts.append(model.group([model.box((0.5, 0.35, 0.18), char(seed + 6), (0, 0, 0), 0, 0.02)], (0.2, 0.3 if False else -0.58, 0.0), 0))  # the fire bucket
+    parts = [model.group(parts, (0, 0, 0), (rng.choice((-1, 1)) * rng.uniform(11, 16), 0, rng.uniform(-4, 4)))]     # the frame has settled and leans, so it is not a ruled rectangle
     return model.group(parts, (*at, 0), rot)
 
 
@@ -959,6 +960,7 @@ def net_rack(at=(0, 0), rot=0, seed=0, variant=0, w=5.0, h=1.0, height=0.2, **_)
     for _ in range(3):
         x = rng.uniform(a, b)
         parts += net_heap(rng, (0.55, 0.4), seed + int(x * 10), (x, rng.choice([-1, 1]) * 0.55, 0.0), rng.uniform(0, 360), 0.08, 1)      # net that fell off
+    parts = [model.group(parts, (0, 0, 0), (rng.choice((-1, 1)) * rng.uniform(9, 16), 0, rng.uniform(-4, 4)))]     # the frame has settled and leans, so it is not a ruled rectangle
     return model.group(parts, (*at, 0), rot)
 
 
@@ -1898,7 +1900,7 @@ def transformer(at=(0, 0), rot=0, seed=0, variant=0, w=2.0, h=1.0, height=1.7, *
     parts.append(model.cylinder(0.055, 0.2, painted('oxide', seed + 3, 0.5, 0.3, 0.1, 0.1, 1.2), (0.72, -0.28, 1.0), 0, 0.01, 16))
     parts.append(bar((0.72, -0.28, 1.28), (0.55, -0.1, 1.38), 0.012, rus, 6))
     parts.append(model.box((0.36, 0.015, 0.22), brass, (-0.2, -0.36, 0.55), 0, 0.004))                     # the rating plate
-    parts.append(model.box((0.12, 0.012, 0.12), painted('signal', seed, 0.7, 0.5, 0.1, 0.2, 1.0), (0.3, -0.36, 0.7), 0, 0.003))
+    parts.append(model.box((0.12, 0.012, 0.12), painted('oxide', seed, 0.7, 0.5, 0.1, 0.2, 1.0), (0.3, -0.36, 0.7), 0, 0.003))
     stainm = model.grid((1.0, 0.44), lambda x, y: 0.0 * x + 0.2, oil, 16, (-0.3, -0.7, 0.0), smooth=30,
                         inside=lambda x, y: fields.noise(x, y, 2.4, 3, seed) > 0.3 + 0.8 * (x / 0.5) ** 2 + 0.8 * (y / 0.22) ** 2 - 0.3)
     parts.append(stainm)
@@ -1930,7 +1932,7 @@ def strong_shelf(at=(0, 0), rot=0, seed=0, variant=0, w=2.0, h=1.0, height=1.7, 
     leather = mats.leather(wear=0.35, grime=0.3, seed=seed, space='object')
     brass = mats.brass(wear=0.55, grime=0.15, seed=seed, space='object')
     tin = painted('sedge', seed + 4, 0.4, 0.3, 0.1, 0.3, 0.75)
-    stencil = painted('signal', seed + 5, 0.4, 0.3, 0.05, 0.2, 1.0)
+    stencil = painted('chalk', seed + 5, 0.4, 0.3, 0.05, 0.2, 1.0)
     paper = mats.canvas(wear=0.1, grime=0.2, seed=seed + 2, space='object', color='chalk')
     band = painted('arterial', seed + 6, 0.2, 0.2, 0.0, 0.1, 1.0)
     W, D, H = 1.9, 0.78, 1.66
@@ -1977,15 +1979,15 @@ def oil_leak(at=(0, 0), rot=0, seed=0, variant=0, w=1.6, h=0.7, height=0.02, **_
     def sheen(g):
         r = g.noise(g.p, 3.5, 3) * 6.0
         ring = g.vec((r * 1.7).sin() * 0.5 + 0.5, (r * 1.7 + 2.1).sin() * 0.5 + 0.5, (r * 1.7 + 4.2).sin() * 0.5 + 0.5)
-        band = g.mix(g.mix(shade(PAL['eel'], 2.2), shade(PAL['oxide'], 1.5), ring.y), shade(PAL['signal'], 0.55), ring.z * 0.5)
+        band = g.mix(g.mix(shade(PAL['eel'], 2.2), shade(PAL['oxide'], 1.5), ring.y), shade(PAL['pewter'], 0.8), ring.z * 0.5)
         c = g.mix(shade(PAL['soot'], 0.7), band, g.step(ring.x, 0.25, 0.9) * 0.85)
         return Surf(c, g.noise(g.p, 18, 3) * 0.0006, 0.97)
     pool_m = _keyed(f'oilpool|{seed}', lambda: mats.custom('oil', sheen, seed=seed, space='object'))
     soak = _keyed(f'oilsoak|{seed}', lambda: mats.custom('soak', lambda g: Surf(g.mix(shade(PAL['soot'], 0.8), shade(PAL['soot'], 1.9), g.noise(g.p, 6, 4)), 0.0, 0.55), wet=0.5, seed=seed, space='object'))
     parts = []
-    parts.append(model.grid((w, h), lambda x, y: 0.0 * x + 0.003, soak, 26, (0, 0, 0), smooth=30,
+    parts.append(model.grid((w, h), lambda x, y: 0.0 * x + 0.003, soak, 120, (0, 0, 0), smooth=30,
                             inside=lambda x, y: fields.noise(x, y, 2.6, 4, seed) > 0.34 + 0.5 * (x / (w / 2)) ** 2 + 0.7 * (y / (h / 2)) ** 2 - 0.25))
-    parts.append(model.grid((w * 0.78, h * 0.7), lambda x, y: 0.0 * x + 0.008, pool_m, 30, (-0.1, 0.02, 0), smooth=30,
+    parts.append(model.grid((w * 0.78, h * 0.7), lambda x, y: 0.0 * x + 0.008, pool_m, 120, (-0.1, 0.02, 0), smooth=30,
                             inside=lambda x, y: fields.noise(x + 3, y, 3.4, 4, seed + 4) > 0.3 + 0.9 * (x / (w * 0.39)) ** 2 + 1.1 * (y / (h * 0.35)) ** 2 - 0.2))
     for k in range(7):                                                                 # drips
         x, y = w * 0.4 - k * 0.12 + rng.normal(0, 0.03), rng.normal(0, 0.07)

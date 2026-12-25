@@ -44,6 +44,13 @@ def tint_water(m, sc, rect):
     ys = np.clip(np.floor(rect[1] + (np.arange(H) + 0.5) / sc.ppt).astype(int), 0, m.h - 1)
     xs = np.clip(np.floor(rect[0] + (np.arange(W) + 0.5) / sc.ppt).astype(int), 0, m.w - 1)
     mask = md.box_blur(m.water_tile[ys[:, None], xs[None, :]].astype(np.float32), round(5 / 16 * sc.ppt), 2)
+    gx, gy = rect[0] + (np.arange(W) + 0.5) / sc.ppt, rect[1] + (np.arange(H) + 0.5) / sc.ppt
+    for p in m.props:                               # MapField.clearHulls: boats afloat are not drowned by the river tint
+        if p['kind'] in ('punt', 'eel_punt'):
+            dx, dy = gx[None, :] - p['x'], gy[:, None] - p['y']
+            c, s = np.cos(p['rot']), np.sin(p['rot'])
+            d = np.hypot((dx * c + dy * s) / (p['w'] / 2), (-dx * s + dy * c) / (p['h'] / 2))
+            mask = mask * np.clip((d - 0.9) / 0.5, 0, 1)
     rng = np.random.default_rng(5)
     w2 = ndimage.gaussian_filter(rng.random((H, W)), sc.ppt * 0.5, mode='wrap')
     w2 = (w2 - w2.mean()) / (w2.std() * 5.0)                       # about +-0.5 like the shader's noise texture
@@ -105,7 +112,7 @@ def build(args):
             if t in 'nh':
                 rng = np.random.default_rng(md.seed_at(tx, ty, 9))
                 jx, jy = rng.normal(0, 0.08), rng.normal(0, 0.08)
-                trees.append((tx + 0.5 + jx, ty + 0.5 + jy, t, md.seed_at(tx, ty, 5)))
+                trees.append((tx + 0.5 + jx, ty + 0.5 + jy, 'r' if [tx, ty] in m.raw['reeds'] else t, md.seed_at(tx, ty, 5)))
     lamps = [(l['x'] - (rect[0] + w / 2), l['y'] - (rect[1] + h / 2), 1.2) for l in m.lights if
              not l['needsPower'] and rect[0] - 6 < l['x'] < rect[2] + 6 and rect[1] - 6 < l['y'] < rect[3] + 6]
     if not args.no_water:
@@ -128,7 +135,7 @@ def main():
     a = ap.parse_args()
     m, sc, rect, trees, lamps = build(a)
     for x, y, t, seed in trees:
-        sc.add(f"canopy/{'tree' if t == 'n' else 'bush'}_{seed % (4 if t == 'n' else 3)}", x - rect[0], y - rect[1])
+        sc.add(f"canopy/{ {'n': 'tree', 'r': 'reed'}.get(t, 'bush')}_{seed % (8 if t == 'n' else 4)}", x - rect[0], y - rect[1])
     img = preview.to_image(sc.light(a.mood, lamps))
     if a.roof:
         crop(Path(a.bake), 'roof', rect, ROOT / 'art-build' / 'view' / 'roof')

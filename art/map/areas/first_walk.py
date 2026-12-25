@@ -444,6 +444,8 @@ def lorry(at=(0, 0), rot=0, seed=0, variant=0, w=5.0, h=2.0, height=2.2, **_):
         flap = model.box((0.95, 1.3, 0.04), _paint(col, seed + 36, 0.5, 0.6, 0.55, 0.5, moss=0.4), (0, 0, 0), bevel=0.01)   # the lifted bonnet
         parts.append(model.group([flap], (xf - 1.58, 0, 0.9), (0, -74, 0)))
         flap.location = (0.475, 0, 0)
+    if v >= 2:                                                                                      # a wreck sits canted on a collapsed axle, so it cannot be a tidy rectangle
+        parts = [model.group(parts, (0, 0, 0), (rng.choice((-1, 1)) * (12 if v == 3 else 8), 0, rng.uniform(-3, 3)))]
     return model.group(parts, (*at, 0), rot)
 
 
@@ -806,11 +808,11 @@ def signpost(at=(0, 0), rot=0, seed=0, variant=0, w=1.0, h=1.0, height=1.2, **_)
         a = rng.uniform(0, 6.28)
         parts.append(model.pebble(rng.uniform(0.05, 0.1), base, seed + k, 0.6))
         parts[-1].location = (0.36 * math.cos(a), 0.34 * math.sin(a), 0.03)
-    tilt = (rng.uniform(4, 8), rng.uniform(-5, 5), 0)
+    tilt = (rng.uniform(11, 18), rng.uniform(-8, 8), 0)
     leaning = [model.box((0.13, 0.13, 2.15), post, (0, 0, 0.1), bevel=0.012)]
     leaning.append(model.box((0.19, 0.19, 0.05), post, (0, 0, 2.25), bevel=0.01))                       # a cap, split
     leaning.append(model.box((0.19, 0.19, 0.07), _iron(seed, 0.8, 0.5, 0.6), (0, 0, 0.1), bevel=0.01))
-    for i, (z, ang, ln) in enumerate(((2.0, rng.uniform(-35, -10), 0.95), (1.72, rng.uniform(55, 95), 0.82))):
+    for i, (z, ang, ln) in enumerate(((2.0, rng.uniform(-35, -10), 1.4), (1.72, rng.uniform(55, 95), 1.1))):
         nm = names[pick[i]]
         pts = [(0.06, -0.1), (ln - 0.18, -0.1), (ln, 0.0), (ln - 0.18, 0.1), (0.06, 0.1)]
         arm = model.slab(pts, _sign_mat(nm, seed + i, ('chalk', 'oilskin')[i % 2], 'soot', 0.085, ln * 0.45), 0.0, 0.035, 0.006,
@@ -853,12 +855,13 @@ def telegraph_pole(at=(0, 0), rot=0, seed=0, variant=0, w=1.0, h=1.0, height=1.2
     pole = model.loft([(0, 0, 0.0), (0, 0, H * 0.5), (0, 0, H)], [0.17, 0.14, 0.11], wood, 14)
     cap = model.cylinder(0.12, 0.04, iron, (0, 0, H - 0.01), segments=14)
     arm_mat = _wood(seed + 3, 0.9, 0.9)
-    parts = [model.group([pole, cap], (0, 0, 0), (rng.uniform(-2.5, 2.5), rng.uniform(-2.5, 2.5), 0))]
-    parts.append(model.box((0.1, 1.46, 0.1), arm_mat, (0, 0, H - 0.28), bevel=0.012))                      # crossarm, along y
+    lean = rng.choice((-1, 1)) * rng.uniform(10, 16)                                                    # the whole pole, arm and wires, leans over
+    parts = [pole, cap]
+    parts.append(model.box((0.1, 2.1, 0.1), arm_mat, (0, 0, H - 0.28), bevel=0.012))                      # crossarm, along y
     for sgn in (-1, 1):
-        parts.append(model.tube([(0.0, sgn * 0.2, H - 0.5), (0.0, sgn * 0.55, H - 0.2)], 0.02, arm_mat, per=0, sides=8))  # braces
+        parts.append(model.tube([(0.0, sgn * 0.3, H - 0.55), (0.0, sgn * 0.8, H - 0.2)], 0.02, arm_mat, per=0, sides=8))  # braces
     broken = rng.random() < 0.4
-    for k, y in enumerate((-0.62, -0.31, 0.31, 0.62)):
+    for k, y in enumerate((-0.95, -0.45, 0.45, 0.95)):
         if broken and k == 0:
             continue
         pin = model.cylinder(0.014, 0.09, iron, (0.0, y, H - 0.18), segments=8)
@@ -868,8 +871,9 @@ def telegraph_pole(at=(0, 0), rot=0, seed=0, variant=0, w=1.0, h=1.0, height=1.2
         sag = [(0.0, y, H - 0.1), (direction * 0.6, y, H - 0.09), (direction * 1.3, y, H - 0.13), (direction * 1.9, y, H - 0.2)]
         parts.append(model.tube(sag, 0.008, _iron(seed + k, 0.6, 0.3, 0.4), sides=5, per=6))
     if broken:                                                                                        # one wire down: a coil and a loose tail
-        pts = [(0.0, -0.62, H - 0.1), (0.35, -0.55, H - 0.5), (0.5, -0.4, H - 1.4), (0.55, -0.2, H - 2.6), (0.5, -0.1, H - 3.6), (0.7, 0.0, 0.05)]
+        pts = [(0.0, -0.95, H - 0.1), (0.35, -0.85, H - 0.5), (0.5, -0.4, H - 1.4), (0.55, -0.2, H - 2.6), (0.5, -0.1, H - 3.6), (0.7, 0.0, 0.05)]
         parts.append(model.tube(pts, 0.008, _iron(seed + 8, 0.7, 0.3, 0.4), sides=5, per=6))
+    parts = [model.group(parts, (0, 0, 0), (lean, rng.uniform(-4, 4), 0))]
     if rng.random() < 0.5:                                                                            # stay wire to an anchor stone
         a = rng.uniform(0, 6.28)
         parts.append(model.tube([(0.0, 0.0, H - 0.9), (0.6 * math.cos(a), 0.6 * math.sin(a), H * 0.4), (1.2 * math.cos(a), 1.2 * math.sin(a), 0.1)],
@@ -1381,10 +1385,11 @@ def drift_wrack(at=(0, 0), rot=0, seed=0, variant=0, w=1.6, h=2.2, height=0.1, *
     wood = _wood(seed, 0.9, 0.9, wet=0.5)
     parts = []
     W, H = float(w), float(h)
+    kind = seed % 3                                                                                  # a heap of weed, of sticks, or of what the river threw out with it
     parts.append(_hf((W, H), lambda x, y: np.clip(1 - np.abs(x / (W / 2)) ** 2 - np.abs(y / (H / 2)) ** 2, 0, 1) ** 0.5 * 0.045 + model.crumple(x, y, 9, 0.025, seed),
                      kelp, 44, (0, 0, 0.0), rng.uniform(0, 180),
                      inside=lambda x, y: np.abs(x / (W / 2 - 0.05)) ** 2 + np.abs(y / (H / 2 - 0.05)) ** 2 < 1.0 + (fields.noise(x, y, 4, 3, seed) - 0.5) * 0.55, name='weed'))
-    for k in range(int(rng.integers(10, 16))):                                                      # twigs and sticks
+    for k in range(int(rng.integers(10, 16)) * (2 if kind == 1 else 1)):                            # twigs and sticks
         a, r = rng.uniform(0, 6.28), rng.uniform(0.1, 0.9)
         x, y = r * (W / 2 - 0.15) * math.cos(a), r * (H / 2 - 0.15) * math.sin(a)
         d = rng.uniform(0, 6.28)
@@ -1392,19 +1397,19 @@ def drift_wrack(at=(0, 0), rot=0, seed=0, variant=0, w=1.6, h=2.2, height=0.1, *
         parts.append(model.tube([(x, y, 0.04), (x + ln * 0.5 * math.cos(d), y + ln * 0.5 * math.sin(d) + rng.normal(0, 0.03), 0.05), (x + ln * math.cos(d), y + ln * math.sin(d), 0.04)],
                                 rng.uniform(0.006, 0.02), wood, sides=5, per=4))
     strand = mats.custom('fw_strand', lambda g: Surf(g.mix(shade(PAL['sedge_dry'], 0.35), shade(PAL['sedge'], 0.5), g.noise(g.p, 20, 3)), 0.0, 0.5), wet=0.4, seed=seed, space='object')
-    for k in range(34):                                                                              # ribbons of weed lying every way
+    for k in range((34, 14, 22)[kind]):                                                              # ribbons of weed lying every way
         a, r = rng.uniform(0, 6.28), rng.uniform(0.0, 0.95)
         x, y = r * (W / 2 - 0.25) * math.cos(a), r * (H / 2 - 0.25) * math.sin(a)
         d, ln = rng.uniform(0, 6.28), rng.uniform(0.35, 0.8)
         mid = (x + ln * 0.5 * math.cos(d) + rng.normal(0, 0.07), y + ln * 0.5 * math.sin(d) + rng.normal(0, 0.07))
         parts.append(model.loft([(x, y, 0.045), (mid[0], mid[1], 0.06), (x + ln * math.cos(d), y + ln * math.sin(d), 0.045)], [(0.012, 0.035)] * 3, strand, 6))
     glass = mats.glass(dirt=0.7, seed=seed, space='object')
-    for k in range(int(rng.integers(2, 5))):                                                        # bottles
+    for k in range(int(rng.integers(2, 5)) + (4 if kind == 2 else 0)):                            # bottles
         a = rng.uniform(0, 6.28)
         x, y = rng.uniform(-W / 2 + 0.2, W / 2 - 0.2), rng.uniform(-H / 2 + 0.2, H / 2 - 0.2)
         prof = [(0, 0), (0.04, 0), (0.04, 0.14), (0.02, 0.2), (0.015, 0.26), (0.0, 0.26)]
         parts.append(model.group([model.lathe(prof, glass, (0, 0, 0), (0, 90, 0), segments=12)], (x, y, 0.045), (0, 0, math.degrees(a))))
-    for k in range(int(rng.integers(1, 3))):                                                        # a plank, a rope end
+    for k in range(int(rng.integers(1, 3)) + (2 if kind == 1 else 0)):                              # a plank, a rope end
         parts.append(model.board(rng.uniform(0.4, 0.9), 0.12, 0.03, wood, seed + k, (rng.uniform(-W / 3, W / 3), rng.uniform(-H / 3, H / 3), 0.04), rng.uniform(0, 180)))
     parts.append(model.tube([(0.0, 0.0, 0.05), (0.3, 0.15, 0.06), (0.45, -0.1, 0.05), (0.2, -0.25, 0.05)], 0.02, mats.rope(wear=0.7, grime=0.9, seed=seed, space='object'), per=6, sides=6))
     return model.group(parts, (*at, 0), rot)

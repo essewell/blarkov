@@ -1242,6 +1242,7 @@ def privy(at=(0, 0), rot=0, seed=0, variant=0, w=2.0, h=2.0, height=2.2, **_):
         parts.append(model.grid((0.06, RD - 0.1), lambda x, y, bx=bx: roof_z(x + bx + 0.035, y) + 0.022, tim, 12, (bx + 0.035, rcy, 0.0), 0, smooth=40))
     rust = mats.rusted_steel(clean=0.1, wear=0.6, grime=0.8, seed=seed, space='object')
     parts.append(model.lathe([(0.0, 0.0), (0.05, 0.0), (0.05, 0.5), (0.065, 0.52), (0.065, 0.56), (0.0, 0.56)], rust, (0.38, cy - 0.35, wall_h(cy - 0.35)), segments=14))
+    parts = [model.group(parts, (0, 0, 0), (rng.uniform(8, 12), rng.choice((-1, 1)) * rng.uniform(5, 9), 0))]     # the whole thing has settled on one corner
     return model.group(parts, (*at, 0), rot)
 
 
@@ -1351,14 +1352,15 @@ def washing_line(at=(0, 0), rot=0, seed=0, variant=0, w=5.0, h=1.0, height=0.2, 
     parts = []
     for sx in (-1, 1):
         px = sx * (L / 2 + 0.06)
-        p = model.tube([(px, 0.0, 0.0), (px + sx * 0.03 * rng.uniform(-1, 1), 0.0, zt / 2), (px + sx * 0.02, 0.0, zt + 0.1)], 0.036, pole, per=5, sides=8)
+        top = sx * rng.uniform(0.32, 0.6)                                                               # both posts lean outward, 10 to 18 degrees, dragged by the load
+        p = model.tube([(px, 0.0, 0.0), (px + top * 0.45, 0.0, zt / 2), (px + top, 0.0, zt + 0.1)], 0.036, pole, per=5, sides=8)
         parts.append(p)
-        parts.append(model.box((0.28, 0.035, 0.04), pole, (px, 0.0, zt - 0.08), 0, 0.005))             # cross-arm the line is hooked on
+        parts.append(model.box((0.28, 0.035, 0.04), pole, (px + top * 0.95, 0.0, zt - 0.08), 0, 0.005))             # cross-arm the line is hooked on
     prop = model.tube([(L / 2 - 1.2, 0.0, 0.0), (L / 2 - 0.45, 0.0, 1.5), (L / 2 - 0.4, 0.0, 1.62)], 0.022, pole, per=4, sides=6)   # the prop pole
     parts.append(prop)
-    xs = np.linspace(-L / 2 - 0.06, L / 2 + 0.06, 40)
-    sag = 0.34
-    zline = lambda x: zt - 0.08 - sag * (1 - (x / (L / 2 + 0.06)) ** 2)
+    xs = np.linspace(-L / 2 - 0.5, L / 2 + 0.5, 40)
+    sag = 0.4
+    zline = lambda x: zt - 0.08 - sag * (1 - (x / (L / 2 + 0.5)) ** 2)
     parts.append(model.tube([(x, 0.0, zline(x)) for x in xs], 0.005, rope, per=0, sides=5))
     peg = mats.worn_wood(wear=0.5, grime=0.8, seed=seed + 1, space='object')
     items = [('sheet', -1.7, 1.2), ('johns', -0.45, 0.5), ('sheet', 0.75, 1.3), ('shirt', 1.8, 0.55)]

@@ -99,11 +99,13 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     private var shadowers = 0
 
     private val trees = tilesOf(Tile.TREE)
-    private val bushes = tilesOf(Tile.BUSH)
+    private val bushes = tilesOf(Tile.BUSH).filter { it !in map.reeds }.toIntArray()
+    private val reedTiles = map.reeds.toIntArray()
     private val treeCrowns = variants("canopy/tree")
     private val bushCrowns = variants("canopy/bush")
-    private val boxClosed = Array(ContainerKind.values().size) { atlas.sprite("box/${ContainerKind.values()[it]}") }
-    private val boxOpen = Array(ContainerKind.values().size) { atlas.find("box/${ContainerKind.values()[it]}_open") ?: boxClosed[it] }
+    private val reedCrowns = variants("canopy/reed")
+    private val boxClosed = Array(ContainerKind.values().size) { looks(ContainerKind.values()[it], false) }
+    private val boxOpen = Array(ContainerKind.values().size) { looks(ContainerKind.values()[it], true) }
     private val doorWood = atlas.sprite("door/wood_closed")
     private val doorSteel = atlas.sprite("door/steel_closed")
     private val doorLocked = atlas.sprite("door/steel_locked")
@@ -167,6 +169,30 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         val found = ArrayList<Sprite>()
         while (true) found += atlas.find("${name}_${found.size}") ?: break
         return if (found.isEmpty()) arrayOf(atlas.sprite(name)) else found.toTypedArray()
+    }
+
+    /** A container's looks: the base sprite, then `_V1`, `_V2` ... as far as the atlas has them. An open look falls back to the closed one. */
+    private fun looks(kind: ContainerKind, open: Boolean): Array<Sprite> {
+        val name = "box/$kind"
+        val tail = if (open) "_open" else ""
+        val found = ArrayList<Sprite>()
+        found += atlas.find(name + tail) ?: atlas.sprite(name)
+        var i = 1
+        while (true) {
+            found += atlas.find("${name}_V$i$tail") ?: (if (open) atlas.find("${name}_V$i") else null) ?: break
+            i++
+        }
+        return found.toTypedArray()
+    }
+
+    /** Things on the floor were dropped, not placed: loose bags lie at any angle, boxes a little askew. Furniture stands square. */
+    private fun boxTurn(kind: ContainerKind, seed: Int): Float {
+        val u = ((seed / 7) % 1000) / 1000f - 0.5f
+        return when (kind) {
+            ContainerKind.JACKET, ContainerKind.DUFFLE, ContainerKind.LOOSE -> u * 6.2832f
+            ContainerKind.CRATE, ContainerKind.TOOLBOX, ContainerKind.WEAPON_BOX, ContainerKind.MED_CASE -> u * 0.6f
+            else -> 0f
+        }
     }
 
     private fun tilesOf(t: Tile): IntArray = map.tiles.indices.filter { map.tiles[it] == t }.toIntArray()
@@ -444,7 +470,9 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             if (!inView(b.x, b.y, 1f)) continue
             val k = b.kind.ordinal
             sprites.lift = if (!b.fullySearched && hypotF(b.x - p.x, b.y - p.y) < Tuning.INTERACT_RADIUS) 0.6f + 0.4f * sin(time * 5f) else 0f
-            sprites.draw(if (b.fullySearched || world.openBox === b) boxOpen[k] else boxClosed[k], b.x, b.y, 1f, 0f)
+            val seed = ((b.x * 73856.093f).toInt() xor (b.y * 19349.663f).toInt()) and 0x7fffffff
+            val set = if (b.fullySearched || world.openBox === b) boxOpen[k] else boxClosed[k]
+            sprites.draw(set[seed % set.size], b.x, b.y, 1f, boxTurn(b.kind, seed))
         }
         sprites.lift = 0f
         val wheelX = map.powerSwitch.first; val wheelY = map.powerSwitch.second
@@ -468,6 +496,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         if (p.alive) people.draw(scene.actors.of(p), sprites)
         gatherFocus(world)
         crowns(bushes, bushCrowns, BUSH_HEIGHT, 0f, 0.9f)
+        crowns(reedTiles, reedCrowns, BUSH_HEIGHT, 0f, 0.9f)
         crowns(trees, treeCrowns, CROWN_HEIGHT, CROWN_PARALLAX, 1.6f)
         sprites.opacity = 1f
         sprites.flush()
@@ -725,7 +754,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             val x = n % map.w + 0.5f; val y = n / map.w + 0.5f
             if (inView(x + sunX * CROWN_HEIGHT, y + sunY * CROWN_HEIGHT, 2f)) caster(x, y, 0f, 1.45f, 1f, CROWN_HEIGHT, scatter(n))
         }
-        for (n in bushes) {
+        for (low in arrayOf(bushes, reedTiles)) for (n in low) {
             val x = n % map.w + 0.5f; val y = n / map.w + 0.5f
             if (inView(x, y, 3f)) caster(x, y, 0f, 0.75f, 1f, BUSH_HEIGHT, scatter(n))
         }

@@ -190,7 +190,7 @@ def _clamp_hook_marks(parts, rng, w, h, mat):
                                  (x + rng.normal(0, 0.3), ys, 0.1)], 0.018, mat, per=6, sides=6))
 
 
-def freight_box(at=(0, 0), rot=0, seed=0, variant=0, w=5.0, h=2.0, height=2.6, **_):
+def freight_box(at=(0, 0), rot=0, seed=0, variant=0, w=5.0, h=2.0, height=2.6, stack=True, **_):
     """Container: five or more liveries, a mismatched replacement panel, stencilled number, dents holding rainwater,
     rust and gull droppings. One in thirteen has caved in."""
     rng = _rng(variant * 31 + 7)
@@ -249,7 +249,12 @@ def freight_box(at=(0, 0), rot=0, seed=0, variant=0, w=5.0, h=2.0, height=2.6, *
         parts += _collapse(rng, w, h, height, hole_poly, rim, bulge_side, variant)
     else:
         _clamp_hook_marks(parts, rng, inw, inh, _iron(0.8, variant % 7))
-    return model.group(parts, (*at, 0), rot)
+    yaw = np.random.default_rng(variant * 13 + 5)                                  # never set down square: 1 to 3 degrees off
+    if stack and not collapsed and variant % 6 == 1 and w >= 4.0:                  # a shorter one craned on top of some of them
+        up = freight_box((float(yaw.uniform(-0.5, 0.5)), 0.0), float(yaw.uniform(-4, 4)), seed, variant + 3, w=w * 0.62, h=h * 0.96, height=height * 0.9, stack=False)
+        up.location.z += height - 0.1
+        parts.append(up)
+    return model.group(parts, (*at, 0), rot + float(yaw.choice((-1, 1)) * yaw.uniform(1.0, 3.0)))
 
 
 def _collapse(rng, w, h, height, hole, rim, side, seed):
@@ -793,9 +798,10 @@ def cable_spool(at=(0, 0), rot=0, seed=0, variant=0, w=2.0, h=2.0, height=1.9, *
     (two flanges with the wound cable between). The 1 m size is a small spool."""
     rng = _rng(seed + variant)
     small = w < 1.5
-    R = 0.47 if small else 0.95
-    thick = 0.045 if small else 0.08
-    L = 0.55 if small else 1.1
+    size = float(np.random.default_rng(seed * 7 + variant).uniform(0.72, 1.08))          # drums come in sizes
+    R = (0.47 if small else 0.95) * size
+    thick = (0.045 if small else 0.08) * (0.8 + 0.2 * size)
+    L = (0.55 if small else 1.1) * (0.7 + 0.3 * size)
     wood = mats.planks(board=0.16 if not small else 0.1, wear=0.6, grime=0.7, wet=0.3, seed=seed, space='object')
     cable = _stripe_mat(hexc('#1C1B1A'), 0.028 if not small else 0.02, seed, 0.0, 0.5)
     iron = _iron(0.6, seed % 5)
@@ -828,16 +834,19 @@ def pallet_stack(at=(0, 0), rot=0, seed=0, variant=0, w=1.0, h=1.0, height=1.0, 
     parts = []
     z = 0.0
     n = int(rng.integers(5, 7))
+    woods = [_weathered(seed + j * 3, 0.5, 0.8, 0.1) for j in range(3)]               # grey-brown boards, each a slightly different age, so the slats read one by one
+    gap = mats.custom('pallet_gap', lambda g: Surf(shade(PAL['soot'], 0.5), 0.0, 0.1), space='object')
     for k in range(n):
-        wood = _weathered(seed + k * 3, 0.5, 0.8, 0.1)
+        wood = woods[k % 3]
         ox, oy, a = rng.normal(0, 0.03), rng.normal(0, 0.03), rng.normal(0, 3.0)
         pal = []
         for sx in (-0.4, 0.0, 0.4):                                              # runners
             pal.append(model.box((0.1, 0.96, 0.08), wood, (sx, 0, 0.0), rng.normal(0, 0.5), 0.01))
+        pal.append(model.box((0.94, 0.94, 0.02), gap, (0, 0, 0.065), 0, 0.002))     # dark shows through the gaps between the slats
         for i in range(5):                                                       # top boards
             if rng.random() < 0.06:
                 continue
-            pal.append(model.board(1.0, 0.14, 0.022, wood, seed + k * 9 + i, (0, -0.4 + 0.2 * i, 0.08), rng.normal(0, 0.8), 0.003, 0.004))
+            pal.append(model.board(rng.uniform(0.9, 1.0), 0.14, 0.022, woods[int(rng.integers(3))], seed + k * 9 + i, (rng.normal(0, 0.02), -0.4 + 0.2 * i, 0.08), rng.normal(0, 1.2), 0.003, 0.004))
         parts.append(model.group(pal, (ox, oy, z), a))
         z += 0.14 if k else 0.12
     return model.group(parts, (*at, 0), rot)

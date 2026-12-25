@@ -88,3 +88,125 @@ def canopy(radius, mat, bark, height=3.0, density=420, leaf=0.09, limbs=7, seed=
     objs.append(blades(root, np.concatenate(heads), leaf * rng.uniform(0.7, 1.4, n),
                        leaf * 0.5 * rng.uniform(0.7, 1.2, n), np.concatenate(leans), mat, rng, 2, 'leaves'))
     return objs
+
+
+# -- crowns that read as trees from above: limbs and twigs with flat, uneven sprays of leaves and gaps between ----------------------------
+
+
+def _bough(rng, a, reach, z0, z1, droop=0.0, wiggle=0.0, k=3):
+    """Path of one limb from the trunk top out to `reach` along heading `a`, rising to z1 then sagging by droop."""
+    pts = [(0.0, 0.0, z0)]
+    for i in range(1, k + 1):
+        u = i / k
+        w = rng.normal(0, wiggle) * u
+        pts.append((math.cos(a + w) * reach * u, math.sin(a + w) * reach * u,
+                    z0 + (z1 - z0) * math.sin(u * 1.4) - droop * u * u))
+    return model.smooth_path(pts, 5)
+
+
+def _sprays(rng, path, n, small, big, share_big, spread, lean, narrow=0.5, from_u=0.0, power=1.3):
+    """n leaves scattered along a path, thinning toward its tip, each a flat spray fanned round the twig direction."""
+    seg = np.diff(path, axis=0)
+    u = from_u + (1 - from_u) * rng.random(n) ** power
+    i = np.minimum((u * (len(path) - 1)).astype(int), len(path) - 2)
+    f = (u * (len(path) - 1) - i)[:, None]
+    root = path[i] + seg[i] * f
+    head = np.arctan2(seg[i, 1], seg[i, 0]) + rng.normal(0, spread, n)
+    side = rng.normal(0, 0.035, (n, 2))
+    root = root + np.column_stack([side, np.zeros(n)])
+    size = np.where(rng.random(n) < share_big, big, small) * rng.uniform(0.8, 1.2, n)
+    return root, head, size, narrow * size, np.clip(rng.normal(lean, 0.2, n), 0.5, 1.7)
+
+
+def _gather(parts):
+    cols = list(zip(*parts))
+    return [np.concatenate(c) if c else np.zeros(0) for c in map(list, cols)] if parts else None
+
+
+def crown(kind, radius, height, leaf_mat, dark_mat, bark, seed=0):
+    """A tree crown seen from above. kind: alder (dark, round, full), willow (long drooping sprays), thorn (half dead),
+    bare (limbs only). Leaves lie in flat sprays along limbs and side twigs, thinning outward, with 25 to 35% gaps through
+    which limbs and the ground show. Inner leaves are darker. Returns the objects."""
+    rng = np.random.default_rng(seed)
+    R = radius
+    spec = dict(alder=dict(limbs=(7, 9), dead=0.08, small=0.075, big=0.2, big_share=0.4, twigs=(3, 5), leaves=1.0, narrow=0.55,
+                           droop=0.1, wiggle=0.15, spread=1.0, lean=1.25),
+                willow=dict(limbs=(6, 8), dead=0.0, small=0.14, big=0.32, big_share=0.35, twigs=(4, 6), leaves=0.9, narrow=0.22,
+                            droop=0.9, wiggle=0.12, spread=0.28, lean=1.0),
+                thorn=dict(limbs=(8, 10), dead=0.6, small=0.06, big=0.14, big_share=0.3, twigs=(3, 6), leaves=0.55, narrow=0.5,
+                           droop=0.2, wiggle=0.45, spread=1.1, lean=1.35),
+                bare=dict(limbs=(8, 10), dead=1.0, small=0.06, big=0.1, big_share=0.3, twigs=(4, 7), leaves=0.0, narrow=0.5,
+                          droop=0.15, wiggle=0.4, spread=1.0, lean=1.3))[kind]
+    objs, leafy = [], []
+    n_limbs = int(rng.integers(*spec['limbs']))
+    for i in range(n_limbs):
+        a = i / n_limbs * 2 * math.pi + rng.normal(0, 0.3)
+        reach = R * rng.uniform(0.7, 1.0)
+        z0 = height * 0.8
+        path = _bough(rng, a, reach, z0, height + rng.uniform(-0.2, 0.5), spec['droop'] * rng.uniform(0.5, 1.3), spec['wiggle'])
+        objs.append(model.loft(path, np.linspace(0.05, 0.012, len(path)) * R, bark, 7, name='limb'))
+        dead = rng.random() < spec['dead']
+        twigs = [path]
+        for _ in range(int(rng.integers(*spec['twigs']))):
+            u = rng.uniform(0.3, 0.9)
+            j = int(u * (len(path) - 1))
+            side = rng.choice((-1, 1)) * rng.uniform(0.4, 1.0)
+            h = math.atan2(path[j + 1][1] - path[j][1], path[j + 1][0] - path[j][0]) + side
+            L = R * rng.uniform(0.18, 0.4) * (1.2 if kind == 'willow' else 1.0)
+            t = _bough(rng, h, L, path[j][2], path[j][2] + 0.15, spec['droop'] * (2.5 if kind == 'willow' else 1.0), spec['wiggle'] * 1.5, 2)
+            t = t + path[j] * np.array([1, 1, 0])
+            objs.append(model.loft(t, np.linspace(0.016, 0.005, len(t)) * R, bark, 5, name='twig'))
+            twigs.append(t)
+            if kind == 'bare' and rng.random() < 0.7:                       # a fork on the twig
+                t2 = _bough(rng, h + rng.choice((-1, 1)) * 0.7, L * 0.55, t[-3][2], t[-3][2] + 0.05, 0.0, 0.5, 2) + t[-3] * np.array([1, 1, 0])
+                objs.append(model.loft(t2, np.linspace(0.008, 0.003, len(t2)) * R, bark, 4, name='twig'))
+        if not dead and spec['leaves'] > 0:
+            for t in twigs:
+                n = int(spec['leaves'] * (110 if t is path else 70) * rng.uniform(0.6, 1.3) * (np.linalg.norm(t[-1] - t[0]) / R) ** 0.8)
+                leafy.append(_sprays(rng, t, n, spec['small'], spec['big'], spec['big_share'], spec['spread'], spec['lean'],
+                                     spec['narrow'], 0.25 if t is path else 0.0))
+    if leafy:
+        root, head, size, width, lean = _gather(leafy)
+        inner = np.hypot(root[:, 0], root[:, 1]) < R * 0.5
+        for sel, mat, nm in ((~inner, leaf_mat, 'leaves'), (inner, dark_mat, 'leaves_inner')):
+            if sel.any():
+                objs.append(blades(root[sel], head[sel], size[sel], width[sel], lean[sel], mat, rng, 2, nm))
+    return objs
+
+
+def bramble(kind, radius, leaf_mat, cane_mat, seed=0):
+    """Low, open ground cover seen from above, under a metre high, ground showing through. kind: bramble (arching canes with a
+    few small leaves), reed (a ragged clump of dead reed), sedge (tufts of drooping sedge blades round a gap)."""
+    rng = np.random.default_rng(seed)
+    objs = []
+    if kind == 'bramble':
+        n = int(rng.integers(6, 9))
+        leafy = []
+        for i in range(n):
+            a = i / n * 2 * math.pi + rng.normal(0, 0.35)
+            reach = radius * rng.uniform(0.55, 1.0)
+            pts = [(0.0, 0.0, 0.05), (math.cos(a) * reach * 0.35, math.sin(a) * reach * 0.35, rng.uniform(0.45, 0.8)),
+                   (math.cos(a + rng.normal(0, 0.25)) * reach, math.sin(a + rng.normal(0, 0.25)) * reach, rng.uniform(0.1, 0.45))]
+            path = model.smooth_path(pts, 6)
+            objs.append(model.loft(path, np.linspace(0.016, 0.006, len(path)), cane_mat, 5, name='cane'))
+            leafy.append(_sprays(rng, path, int(rng.integers(14, 26)), 0.06, 0.12, 0.3, 1.2, 1.2, 0.5, 0.3))
+        root, head, size, width, lean = _gather(leafy)
+        objs.append(blades(root, head, size, width, lean, leaf_mat, rng, 2, 'leaves'))
+    elif kind == 'reed':
+        k = int(rng.integers(4, 7))
+        pts = [(math.cos(a) * radius * rng.uniform(0.15, 0.6), math.sin(a) * radius * rng.uniform(0.15, 0.6))
+               for a in rng.uniform(0, 2 * math.pi, k)]
+        objs.append(reeds(pts, leaf_mat, 14, 0.95, 0.02, 0.22, seed, 20))
+    else:
+        k = int(rng.integers(5, 8))
+        pts = np.array([(math.cos(a) * radius * rng.uniform(0.25, 0.75), math.sin(a) * radius * rng.uniform(0.25, 0.75))
+                        for a in np.linspace(0, 2 * math.pi, k, endpoint=False) + rng.normal(0, 0.3, k)])
+        each = 16
+        p = np.repeat(pts, each, 0)
+        n = len(p)
+        a = rng.uniform(0, 2 * math.pi, n)
+        root = np.column_stack([p[:, 0] + np.cos(a) * 0.05, p[:, 1] + np.sin(a) * 0.05, np.zeros(n)])
+        head = np.arctan2(p[:, 1], p[:, 0]) + rng.normal(0, 0.9, n)
+        objs.append(blades(root, head, rng.uniform(0.3, 0.65, n), np.full(n, 0.03) * rng.uniform(0.8, 1.4, n),
+                           np.clip(rng.normal(1.0, 0.25, n), 0.3, 1.6), leaf_mat, rng, 4, 'sedge'))
+    return objs

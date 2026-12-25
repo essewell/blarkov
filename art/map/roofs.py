@@ -195,10 +195,22 @@ def corrugated(bounds, ridge, rise, eave, seed, st):
             sw = min(rng.uniform(0.74, 0.9), P.along / 2 - t + 0.04)
             split = rng.uniform(0.35, 0.65) * slope
             for lo, hi in ((0.0, split + 0.08), (split - 0.08, slope)):
-                if rng.random() < st.get('missing', 0.05) * 0.5:
-                    continue
                 L = hi - lo
                 mid = (lo + hi) / 2                                                     # distance down the slope from the ridge
+                if rng.random() < st.get('missing', 0.05) * 0.5:
+                    # a sheet gone: dark boards under it, a lip of torn, curled iron left along the edge of the hole
+                    dd = slope - mid
+                    for piece, size, off, tilt, mat in (
+                            ('hole', (L, sw + 0.04, 0.012), 0.0, 0.0, kit['wood']),
+                            ('lip', (rng.uniform(0.05, 0.1), sw + 0.04, 0.012), L / 2 * rng.choice((-1, 1)), rng.uniform(4, 14), pal[0][0])):
+                        o = model.box(size, mat, bevel=0.003)
+                        o.rotation_mode = 'XYZ'
+                        model.place(o, ((dd + off) * P.run / slope, t + sw / 2, rise - (dd + off) * rise / slope + (0.0 if piece == 'lip' else -0.025)),
+                                    (0, P.pitch + tilt, 0))
+                        bpy.context.view_layer.update()
+                        o.matrix_world = turn @ o.matrix_world
+                        parts.append(o)
+                    continue
                 s = model.corrugated((L, sw + 0.06), pal[int(rng.choice(len(pal), p=weights))][0],
                                      seed=int(rng.integers(1e6)))
                 dd = slope - mid
@@ -228,16 +240,24 @@ def _slate_mat(seed):
     def build(g):
         k = g.attr('k')
         su, sv = g.attr('su'), g.attr('sv')
+        damp, north, soot = g.attr('damp'), g.attr('north'), g.attr('soot')
         big = g.noise(g.p, 0.9, 5)
         base = g.mix(shade(PAL['steel'], 0.55), shade(PAL['eel'], 1.15), g.noise(g.p, 3, 3) * 0.55)
-        base = base * (0.75 + 0.5 * g.noise(g.p, 0.28, 3))                                                         # broad bands of old and weathered slate
+        base = base * (0.75 + 0.5 * g.noise(g.p, 0.28, 3)) * (0.82 + 0.36 * g.noise(g.p, 0.11, 2))               # bands of old slate, and a drift over 8 m
+        base = base * (1.0 - 0.38 * damp)                                                                         # eaves stay wet
         c = g.mix(base * 0.75, base * 1.25, k)
         c = g.mix(c, shade(PAL['pewter'], 0.9), g.step(g.noise(g.p, 18, 4), 0.62, 0.82) * 0.5 * k)                  # silvered, pale lichen
-        c = g.mix(c, shade(PAL['sedge'], 0.55), g.step(g.noise(g.p, 4, 5), 0.55, 0.85) * g.step(big, 0.35, 0.7) * 0.7)  # moss runs in patches
+        c = g.mix(c, shade(PAL['sedge'], 0.55), g.step(g.noise(g.p, 4, 5), 0.55 - 0.25 * north, 0.85 - 0.2 * north) * g.step(big, 0.35 - 0.2 * north, 0.7) * 0.7)  # moss runs in patches, thickest on the north slope
+        c = g.mix(c, shade(PAL['soot'], 0.7), soot * g.step(g.noise(g.p, 6, 3), 0.25, 0.7) * 0.8)                   # soot downwind of a chimney
         c = g.mix(c, shade(PAL['soot'], 0.8), g.step((su - 0.5).abs(), 0.46, 0.5))                                 # the joint between slates
         c = c * (0.62 + 0.38 * g.step(sv, 0.0, 0.18))                                                              # the shadow under the course above
-        return Surf(c, sv * 0.01 - g.step((su - 0.5).abs(), 0.46, 0.5) * 0.006, g.mix(0.28, 0.6, k * g.step(sv, 0.2, 0.0)), 0.0)
+        return Surf(c, sv * 0.01 - g.step((su - 0.5).abs(), 0.46, 0.5) * 0.006, g.mix(0.28, 0.6, k * g.step(sv, 0.2, 0.0)) + damp * 0.25, 0.0)
     return mats.custom('slate', build, wear=0.0, grime=0.5, wet=0.25, seed=seed, **W)
+
+
+def _timber_dark(seed):
+    """Old roof timber, wet and nearly black: battens and rafters seen through a hole."""
+    return mats.worn_wood(wear=0.9, grime=0.95, wet=0.5, seed=seed % 3, **W)
 
 
 def slate(bounds, ridge, rise, eave, seed, st):
@@ -247,11 +267,43 @@ def slate(bounds, ridge, rise, eave, seed, st):
     ex, sw = 0.27, 0.30
     slope = math.hypot(P.run, rise)
     rows = int(slope / ex) + 1
-    V, F, K, SU, SV = [], [], [], [], []
-    # slates go in groups where a gutter failed or a branch fell, and the repair is paler: keep a few damage centres
-    hits = [(rng.uniform(-P.along / 2, P.along / 2), rng.uniform(0, slope), rng.uniform(0.5, 1.6)) for _ in range(int(P.along * slope / 28) + 1)]
+    # slates go in groups where a gutter failed or a branch fell, and the repair is paler. Each hole is one ragged area with
+    # nothing left in the middle, a rim of slipped and broken slates, battens and rafters bare, a dark underlay below.
+    hits = [dict(t=rng.uniform(-P.along / 2, P.along / 2), h=rng.uniform(0.4, slope - 0.4), r=rng.uniform(0.7, 1.7), ph=rng.uniform(0, 6.3),
+                 tear=rng.random() < 0.5, side=int(rng.integers(2))) for _ in range(int(P.along * slope / 28) + 1)]
+    if st.get('collapse') and ridge == 'x':                                      # one room whose ceiling and roof have come in: a big hole, bare to the sky
+        gx0, gy0, gx1, gy1 = st['collapse']
+        dy = -(gy0 + gy1) / 2 - P.cy
+        hits.append(dict(t=(gx0 + gx1) / 2 - P.cx, h=slope - abs(dy) * slope / P.run, r=max(gx1 - gx0, gy1 - gy0) * 0.62, ph=1.3, tear=True, side=0 if dy > 0 else 1))
     newer = [(rng.uniform(-P.along / 2, P.along / 2), rng.uniform(0, slope), rng.uniform(0.8, 2.2)) for _ in range(int(P.along * slope / 40) + 1)]
+    chim = [rng.uniform(-P.along / 2, P.along / 2) for _ in range(max(2, int(P.along / 8)))]
+
+    def q(c, t, h):
+        """Distance to a hole's centre as a share of its ragged radius: under 1 is inside."""
+        ang = math.atan2(h - c['h'], t - c['t'])
+        rr = c['r'] * (0.82 + 0.22 * math.sin(2 * ang + c['ph']) + 0.12 * math.sin(5 * ang + 2 * c['ph']))
+        return math.hypot(t - c['t'], h - c['h']) / rr
+
+    def sag(side, t, h):
+        return sum(0.08 * math.exp(-(q(c, t, h) / 1.5) ** 2) for c in hits if c['side'] == side)
+
+    def at(side, t, h, lift=0.0):
+        d = (slope - h) * P.run / slope                                       # horizontal distance from the ridge
+        x, y, z = P.at(side, d, t)
+        return x, y, P.z(d) + lift - sag(side, t, h)
+
+    cover = dict(V=[], F=[], K=[], SU=[], SV=[], D=[], N=[], S=[])
+    under = dict(V=[], F=[])
+    batten = dict(V=[], F=[])
+    rafter = dict(V=[], F=[])
+
+    def quad(buf, corners):
+        base = len(buf['V'])
+        buf['V'] += corners
+        e1, e2 = np.subtract(corners[1], corners[0]), np.subtract(corners[2], corners[1])
+        buf['F'].append([base, base + 1, base + 2, base + 3] if np.cross(e1, e2)[2] > 0 else [base, base + 3, base + 2, base + 1])
     for side in (0, 1):
+        north = 1.0 if (side == 0 and ridge == 'x') or (ridge == 'y' and side == 1) else 0.0      # Blender +y is north
         for r in range(rows):
             h0 = r * ex
             if h0 >= slope:
@@ -260,27 +312,67 @@ def slate(bounds, ridge, rise, eave, seed, st):
             off = (r % 2) * sw / 2 + rng.uniform(-0.03, 0.03)
             ts = np.arange(-P.along / 2 - off, P.along / 2, sw)
             for t0 in ts:
-                near = lambda pts: any(math.hypot(t0 - c[0], h0 - c[1]) < c[2] for c in pts)
-                if rng.random() < (0.55 if near(hits) else 0.004):
+                qm = min([q(c, t0 + sw / 2, h0 + ex / 2) for c in hits if c['side'] == side] + [9.0])
+                if qm < 0.62 or rng.random() < (0.82 * (1.12 - qm) / 0.5 if qm < 1.12 else 0.004):
                     continue
                 a, b = t0 + rng.normal(0, 0.004), t0 + sw - 0.006
                 a, b = max(a, -P.along / 2), min(b, P.along / 2)
                 if b - a < 0.05:
                     continue
                 lift = rng.uniform(0.008, 0.02)
-                corners = []
-                for (hh, tt, zz) in ((h0, a, lift), (h0, b, lift), (h1, b, 0.0), (h1, a, 0.0)):
-                    d = (slope - hh) * P.run / slope                         # horizontal distance from the ridge
-                    corners.append(P.at(side, d, tt)[:2] + (P.z(d) + zz + 0.002 * rng.normal(),))
-                base = len(V)
-                V += corners
-                e1, e2 = np.subtract(corners[1], corners[0]), np.subtract(corners[2], corners[1])
-                F.append([base, base + 1, base + 2, base + 3] if np.cross(e1, e2)[2] > 0 else [base, base + 3, base + 2, base + 1])
-                kk = rng.random() if not near(newer) else 0.9 + 0.1 * rng.random()
-                K += [kk] * 4
-                SU += [0, 1, 1, 0]
-                SV += [0, 0, 1, 1]
-    out = [model.mesh(np.array(V), F, _slate_mat(seed % 7), name='slates', smooth=None, attrs={'k': K, 'su': SU, 'sv': SV})]
+                top = h1
+                slip = 0.0
+                if qm < 1.3 and rng.random() < 0.35:                         # slipped down its nails, or snapped off short
+                    slip = rng.uniform(0.04, 0.12)
+                    lift += 0.015
+                if qm < 1.2 and rng.random() < 0.25:
+                    top = h0 + ex * rng.uniform(0.35, 0.8)
+                    a, b = a + rng.uniform(0, 0.05), b - rng.uniform(0, 0.12)
+                corners = [at(side, tt, hh, zz + 0.002 * rng.normal()) for (hh, tt, zz) in
+                           ((h0 - slip, a, lift), (h0 - slip, b, lift), (top - slip, b, 0.0), (top - slip, a, 0.0))]
+                quad(cover, corners)
+                kk = rng.random() if not any(math.hypot(t0 - c[0], h0 - c[1]) < c[2] for c in newer) else 0.9 + 0.1 * rng.random()
+                cover['K'] += [kk] * 4
+                cover['SU'] += [0, 1, 1, 0]
+                cover['SV'] += [0, 0, 1, 1]
+                cover['D'] += [max(0.0, 1.0 - h0 / 1.0)] * 4                  # damp at the eave
+                cover['N'] += [north] * 4
+                cover['S'] += [max(0.0, 1.0 - min(abs(t0 - c) for c in chim) / 2.2) * (1.0 if h0 > slope * 0.6 else 0.3) for _ in (0,)] * 4
+        for c in (c for c in hits if c['side'] == side):                     # bare roof inside every hole of this slope
+            n0, n1 = int((c['t'] - c['r'] * 1.4) / 0.1), int((c['t'] + c['r'] * 1.4) / 0.1)
+            m0, m1 = int(max(0.0, c['h'] - c['r'] * 1.4) / 0.1), int(min(slope, c['h'] + c['r'] * 1.4) / 0.1)
+            torn = 0.3 + 0.2 * c['r'] if c['tear'] else 0.0
+            for i in range(n0, n1):
+                for j in range(m0, m1):
+                    t, h = (i + 0.5) * 0.1, (j + 0.5) * 0.1
+                    if abs(t) > P.along / 2 - 0.05 or q(c, t, h) > 1.1 or q(c, t, h) < torn * 0.55:
+                        continue
+                    quad(under, [at(side, t - 0.05, h - 0.05, -0.035), at(side, t + 0.05, h - 0.05, -0.035),
+                                 at(side, t + 0.05, h + 0.05, -0.035), at(side, t - 0.05, h + 0.05, -0.035)])
+            if True:
+                k = math.ceil(max(0.0, c['h'] - c['r'] * 1.4) / ex)
+                while k * ex < min(slope, c['h'] + c['r'] * 1.4):         # battens every 0.27 m, across the slope
+                    h = k * ex + 0.03
+                    for tt in np.arange(c['t'] - c['r'] * 1.2, c['t'] + c['r'] * 1.2, 0.5):
+                        if abs(tt) < P.along / 2 - 0.3 and q(c, tt + 0.25, h) < 1.0:
+                            quad(batten, [at(side, tt, h - 0.025, -0.012), at(side, tt + 0.5, h - 0.025, -0.012),
+                                          at(side, tt + 0.5, h + 0.025, -0.012), at(side, tt, h + 0.025, -0.012)])
+                    k += 1
+                tt = math.ceil((c['t'] - c['r'] * 1.4) / 0.5) * 0.5
+                while tt < c['t'] + c['r'] * 1.4:                           # rafters every 0.5 m, up the slope, under the underlay
+                    for h in np.arange(max(0.0, c['h'] - c['r'] * 1.2), min(slope, c['h'] + c['r'] * 1.2), 0.5):
+                        if abs(tt) < P.along / 2 - 0.1 and q(c, tt, h + 0.25) < 1.0 and q(c, tt, h + 0.25) < torn * 0.7:
+                            quad(rafter, [at(side, tt - 0.04, h, -0.075), at(side, tt + 0.04, h, -0.075),
+                                          at(side, tt + 0.04, h + 0.5, -0.075), at(side, tt - 0.04, h + 0.5, -0.075)])
+                    tt += 0.5
+    out = [model.mesh(np.array(cover['V']), cover['F'], _slate_mat(seed % 7), name='slates', smooth=None,
+                      attrs={'k': cover['K'], 'su': cover['SU'], 'sv': cover['SV'], 'damp': cover['D'], 'north': cover['N'], 'soot': cover['S']})]
+    if under['F']:
+        out.append(model.mesh(np.array(under['V']), under['F'], _felt(seed % 5 + 40, wet=0.8, moss=0.0), name='underlay', smooth=None))
+    if batten['F']:
+        out.append(model.mesh(np.array(batten['V']), batten['F'], _timber_dark(seed), name='battens', smooth=None))
+    if rafter['F']:
+        out.append(model.mesh(np.array(rafter['V']), rafter['F'], _timber_dark(seed + 1), name='rafters', smooth=None))
     out += _ridge(P, rng, mats.brick(wear=0.6, grime=0.95, seed=seed % 4, **W), 0.04, 0.02)
     out += _gutters(P, rng, mats.rusted_steel(clean=0.05, wear=0.6, grime=0.8, seed=seed % 3, **W), kit['steel'], breaks=True)
     for _ in range(max(1, int(P.along / 9))):
@@ -292,6 +384,19 @@ def slate(bounds, ridge, rise, eave, seed, st):
     return out
 
 
+def grey_wood(seed, tar=0.0, board=0.16, axis='x'):
+    """Timber gone half grey in the weather. The tarred ones are black along the lower boards and the weather side."""
+    def build(g):
+        s = mats.planks.surf(g, board=board, axis=axis)
+        grey = g.mix(shade(PAL['pewter'], 0.7), shade(PAL['silt'], 0.8), g.noise(g.p, 3, 3))
+        s.color = g.mix(s.color, grey * (0.8 + 0.4 * g.noise(g.p, 18, 4)), 0.55)
+        if tar:
+            s.color = g.mix(s.color, shade(PAL['soot'], 0.55), tar * g.step(g.noise(g.p, 2.2, 3), 0.3, 0.6))
+            s.gloss = g.mix(s.gloss, 0.5, tar)
+        return s
+    return mats.custom('grey_wood', build, wear=0.8, grime=0.7, seed=seed, space='world')
+
+
 # -- timber boards and tar paper ---------------------------------------------------------------------------------------
 
 
@@ -299,7 +404,7 @@ def timber(bounds, ridge, rise, eave, seed, st):
     rng = np.random.default_rng(seed)
     P = Pitched(bounds, ridge, rise, eave)
     kit = _frame_mats(seed)
-    boards = mats.planks(board=None, wear=0.85, grime=0.8, wet=0.35, seed=seed % 5, axis='y' if ridge == 'x' else 'x', **W)
+    boards = grey_wood(seed % 5, tar=0.6 if seed % 3 == 0 else 0.0, board=None, axis='y' if ridge == 'x' else 'x')
     paper = _felt(seed % 5 + 30, roll=0.9, axis='y' if ridge == 'x' else 'x', moss=0.1)
     parts = []
     slope = math.hypot(P.run, rise)
@@ -349,12 +454,13 @@ def _felt(seed, wet=0.0, roll=1.0, axis='x', moss=0.25):
         c = c * (0.84 + g.rand(t.floor()) * 0.3)                                                   # every roll a different age
         c = g.mix(c, shade(PAL['soot'], 0.8), seam * 0.85)
         c = g.mix(c, shade(PAL['sedge'], 0.55), g.step(g.noise(g.p, 3, 6), 0.78, 1.0) * moss)
-        pond = g.step(g.noise(g.p, 0.55, 4), 0.55, 0.75)                                          # where water stands the felt is pale and scummed
-        c = g.mix(c, shade(PAL['silt'], 0.62), pond * 0.45)
+        pond = g.step(g.noise(g.p, 0.2, 3), 0.64, 0.95) * (0.6 + 0.4 * g.noise(g.p, 3, 3))      # two or three soft puddles to a roof, dark with a pale scum at the rim
+        c = g.mix(c, shade(PAL['soot'], 0.5), pond * 0.55)
+        c = g.mix(c, shade(PAL['silt'], 0.7), g.step(pond, 0.05, 0.25) * (1.0 - g.step(pond, 0.3, 0.5)) * 0.35)
         lime = g.step(g.noise(g.p, 9, 3), 0.78, 0.9) * g.step(g.noise(g.p, 1.3, 3), 0.55, 0.75)    # bird lime
         c = g.mix(c, shade(PAL['chalk'], 0.7), lime * 0.6)
         blister = g.step(g.cells(g.p, 2.3), 0.22, 0.05)
-        return Surf(c, seam * 0.012 + blister * 0.02 + mid * 0.01 + fine * 0.003, 0.2 + seam * 0.45 + pond * 0.3 + (1 - big) * 0.1)
+        return Surf(c, seam * 0.012 + blister * 0.02 + mid * 0.01 + fine * 0.003, 0.2 + seam * 0.45 + pond * 0.55 + (1 - big) * 0.1)
     return mats.custom('felt', build, wear=0.4, grime=0.6, wet=wet, seed=seed, **W)
 
 
@@ -411,7 +517,8 @@ def panel(bounds, eave, seed, st):
     n = int(w / pw)
     pans = []
     for i in range(n):
-        sheet = model.corrugated((h, pw - 0.015), mats.galvanised(rust=0.35, wear=0.5, grime=0.7, seed=int(rng.integers(8)), **W), pitch=0.5,
+        age = rng.random() ** 1.5                                                           # every panel its own age: new and bright, or rusted through
+        sheet = model.corrugated((h, pw - 0.015), mats.galvanised(rust=0.08 + 0.8 * age, wear=0.3 + 0.5 * age, grime=0.4 + 0.5 * age, seed=int(rng.integers(8)), **W), pitch=0.5,
                                  depth=0.012, sag=0.012, seed=int(rng.integers(1e6)))
         model.place(sheet, (x0 + (i + 0.5) * w / n, cy, eave), (0, 0, 90 + rng.normal(0, 0.1)))
         pans.append(sheet)
@@ -420,6 +527,7 @@ def panel(bounds, eave, seed, st):
     out += [model.box((w, t, 0.3), kit['conc'], (cx, y, eave - 0.05), bevel=0.025) for y in (y0 + t / 2, y1 - t / 2)]
     out += [model.box((t, h - 2 * t, 0.3), kit['conc'], (x, cy, eave - 0.05), bevel=0.025) for x in (x0 + t / 2, x1 - t / 2)]
     steel = mats.painted_steel(color='steel', rust=0.4, fade=0.7, wear=0.7, **W)
+    rustrun = mats.rusted_steel(clean=0.0, wear=0.9, grime=0.9, seed=3, **W)
     px = x0 + w * 0.2
     for i in range(3):                                                                       # condenser bank: box, fan grille, hot pipe
         ux = px + i * 3.4
@@ -429,6 +537,9 @@ def panel(bounds, eave, seed, st):
             for a in range(0, 180, 45):
                 out.append(model.box((1.05, 0.03, 0.03), kit['steel'], (ux + f, cy - h * 0.2, eave + 1.17), a, 0.004))
         out.append(model.tube([(ux, cy - h * 0.2 + 1.1, eave + 0.5), (ux, cy - 1.0, eave + 0.5), (ux + 6.0, cy - 1.0, eave + 0.5)], 0.06, kit['steel'], sides=8, per=0))
+        for f in (-0.7, 0.7):                                                                # rust runs down the panels below each fan
+            run = rng.uniform(1.6, 3.4)
+            out.append(model.box((rng.uniform(0.18, 0.4), run, 0.006), rustrun, (ux + f + rng.normal(0, 0.06), cy - h * 0.2 + 1.2 + run / 2, eave + 0.016), rng.normal(0, 1.0), 0.002))
     for _ in range(3):
         qx, qy = rng.uniform(x0 + 2, x1 - 2), rng.uniform(cy + 1, y1 - 1)
         out.append(_cowl(rng, (qx, qy, eave), kit['iron'], 0.16))
