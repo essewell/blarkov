@@ -73,6 +73,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
     private var burstPause = 0f
     private var modeUntil = 0f
     private var stuckTimer = 0f
+    private var blockedFor = 0f
     private var stuckX = 0f
     private var stuckY = 0f
 
@@ -313,11 +314,17 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
     private fun openFight(w: World, me: Actor, t: Actor, d: Float, dt: Float) {
         if (s.sees) {
             if (fleeing) { runAway(w, me, t, d, dt); return }
+            // He sees the target over something no bullet passes: after a while he comes round it instead of shuffling behind it.
+            blockedFor = if (s.clearShot) 0f else blockedFor + dt
+            if (blockedFor > BLOCKED_SHOT_SEC) { me.crouch = false; if (!moveTo(w, me, t.x, t.y, profile.run, dt)) return }
             // Hold the preferred range and strafe.
             strafeTimer -= dt
             if (strafeTimer <= 0f) { strafeTimer = 0.8f + w.rng.nextFloat() * 1.4f; strafeDir = if (w.rng.nextBoolean()) 1f else -1f; me.crouch = profile.pushes && w.rng.nextFloat() < 0.3f }
             val range = if ((me.weapon?.def?.weapon?.pellets ?: 1) > 1) 5f else profile.preferredRange
             val ax = (t.x - me.x) / d; val ay = (t.y - me.y) / d
+            // Not into a wall: the other way, and with walls on both sides not at all.
+            fun open(dir: Float) = w.map.circleFree(me.x - ay * dir * STRAFE_LOOK_TILES, me.y + ax * dir * STRAFE_LOOK_TILES, me.radius)
+            if (!open(strafeDir)) strafeDir = if (open(-strafeDir)) -strafeDir else 0f
             var mx = -ay * strafeDir * 0.6f; var my = ax * strafeDir * 0.6f
             if (d > range + 3f) { mx += ax * 0.7f; my += ay * 0.7f } else if (d < range * 0.5f) { mx -= ax * 0.6f; my -= ay * 0.6f }
             val k = if (me.reloading || me.healing) 0.6f else profile.run / RUN_BASE
@@ -363,7 +370,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         if (dist(me.x, me.y, p.x, p.y) < NEAR_TILE_TILES) {
             if (!walkExact(me, p.x, p.y, profile.run)) return
         } else {
-            if (moveTo(w, me, p.x, p.y, profile.run, dt) && unreachable) dropCover(w, me, NO_COVER_RETRY_SEC)
+            if (moveTo(w, me, p.x, p.y, profile.run, dt, arrive = 0.5f) && unreachable) dropCover(w, me, NO_COVER_RETRY_SEC)
             return
         }
         stance = Stance.HIDE
@@ -392,7 +399,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         // Back behind it when the time is up, when he is hit, or when there is nothing to shoot at out there.
         val nothing = !s.sees && w.time - peekStart > PEEK_NOTHING_SEC
         if (w.time >= peekUntil || me.lastDamageTime >= peekStart || nothing) {
-            stance = Stance.HIDE; hideUntil = w.time + hideSec(w, me)
+            stance = Stance.TO_COVER; coverSince = w.time
             return
         }
         if (dist(me.x, me.y, p.leanX, p.leanY) > LEAN_ARRIVED) walkExact(me, p.leanX, p.leanY, profile.walk) else stop(me)
@@ -620,7 +627,10 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         const val COVER_AFTER_SEC = 0.3f
         const val NO_COVER_RETRY_SEC = 4f
         const val TO_COVER_MAX_SEC = 8f
-        const val NEAR_TILE_TILES = 2.5f
+        /** From here he walks straight onto the cover tile; from farther a straight line can end at a wall corner. */
+        const val NEAR_TILE_TILES = 0.7f
+        const val BLOCKED_SHOT_SEC = 3f
+        const val STRAFE_LOOK_TILES = 0.4f
         const val ARRIVED_TILES = 0.15f
         const val SLOW_WITHIN_TILES = 0.6f
         const val LEAN_ARRIVED = 0.12f

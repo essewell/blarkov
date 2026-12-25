@@ -45,6 +45,8 @@ object Tuning {
 
     const val INTERACT_RADIUS = 1.6f
     const val DOOR_PREFERENCE_PENALTY = 0.3f
+    /** The sluice wheel counts as this much nearer than it is. */
+    const val WHEEL_PREFERENCE = 0.5f
     const val LOOT_CLOSE_RADIUS = 2.2f
     const val SEARCH_XP_PER_ITEM = 5
 

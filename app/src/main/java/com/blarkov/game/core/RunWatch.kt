@@ -17,6 +17,7 @@ class RunWatch(private val say: (String) -> Unit) {
     private var nextCheck = CHECK_SEC
     private val walked = HashMap<Int, Float>()
     private val from = HashMap<Int, Pair<Float, Float>>()
+    private val farthest = HashMap<Int, Float>()
     private var ended = false
 
     private fun fault(s: String, t: Float) { if (wrong.add(s)) say("WRONG t=${t.toInt()} $s") }
@@ -42,13 +43,15 @@ class RunWatch(private val say: (String) -> Unit) {
             // A hair of slack: a body may lean on a wall, not stand in it.
             else if (!w.map.circleFree(a.x, a.y, a.radius * 0.9f)) fault("${a.name} is in a wall at ${at(a)}", w.time)
             if (hypot(a.moveX, a.moveY) > TRYING) walked.merge(a.id, dt, Float::plus)
+            from[a.id]?.let { (x, y) -> farthest.merge(a.id, dist(x, y, a.x, a.y), ::maxOf) }
         }
         if (w.time >= nextCheck) {
             nextCheck += CHECK_SEC
             for (a in w.actors) if (a.alive) {
-                val old = from.put(a.id, a.x to a.y)
+                from[a.id] = a.x to a.y
+                val reached = farthest.remove(a.id)
                 val tried = walked.remove(a.id) ?: 0f
-                if (old != null && tried > CHECK_SEC * 0.9f && dist(old.first, old.second, a.x, a.y) < STUCK_TILES && !(a.isPlayer && w.extractingAt != null)) fault("${a.name} walks on the spot at ${at(a)}", w.time)
+                if (reached != null && tried > CHECK_SEC * 0.9f && reached < STUCK_TILES && !(a.isPlayer && w.extractingAt != null)) fault("${a.name} walks on the spot at ${at(a)}", w.time)
             }
         }
         if (w.time >= nextLine) { nextLine += LINE_SEC; say(line(w)) }
@@ -79,7 +82,7 @@ class RunWatch(private val say: (String) -> Unit) {
         private const val MOMENT_SEC = 1.2f
         private const val LINE_SEC = 15f
         private const val CHECK_SEC = 10f
-        private const val STUCK_TILES = 0.25f
+        private const val STUCK_TILES = 0.3f
         private const val TRYING = 0.3f
     }
 }

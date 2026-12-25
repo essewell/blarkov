@@ -640,7 +640,9 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         for (e in map.extracts) if (e.kind == ExtractKind.PAID && e.id !in extractPaid && e.contains(a.x, a.y)) return Interactable.PayI(e)
         for (b in boxes) consider(dist(a.x, a.y, b.x, b.y)) { Interactable.BoxI(b) }
         for (o in actors) if (!o.alive && o !== a) consider(dist(a.x, a.y, o.x, o.y)) { Interactable.BodyI(o) }
-        if (!powerOn) consider(dist(a.x, a.y, map.powerSwitch.first, map.powerSwitch.second)) { Interactable.PowerI() }
+        // There is one wheel and it is a way out: somebody lying dead in front of it must not hide its key.
+        val wheel = dist(a.x, a.y, map.powerSwitch.first, map.powerSwitch.second)
+        if (!powerOn && wheel < r) consider(wheel * Tuning.WHEEL_PREFERENCE) { Interactable.PowerI() }
         for (d in map.doors.values) {
             val dd = dist(a.x, a.y, d.x + 0.5f, d.y + 0.5f)
             consider(dd + Tuning.DOOR_PREFERENCE_PENALTY) { Interactable.DoorI(d, doorLabel(a, d)) }
