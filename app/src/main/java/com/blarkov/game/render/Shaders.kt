@@ -69,6 +69,9 @@ uniform vec4 uHole;      // roof only: where the player is, how far the hole rea
 uniform float uTime, uRain, uMissing;
 $SURFACE_OUT
 $RIPPLES
+vec2 ripple(vec2 q) {
+  return texture(uNoise, q * vec2(0.10, 0.075)).rg + texture(uNoise, q * vec2(0.34, 0.27) + 0.2).rg * 0.55 - 0.775;
+}
 void main() {
   vec4 field = texture(uMap, vWorld / uMapSize);
   // Beyond the map the field would repeat its edge: no walls, no water, and the ground gets darker the further out it is.
@@ -110,15 +113,12 @@ void main() {
     float ph0 = fract(uTime * 0.38), ph1 = fract(uTime * 0.38 + 0.5);
     float k0 = 1.0 - abs(2.0 * ph0 - 1.0);
     vec2 q0 = vWorld - flow * ph0 * 1.5, q1 = vWorld - flow * ph1 * 1.5 + 0.37;
-    // Moving water is rippled in long lines that run with the current; still water keeps round ripples.
+    // Moving water is rippled in long lines that run with the current; still water keeps round ripples. The river runs nearly
+    // south, so the lines are stretched along y in fixed axes: turning the axes with the flow smeared the noise from the map corner.
     float speed = length(flow);
     float run = smoothstep(0.08, 0.45, speed);
-    vec2 fd = flow / max(speed, 0.001);
-    vec2 fp = vec2(-fd.y, fd.x);
-    q0 = mix(q0, fd * dot(q0, fd) * 0.30 + fp * dot(q0, fp), run);
-    q1 = mix(q1, fd * dot(q1, fd) * 0.30 + fp * dot(q1, fp), run);
-    vec2 a0 = texture(uNoise, q0 * vec2(0.10, 0.075)).rg + texture(uNoise, q0 * vec2(0.34, 0.27) + 0.2).rg * 0.55 - 0.775;
-    vec2 a1 = texture(uNoise, q1 * vec2(0.10, 0.075)).rg + texture(uNoise, q1 * vec2(0.34, 0.27) + 0.2).rg * 0.55 - 0.775;
+    vec2 a0 = mix(ripple(q0), ripple(q0 * vec2(1.0, 0.30)), run);
+    vec2 a1 = mix(ripple(q1), ripple(q1 * vec2(1.0, 0.30)), run);
     vec2 w1 = mix(a1, a0, k0);
     vec2 w2 = texture(uNoise, vWorld * vec2(0.093, 0.071) + uTime * vec2(-0.011, 0.021) + 0.37).rg - 0.5;
     float ragged = water + w2.x * 0.35;
@@ -143,25 +143,27 @@ void main() {
     n = mix(n, w1 * (0.95 + 0.6 * speed) + w2 * 0.5, wet);
     n += (vec2(fine, fr) - 0.5) * 0.5 * foam;
     // Fine streaks along the current.
-    vec2 sq = (vWorld - flow * uTime * 0.9);
-    sq = fd * dot(sq, fd) * 0.12 + fp * dot(sq, fp);
+    vec2 sq = (vWorld - flow * uTime * 0.9) * vec2(1.0, 0.12);
     n += (texture(uNoise, sq * 1.7 + 0.8).rg - 0.5) * 0.45 * wet * run;
     gloss = mix(gloss, 0.94, wet);
+    // The bank side of a ditch or pond is damp, not mirror: from above a pale ditch reads as a path.
+    gloss *= 1.0 - 0.35 * wet * (1.0 - smoothstep(0.02, 0.4, depth));
     gloss = mix(gloss, 0.5, foam);
   }
   if (uRain > 0.0 && open > 0.1) {
     float take = uRain * open;
-    float pool = smoothstep(0.35, 0.62, gloss);
+    // Asphalt and gravel bake to gloss 0.27 to 0.61: only what is wetter than that is a puddle.
+    float pool = smoothstep(0.66, 0.84, gloss);
     albedo *= 1.0 - 0.40 * take * (1.0 - pool);
     // Bare ground only gets damp: the shine goes to the puddles.
     gloss = max(gloss, min(mix(0.80, 0.96, pool), gloss + take * (0.04 + 0.45 * pool)));
     n *= 1.0 - 0.55 * pool * take;
-    n += drops(vWorld, uTime) * 0.32 * take * smoothstep(0.42, 0.7, gloss);
+    n += drops(vWorld, uTime) * 0.32 * take * smoothstep(0.66, 0.84, gloss);
   }
   float see = vP.x;
   if (roof) {
     float near = smoothstep(uHole.z * 0.3, uHole.z, distance(vWorld, uHole.xy));
-    see *= al.a * mix(1.0, mix(0.03, 0.20, near), uHole.w);
+    see *= al.a * mix(1.0, mix(0.0, 0.08, near), uHole.w);
   }
   surface(albedo, n, gloss, 0.0, height, 0.0, see);
 }
@@ -283,7 +285,7 @@ void main() {
       float along = lx ? abs(local.x) : abs(local.y);
       float reach = (lx ? vA1.x : vA1.y) - 0.35;
       float bar = smoothstep(0.20, 0.14, across + (fine.a - 0.5) * 0.08) * smoothstep(reach, reach - 0.3, along);
-      cover = max(cover, bar * smoothstep(0.25, 0.5, broad.a * 0.5 + fine.a * 0.6) * 0.9);
+      cover = max(cover, bar * smoothstep(0.25, 0.5, broad.a * 0.5 + fine.a * 0.6) * 0.45);
     }
     gloss = 0.25;
   }
@@ -534,14 +536,14 @@ void main() {
   float cloud = texture(uNoise, world * 0.021 + n.xy * (0.10 + 0.08 * wat) + uTime * vec2(0.0021, 0.0013)).a;
   vec3 spec = uSky * g * g * (0.05 + 0.07 * smoothstep(0.35, 0.75, cloud) * g * g + 0.5 * (1.0 - n.z)) * open * (1.0 - 0.6 * under);
   float broad = texture(uNoise, world * 0.0125 + n.xy * 0.05 + uTime * vec2(0.0016, 0.0011) + 0.3).a;
-  spec += uSky * wat * (0.05 + 0.05 * smoothstep(0.35, 0.85, broad) + 0.10 * length(n.xy) * (0.6 + 0.8 * broad)) * open * (1.0 - 0.7 * under);
+  spec += uSky * wat * (0.02 + 0.02 * smoothstep(0.35, 0.85, broad) + 0.10 * length(n.xy) * (0.6 + 0.8 * broad)) * open * (1.0 - 0.7 * under);
 
   float ndl = max(dot(n, uToSun), 0.0);
   float power = min(2.0 / (rough * rough * rough * rough) - 2.0 + 0.001, 600.0);
   // Water throws a lamp back as a narrow broken streak, not a blotch.
   power = mix(power, 140.0, wat);
   float gain = min((power + 8.0) / 60.0, 6.0) * g * 0.35 * mix(1.0, uGlint * 0.7, wat);
-  float lampGain = mix(min(gain, 0.33), gain, wat);
+  float lampGain = min(mix(min(gain, 0.33), gain, wat), 0.8);
   vec3 hv = normalize(uToSun + vec3(0.0, 0.0, 1.0));
   vec3 lit = amb + uKey * ndl * sun;
   spec += uKey * pow(max(dot(n, hv), 0.0), power) * gain * ndl * sun;
@@ -556,7 +558,8 @@ void main() {
   lit *= 1.0 - 0.35 * mask.b * (1.0 - smoothstep(0.3, 0.9, height));
   spec += uSky * 0.07 * pow(1.0 - n.z, 2.0) * step(0.001, misc.b) * open;   // sky rim: people stay readable against the ground
   vec3 lh = normalize(to + vec3(0.0, 0.0, 1.0));
-  spec += lamp * pow(max(dot(n, lh), 0.0), power) * lampGain * lndl * reach;
+  // Where light is faint its direction is a guess (straight down), and a flat wet thing would catch all of it: no glint then.
+  spec += lamp * pow(max(dot(n, lh), 0.0), power) * lampGain * lndl * reach * smoothstep(0.03, 0.12, dd.w);
 
   vec3 c = albedo * lit + spec + albedo * misc.r * 4.0;
 
@@ -567,8 +570,8 @@ void main() {
   float bank = smoothstep(0.25, 0.85, m1 * 0.65 + m2 * 0.45);
   float air = (uMist.x + (uMist.y - uMist.x) * smoothstep(uMist.z, uMist.w, d)) * (0.45 + 0.9 * bank) * (1.0 - 0.8 * under);
   air = clamp(air, 0.0, 0.94);
-  c = mix(c, uMistColor * (0.85 + 0.3 * bank) + lamp * 0.10, air);
-  c += lamp * 0.012 * (0.5 + bank);
+  c = mix(c, uMistColor * (0.85 + 0.3 * bank) + lamp * reach * 0.10, air);
+  c += lamp * reach * 0.012 * (0.5 + bank);
 
   c = film(c) * (1.0 + LIFT * misc.b);
   // A floor, so a person is never pure black in the dark, and a thin cool rim that outlines him against the ground there.

@@ -68,7 +68,8 @@ class MapField(val map: GameMap) {
             }
         }
         for (y in 0 until map.h) for (x in 0 until map.w) when (map[x, y]) {
-            Tile.TREE -> put(Box(x + 0.5f - TRUNK, y + 0.5f - TRUNK, x + 0.5f + TRUNK, y + 0.5f + TRUNK, TRUNK_HEIGHT))
+            // In a stand of trees the crowns already shade the ground: one trunk box per tile there threw a picket fence of stripes.
+            Tile.TREE -> if (treeNeighbours(x, y) < STAND) put(Box(x + 0.5f - TRUNK, y + 0.5f - TRUNK, x + 0.5f + TRUNK, y + 0.5f + TRUNK, TRUNK_HEIGHT))
             Tile.FENCE -> put(Box(x + 0.5f - POST, y + 0.5f - POST, x + 0.5f + POST, y + 0.5f + POST, Heights.FENCE))
             else -> {}
         }
@@ -76,6 +77,8 @@ class MapField(val map: GameMap) {
         edges = out.array() + inside.array()
         texture = buildTexture()
     }
+
+    private fun treeNeighbours(x: Int, y: Int) = listOf(map[x - 1, y], map[x + 1, y], map[x, y - 1], map[x, y + 1]).count { it == Tile.TREE }
 
     /** Runs of wall tiles become one strip each way; a strip reaches a neighbouring door or window so there is no gap. */
     private fun buildWalls() {
@@ -149,7 +152,7 @@ class MapField(val map: GameMap) {
         val settled = blur(a, WATER_SETTLE)
         // The river runs on under a bridge, but the deck is not water: it is cut off along the edge of the deck, a straight line.
         val deck = FloatArray(texW * texH)
-        for (i in deck.indices) { val tx = i % texW / PX; val ty = i / texW / PX; val t = map[tx, ty]; if (t == Tile.BRIDGE || (t == Tile.FENCE && map.overWater(tx, ty))) deck[i] = 1f }
+        for (i in deck.indices) { val tx = i % texW / PX; val ty = i / texW / PX; val t = map[tx, ty]; if (isDeck(map, tx, ty)) deck[i] = 1f }
         val edge = blur(deck, DECK_FEATHER)
         for (i in settled.indices) settled[i] *= 1f - edge[i]
         return settled
@@ -216,6 +219,16 @@ class MapField(val map: GameMap) {
     }
 
     companion object {
+        /** A bridge tile, or a rail that is over the water or touches a bridge: the water must not climb over any of them. */
+        internal fun isDeck(map: GameMap, tx: Int, ty: Int): Boolean {
+            val t = map[tx, ty]
+            if (t == Tile.BRIDGE) return true
+            if (t != Tile.FENCE) return false
+            if (map.overWater(tx, ty)) return true
+            for (dy in -1..1) for (dx in -1..1) if (map[tx + dx, ty + dy] == Tile.BRIDGE) return true
+            return false
+        }
+
         /** Texels per tile of [texture]. */
         const val PX = 16
         const val HEIGHT_SCALE = 32f
@@ -223,6 +236,8 @@ class MapField(val map: GameMap) {
         private const val SILL = 1.0f
         private const val TRUNK = 0.16f
         private const val TRUNK_HEIGHT = 3.2f
+        /** A tree with this many tree neighbours (of four) is inside a stand and casts no trunk shadow. */
+        const val STAND = 2
         private const val POST = 0.05f
         private const val AO_RADIUS = 7
         private const val WATER_FEATHER = 6   // texels, 6 of 16 to the tile: art/map/mapdata.py water_mask uses 6/16 of a tile too

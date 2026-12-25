@@ -8,6 +8,7 @@ import com.blarkov.game.core.GameMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -116,9 +117,30 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
         for (y in max(0, near[1])..min(rows - 1, near[3])) for (x in max(0, near[0])..min(cols - 1, near[2])) {
             touch(x, y, dt, x in view[0]..view[2] && y in view[1]..view[3])
         }
+        mirrored(left, top, w, h, dt)
         val hurry = missingInView() > 0
         repeat(if (hurry) burst else 1) { if (!step(sprites)) return }
     }
+
+    /** The ground beyond the map edge is the ground just inside it, folded back: those chunks are asked for as well, and drawn as in view. */
+    private fun mirrored(left: Float, top: Float, w: Float, h: Float, dt: Float) {
+        val mw = map.w.toFloat(); val mh = map.h.toFloat()
+        val x0 = left - MARGIN; val x1 = left + w + MARGIN; val y0 = top - MARGIN; val y1 = top + h + MARGIN
+        if (x0 >= 0f && x1 <= mw && y0 >= 0f && y1 <= mh) return
+        val xs = folded(x0, x1, mw, foldedX); val ys = folded(y0, y1, mh, foldedY)
+        for (y in floor(ys[0] / TILES).toInt()..floor((ys[1] - 1e-3f) / TILES).toInt()) for (x in floor(xs[0] / TILES).toInt()..floor((xs[1] - 1e-3f) / TILES).toInt()) {
+            if (x in 0 until cols && y in 0 until rows) need(ground[y * cols + x], dt, true)
+        }
+    }
+
+    /** The part of [0, size] that [lo, hi] shows, once the map is folded back at both ends: the way in, and the way across a border. */
+    private fun folded(lo: Float, hi: Float, size: Float, out: FloatArray): FloatArray {
+        val a = if (hi > size) min(max(lo, 0f), 2f * size - hi) else max(lo, 0f)
+        val b = if (lo < 0f) max(min(hi, size), -lo) else min(hi, size)
+        return out.also { it[0] = max(a, 0f); it[1] = min(b, size) }
+    }
+    private val foldedX = FloatArray(2)
+    private val foldedY = FloatArray(2)
 
     /** Ground chunks (not roofs) of the view that are not up yet: what a player would see as a hole. */
     fun missingInView(): Int {
@@ -266,5 +288,29 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
             return out
         }
         private const val LOOK_MAX = 12f
+        /** Pieces one axis of the folded border can break into: three chunks across the edge twice over, and the map between. */
+        const val FOLD_SEGS = 24
+
+        /**
+         * Cuts the world interval [lo, hi] (tiles along one axis, [size] long inside the map) at the map edges and at every chunk
+         * border of the picture it is taken from, with the map folded back across each edge. Writes world start, world end, folded start,
+         * folded end for each piece and returns how many. A folded end may be below its start: the picture is then drawn the other way round.
+         */
+        fun foldSegments(lo: Float, hi: Float, size: Float, out: FloatArray): Int {
+            val t = TILES.toFloat()
+            fun fold(x: Float) = if (x < 0f) -x else if (x > size) 2f * size - x else x
+            var n = 0; var at = lo
+            while (at < hi - 1e-4f && n < FOLD_SEGS) {
+                val to = when {
+                    at < 0f -> -(ceil(-at / t) - 1f) * t
+                    at < size -> min(size, (floor(at / t) + 1f) * t)
+                    else -> 2f * size - (ceil((2f * size - at) / t) - 1f) * t
+                }
+                val end = min(hi, to)
+                out[n * 4] = at; out[n * 4 + 1] = end; out[n * 4 + 2] = fold(at); out[n * 4 + 3] = fold(end); n++
+                at = end
+            }
+            return n
+        }
     }
 }

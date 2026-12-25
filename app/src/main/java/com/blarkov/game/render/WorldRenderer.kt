@@ -3,6 +3,7 @@ package com.blarkov.game.render
 import android.opengl.GLES30.*
 import android.util.Log
 import com.blarkov.game.core.ContainerKind
+import com.blarkov.game.core.ExtractKind
 import com.blarkov.game.core.Faction
 import com.blarkov.game.core.Gait
 import com.blarkov.game.core.Mood
@@ -304,7 +305,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     private fun cloudShade(m: Mood) = when (m.weather) { Weather.HAZE -> 0.4f; Weather.DUSK -> 0.25f; else -> 0f }
 
     /** Sun and moon glitter on water: the faint moon needs help to show at all. */
-    private fun glint(m: Mood) = when (m.weather) { Weather.NIGHT -> 4.5f; Weather.DUSK -> 1.5f; else -> 1f }
+    private fun glint(m: Mood) = when (m.weather) { Weather.NIGHT -> 2.0f; Weather.DUSK -> 1.5f; else -> 1f }
 
     /** Night and the last light are too dark to play in at the bible's values: lift the sky, leave the moods alone. */
     private fun skyBoost(m: Mood) = when (m) { Mood.DEAD_WATER -> 2.1f; Mood.LAST_LIGHT -> 1.3f; Mood.LOW_TIDE -> 1.2f; else -> 1f }
@@ -544,12 +545,34 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         one.draw()
     }
 
-    /** Past the edge of the map the world goes on as dark woodland that fades to black, so no corner or exit shows a hard cut. */
+    /**
+     * Past the edge of the map the ground goes on as the nearest ground folded back across the border (roads, rails and banks run
+     * on), and the chunk shader darkens it to black by [OUTSIDE] tiles. Plain dark ground shows only where a picture is not up yet.
+     */
     private fun outsideGround() {
         val w = map.w.toFloat(); val h = map.h.toFloat(); val r = OUTSIDE.toFloat()
-        fillRect(-r, -r, w + r, 0f); fillRect(-r, h, w + r, h + r)
-        fillRect(-r, 0f, 0f, h); fillRect(w, 0f, w + r, h)
+        val nx = MapChunks.foldSegments(max(left, -r), min(left + viewW, w + r), w, segX)
+        val ny = MapChunks.foldSegments(max(top, -r), min(top + viewH, h + r), h, segY)
+        val t = MapChunks.TILES.toFloat()
+        for (j in 0 until ny) for (i in 0 until nx) {
+            val x0 = segX[i * 4]; val x1 = segX[i * 4 + 1]; val y0 = segY[j * 4]; val y1 = segY[j * 4 + 1]
+            if (x0 >= 0f && x1 <= w && y0 >= 0f && y1 <= h) continue
+            val mx0 = segX[i * 4 + 2]; val mx1 = segX[i * 4 + 3]; val my0 = segY[j * 4 + 2]; val my1 = segY[j * 4 + 3]
+            val c = chunks.ground(floor((mx0 + mx1) / 2f / t).toInt(), floor((my0 + my1) / 2f / t).toInt())
+            if (c == null || c.state != MapChunks.State.READY) { fillRect(x0, y0, x1, y1); continue }
+            val ox = c.cx * t; val oy = c.cy * t
+            chunkShader.set("uMissing", 0f)
+            chunkShader.texture("uAlbedo", 0, c.albedo); chunkShader.texture("uSurface", 1, c.surface)
+            one.add(
+                x0, y0, x1 - x0, y1 - y0, (mx0 - ox) / t, (my0 - oy) / t, (mx1 - ox) / t, (my1 - oy) / t,
+                min(1f, c.age * 4f), 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f,
+            )
+            one.draw()
+        }
     }
+
+    private val segX = FloatArray(MapChunks.FOLD_SEGS * 4)
+    private val segY = FloatArray(MapChunks.FOLD_SEGS * 4)
 
     private fun piece(c: MapChunks.Chunk, x0: Float, y0: Float, x1: Float, y1: Float, opacity: Float, isRoof: Boolean) {
         // A picture that has not come yet, or is still fading in, shows plain ground instead of the black of an empty target.
@@ -677,6 +700,12 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         return true
     }
 
+    /** Crowns on the last two tiles of the map are smaller, so they do not hang three tiles inward over the road and its lorries. */
+    private fun edgeScale(x: Float, y: Float): Float {
+        val e = min(min(x, map.w - x), min(y, map.h - y))
+        return if (e < 0f) 1f else BORDER_CROWN + (1f - BORDER_CROWN) * smooth(e - BORDER_TILES)
+    }
+
     private fun smooth(t: Float): Float { val k = t.coerceIn(0f, 1f); return k * k * (3f - 2f * k) }
 
     private fun crown(x: Float, y: Float, r: Float, art: Array<Sprite>, height: Float, parallax: Float, clear: Float, dark: Float, faintest: Float) {
@@ -694,7 +723,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             art[(r * 97f).toInt() % art.size],
             x + (x - scene.camera.x) * parallax + Wind.DIR_X * push * 0.11f + flutter,
             y + (y - scene.camera.y) * parallax + Wind.DIR_Y * push * 0.11f + flutter * 0.6f,
-            cos(a), sin(a), 0.88f + 0.24f * ((r * 7.13f) % 1f) * (1f + 0.04f * push), height, tint = (0.9f + 0.2f * ((r * 3.7f) % 1f)) * dark,
+            cos(a), sin(a), (0.88f + 0.24f * ((r * 7.13f) % 1f) * (1f + 0.04f * push)) * edgeScale(x, y), height, tint = (0.9f + 0.2f * ((r * 3.7f) % 1f)) * dark,
         )
     }
 
@@ -710,10 +739,11 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         for (i in 0 until map.extracts.size) {
             val e = map.extracts[i]
             if (!inView(e.x + e.w / 2, e.y + e.h / 2, max(e.w, e.h))) continue
-            // Signal yellow when you can leave here, weathered chalk when you cannot.
+            // Signal yellow when you can leave here, weathered chalk when you cannot. A paid way out is chalked without the bar: it
+            // is not shut, it wants money, and the bar across a pier read as a burnt-out streak.
             val open = world.extractOpen(e)
             decal(
-                e.x + e.w / 2, e.y + e.h / 2, 0f, e.w / 2, e.h / 2, Effects.MARK_ZONE, i.toFloat(), if (open) 1f else CLOSED_MARK, if (open) 0f else 1f,
+                e.x + e.w / 2, e.y + e.h / 2, 0f, e.w / 2, e.h / 2, Effects.MARK_ZONE, i.toFloat(), if (open) 1f else CLOSED_MARK, if (open || e.kind == ExtractKind.PAID) 0f else 1f,
                 if (open) 0.686f else 0.62f, if (open) 0.645f else 0.62f, if (open) 0.042f else 0.55f,
             )
         }
@@ -833,6 +863,15 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             val hx = if (nx == 0f) 0.46f else 0f; val hy = if (ny == 0f) 0.46f else 0f
             roofShade(r, cx - hx, cy - hy, cx + hx, cy + hy, 0f, sunX * (LINTEL - sill), sunY * (LINTEL - sill))
         }
+        // The big halls have no windows to speak of: their rooflights lay pools of daylight on the floor, so they read when the power is off.
+        for (r in map.roofs) {
+            val pools = ROOFLIGHTS[r.name?.lowercase().orEmpty()] ?: continue
+            if (!inView(r.x + r.w / 2f, r.y + r.h / 2f, max(r.w, r.h).toFloat())) continue
+            for (k in pools.indices step 2) {
+                val cx = r.x + r.w * pools[k]; val cy = r.y + r.h * pools[k + 1]
+                roofShade(r, cx - ROOFLIGHT_HALF, cy - ROOFLIGHT_HALF * 0.7f, cx + ROOFLIGHT_HALF, cy + ROOFLIGHT_HALF * 0.7f, 0f, sunX * ROOFLIGHT_HEIGHT, sunY * ROOFLIGHT_HEIGHT)
+            }
+        }
         if (quads.count == 0) return
         glBlendEquation(GL_MIN); glColorMask(true, false, false, false)
         roofShadeShader.use(); view(roofShadeShader); quads.draw()
@@ -852,7 +891,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         }
         for (n in trees) {
             val x = n % map.w + 0.5f; val y = n / map.w + 0.5f
-            if (inView(x + sunX * CROWN_HEIGHT, y + sunY * CROWN_HEIGHT, 2f)) caster(x, y, 0f, 1.45f, 1f, CROWN_HEIGHT, scatter(n))
+            if (inView(x + sunX * CROWN_HEIGHT, y + sunY * CROWN_HEIGHT, 2f)) caster(x, y, 0f, 1.45f * edgeScale(x, y), 1f, CROWN_HEIGHT, scatter(n))
         }
         for (low in arrayOf(bushes, reedTiles)) for (n in low) {
             val x = n % map.w + 0.5f; val y = n / map.w + 0.5f
@@ -916,7 +955,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         var roofOpen = 0f
         for (shown in scene.roofShown) roofOpen = max(roofOpen, 1f - shown)
         c.set("uCrown", CROWN_SEEN + (CROWN_SEEN_INDOORS - CROWN_SEEN) * roofOpen)
-        c.set("uUnder", if (m.weather == Weather.NIGHT) 0.15f else 0.30f)
+        c.set("uUnder", when (m.weather) { Weather.NIGHT -> 0.15f; Weather.DUSK -> 0.18f; else -> 0.30f })
         c.set("uTime", time); c.set("uInvScale", LIGHT_RANGE); c.set("uCold", 0.8f)
         c.set("uSoft", if (m.weather == Weather.RAIN) 0.20f else 0.055f); c.set("uFade", min(1f, shownFor / FADE_IN_SEC))
         // Stay half a texel inside the used part, so smoothing never reaches what is outside it.
@@ -1112,6 +1151,12 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val JACKET_SCALE = 0.75f
         /** Tiles of ground and woodland drawn beyond each edge of the map. */
         const val OUTSIDE = 16
+        /** Where a hall's rooflights stand, as fractions of the roof: x, y for each. */
+        private val ROOFLIGHTS = mapOf("cannery" to floatArrayOf(0.22f, 0.55f, 0.5f, 0.3f, 0.78f, 0.62f), "cold store" to floatArrayOf(0.3f, 0.35f, 0.62f, 0.7f, 0.82f, 0.4f))
+        private const val ROOFLIGHT_HALF = 1.1f
+        private const val ROOFLIGHT_HEIGHT = 4f
+        const val BORDER_TILES = 2f
+        const val BORDER_CROWN = 0.75f
         const val LAMP_FADE_SEC = 0.5f
         /** The soft shade under a person, as half size in tiles and strength; a body, drawn smaller, has a smaller one. */
         const val CONTACT_HALF = 0.9f
