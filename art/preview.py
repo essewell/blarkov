@@ -86,7 +86,14 @@ class Scene:
             raise SystemExit(f'{name} has no .json sidecar, so it is not a sprite')
         t = math.radians(deg)
         c, si = math.cos(t), math.sin(t)
-        yy, xx = np.mgrid[0:self.albedo.shape[0], 0:self.albedo.shape[1]]
+        H, W = self.albedo.shape[:2]
+        r = math.hypot(max(side['px'], a.shape[1] - side['px']), max(side['py'], a.shape[0] - side['py'])) / side['ppt'] + 2 / self.ppt
+        x0, x1 = max(0, int((x - r) * self.ppt)), min(W, int((x + r) * self.ppt) + 2)      # only the window the sprite can reach
+        y0, y1 = max(0, int((y - r) * self.ppt)), min(H, int((y + r) * self.ppt) + 2)
+        if x0 >= x1 or y0 >= y1:
+            return
+        win = (slice(y0, y1), slice(x0, x1))
+        yy, xx = np.mgrid[y0:y1, x0:x1]
         dx, dy = (xx + 0.5) / self.ppt - x, (yy + 0.5) / self.ppt - y
         u = (c * dx + si * dy) * side['ppt'] + side['px'] - 0.5       # +y is down, so positive turns clockwise
         v = (-si * dx + c * dy) * side['ppt'] + side['py'] - 0.5
@@ -98,10 +105,10 @@ class Scene:
         rgb = np.stack([take(lin(a[..., i]) * al) / div for i in range(3)], -1)
         nx, ny = (take((s[..., i] * 255 - 128) / 127 * al) / div for i in (0, 1))
         k = cover[..., None]
-        self.albedo = self.albedo * (1 - k) + rgb * k
+        self.albedo[win] = self.albedo[win] * (1 - k) + rgb * k
         new = np.stack([c * nx - si * ny, si * nx + c * ny, take(s[..., 2] * al) / div, take(s[..., 3] * al) / div], -1)
-        self.surf = self.surf * (1 - k) + new * k
-        self.height = np.where(cover > 0.6, np.maximum(self.height, side['height']), self.height)
+        self.surf[win] = self.surf[win] * (1 - k) + new * k
+        self.height[win] = np.where(cover > 0.6, np.maximum(self.height[win], side['height']), self.height[win])
 
     def _shadow(self, to_light, slope, soft):
         """1 where the light arrives. March toward the light over the height map. slope is rise per tile."""
