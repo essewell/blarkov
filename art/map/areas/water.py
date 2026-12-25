@@ -947,3 +947,201 @@ def net_rack(at=(0, 0), rot=0, seed=0, variant=0, w=5.0, h=1.0, height=0.2, **_)
         x = rng.uniform(a, b)
         parts += net_heap(rng, (0.55, 0.4), seed + int(x * 10), (x, rng.choice([-1, 1]) * 0.55, 0.0), rng.uniform(0, 360), 0.08, 1)      # net that fell off
     return model.group(parts, (*at, 0), rot)
+
+
+# -- the ferry ---------------------------------------------------------------------------------------------------------------
+
+
+def deck_mat(seed, wet=0.6, wear=0.9, grime=0.9, axis='y', board=0.2):
+    return mats.planks(board=board, axis=axis, color='silt', wear=wear, grime=grime, wet=wet, seed=seed, space='object', edge=0.01)
+
+
+def ramp(L, W, seed, mat, torn=0.0):
+    """A hinged car ramp: boards across, two runners underneath, a lifting chain eye on each side. Built from the hinge out along +x."""
+    rng = np.random.default_rng(seed)
+    nb = int(L / 0.2)
+    parts = []
+    for i in range(nb):
+        if rng.random() < torn:
+            continue
+        parts.append(model.box((0.19, W, 0.06), wood(seed + i, 0.7, 0.9, 0.9, 'silt', 'y'), (0.1 + i * 0.2, rng.normal(0, 0.015), 0.0), rng.normal(0, 0.8), 0.006))
+    for sy in (-1, 1):
+        parts.append(model.box((L, 0.12, 0.14), rust(seed + 3, 0.0, 0.5), (L / 2, sy * (W / 2 - 0.08), -0.1), 0, 0.01))
+        parts.append(model.box((0.12, 0.12, 0.1), rust(seed + 4, 0.0, 0.5), (L - 0.08, sy * (W / 2 - 0.08), 0.02), 0, 0.01))
+    parts.append(model.box((0.1, W, 0.08), rust(seed + 5, 0.0, 0.4), (0.0, 0, 0.0), 0, 0.01))
+    return model.group(parts, (0, 0, 0), 0)
+
+
+@prop
+def ferry(at=(0, 0), rot=0, seed=0, variant=0, w=9.0, h=5.0, **_):
+    """The beached chain ferry, the biggest model on the map. Long axis along +x: a plank car deck some boards of which have rotted
+    through, a hull of rusted plate with holes in it, bulwarks, a raised ramp at -x and a dropped one at +x, the wheelhouse with its
+    flat roof peeled back and the skylight smashed, the chain drum, the chain itself running off into the mud at both ends, a tarp
+    over crates, rope, bollards, a weed line round the waterline and a slight list. 9 x 5 m."""
+    rng = np.random.default_rng(seed)
+    HL, HW, DZ = 6.2, 4.3, 0.8
+    parts = []
+    # the mud it lies in
+    parts.append(mud((9.3, 5.3), seed + 9, 0.14, 40))
+    plate = iron('bottle', seed, 0.8, 0.9, 0.7, 0.8, 0.3)
+    plate_b = iron('bottle', seed + 7, 0.6, 0.8, 0.6, 0.9, 0.25)
+    bare = rust(seed + 2, 0.0, 0.6)
+    dark = _keyed('ferryhold', lambda: mats.custom('ferryhold', lambda g: Surf(shade(PAL['soot'], 1.0) * (0.6 + g.noise(g.p, 6, 4) * 0.6), 0.0, 0.45), grime=0.5, wet=0.8, seed=seed, space='object'))
+    # the hold: dark water under the deck with the cross beams showing
+    parts.append(model.grid((HL - 0.2, HW - 0.2), lambda x, y: 0.2 + (fields.noise(x, y, 3, 2, seed) - 0.5) * 0.02, water(seed, 0.5, 0.5), 28, (0, 0, 0)))
+    for i in range(7):
+        x = -2.7 + i * 0.9
+        parts.append(model.box((0.18, HW - 0.3, 0.2), wood(seed + i, 0.9, 0.9, 0.9, 'silt', 'y'), (x + rng.normal(0, 0.02), 0, DZ - 0.28), 0, 0.012))
+    # the deck: boards across the hull, missing in runs where the water got at them
+    dm = deck_mat(seed)
+    nb = int(round(HL / 0.2))
+
+    def deck_z(x, y):
+        return DZ + (fields.noise(x, y, 5, 3, seed + 4) - 0.5) * 0.04 - (np.abs(y) > 1.9) * 0.0 + 0.012 * np.sin(np.floor((x + HL / 2) / 0.2) * 7.3)
+
+    def deck_in(x, y):
+        bi = np.floor((x + HL / 2) / 0.2 + 1e-6)
+        rr = (np.sin(bi * 12.9898 + seed * 3.7) * 43758.5453) % 1.0
+        rr2 = (np.sin(bi * 78.233 + seed * 1.3) * 12345.678) % 1.0
+        gone = (fields.noise(x * 0.2 + rr * 8, y, 1.0, 3, seed + 11) > 0.72 - 0.15 * rr2) & (rr > 0.45)
+        left = (x > -0.4 - 0.2 * rr2) & (x < 0.5) & (y > -1.0)                                  # the drum pit keeps its boards off
+        return ~gone | left
+    parts.append(model.grid((HL, HW - 0.35), deck_z, dm, 5, (0, 0, 0), smooth=30, inside=deck_in))
+    # hull plate and bulwark
+    for sy in (-1, 1):
+        x = -HL / 2
+        i = 0
+        while x < HL / 2 - 0.05:
+            ln = min(rng.uniform(0.9, 1.5), HL / 2 - x)
+            top = 1.35 + rng.normal(0, 0.03) if rng.random() > 0.22 else rng.uniform(0.7, 1.0)
+            if rng.random() < 0.1:
+                top = 0.35
+            m = plate if rng.random() < 0.7 else plate_b
+            parts.append(model.box((ln - 0.015, 0.11, top), m, (x + ln / 2, sy * (HW / 2 - 0.05) + rng.normal(0, 0.012), 0.0), rng.normal(0, 0.5), 0.012))
+            if top > 1.1:                                                                       # the rolled top edge
+                parts.append(model.box((ln - 0.015, 0.2, 0.06), bare, (x + ln / 2, sy * (HW / 2 - 0.1), top), 0, 0.02))
+            x += ln
+            i += 1
+        parts.append(model.nails([(xx, sy * (HW / 2 - 0.1)) for xx in np.arange(-HL / 2 + 0.2, HL / 2, 0.22)], rust(seed + 9, 0.0, 0.5), 0.018, 1.41))
+        parts.append(model.box((HL, 0.1, 0.14), bare, (0, sy * (HW / 2 - 0.22), DZ - 0.12), 0, 0.01))        # deck stringer
+    for sx in (-1, 1):                                                                           # the end bulkheads, low, with the chain gap
+        for sy in (-1, 1):
+            parts.append(model.box((0.12, HW / 2 - 0.55, 0.55), plate, (sx * (HL / 2 - 0.05), sy * (HW / 4 + 0.28), 0.0), 0, 0.012))
+    # holes through the plate: dark patches with torn lips
+    for sy in (-1, 1):
+        for _ in range(2):
+            hx = rng.uniform(-2.6, 2.6)
+            parts.append(model.box((rng.uniform(0.3, 0.6), 0.02, rng.uniform(0.2, 0.35)), dark, (hx, sy * (HW / 2 + 0.002), rng.uniform(0.25, 0.7)), rng.normal(0, 8), 0.0))
+    # ramps
+    lowered = ramp(1.4, HW - 0.6, seed + 20, None, 0.12)
+    lowered.location = (HL / 2, 0, DZ)
+    lowered.rotation_euler = (0, math.radians(27.0), 0)
+    parts.append(lowered)
+    raised = ramp(1.4, HW - 0.6, seed + 30, None, 0.05)
+    raised.location = (-HL / 2, 0, DZ)
+    raised.rotation_euler = (0, math.radians(64.0), math.radians(180.0))
+    parts.append(raised)
+    for sy in (-1, 1):                                                                           # the slack chains holding the raised ramp
+        parts += chain_path([(-HL / 2 - 0.25, sy * (HW / 2 - 0.5), 1.8), (-HL / 2 + 0.3, sy * (HW / 2 - 0.45), 1.3), (-HL / 2 + 0.4, sy * (HW / 2 - 0.5), 1.45)], 0.1, bare, seed, 0.011)
+    # the wheelhouse
+    wx0, wx1, wy0, wy1 = -2.55, -0.2, 0.55, 2.0
+    wall_h = 1.9
+    wc = painted('bottle', seed + 40, 0.9, 0.9, 0.4, 0.6, 0.55)
+    cx, cy, ww, wd = (wx0 + wx1) / 2, (wy0 + wy1) / 2, wx1 - wx0, wy1 - wy0
+    t = 0.09
+    walls = [((ww, t), (cx, wy0 + t / 2), wall_h, None), ((ww, t), (cx, wy1 - t / 2), wall_h, None),
+             ((t, wd - 2 * t), (wx0 + t / 2, cy), wall_h, None), ((t, wd - 2 * t), (wx1 - t / 2, cy), wall_h, None)]
+    for (sz, pos, hh, _) in walls:
+        parts.append(model.box((sz[0], sz[1], hh), wc, (pos[0], pos[1], DZ), 0, 0.012))
+    # a dark door and the broken window on the side you see, as black quads on the wall tops are invisible from above, so show the roof
+    roof_z = DZ + wall_h + 0.05
+    sky = (cx + 0.35, cy - 0.1, 0.9, 0.62)                                                      # centre x, y, size x, y
+
+    def roof_z_fn(x, y):
+        return roof_z + 0.05 * (1 - ((x / (ww / 2 + 0.2)) ** 2)) * 0.0 - 0.05 * np.exp(-(((x - 0.1) / 0.8) ** 2 + ((y) / 0.5) ** 2)) + (fields.noise(x, y, 3, 3, seed + 41) - 0.5) * 0.03
+
+    def roof_in(x, y):
+        xx, yy = x + cx, y + cy
+        hole = (np.abs(xx - sky[0]) < sky[2] / 2) & (np.abs(yy - sky[1]) < sky[3] / 2)
+        peel = (xx - (wx1 + 0.15) > -0.0) & False
+        corner = ((xx - wx0 - 0.15) + (yy - wy1 + 0.15) * 0.0 < 0.55 - 0.9 * np.maximum(0, (yy - (wy1 - 0.9)))) & (yy > wy1 - 0.9) & (xx < wx0 + 0.75)
+        edge = fields.noise(xx * 1.0, yy, 5, 3, seed + 43) > 0.9
+        return ~hole & ~corner & ~edge
+    rm = _keyed(f'ferryroof|{seed}', lambda: mats.custom('ferryroof', lambda g: Surf(
+        g.mix(shade(PAL['tarmac'], 0.8), shade(PAL['pewter'], 0.45), g.step(g.noise(g.p, 3, 5), 0.55, 0.9) * 0.55) * (0.75 + g.noise(g.p, 26, 3) * 0.5)
+        + g.step(g.noise(g.p, 9, 4), 0.62, 0.9) * 0.0, g.noise(g.p, 24, 3) * 0.006 - g.step((g.local.y * 1.5).frac(), 0.9, 0.97) * 0.006, 0.42, under=shade(PAL['rust_dark'], 0.6)), grime=0.5, wet=0.5, seed=seed, space='object'))
+    parts.append(model.grid((ww + 0.45, wd + 0.45), lambda x, y: roof_z_fn(x + cx, y + cy), rm, 20, (cx, cy, 0), inside=roof_in))
+    for sy in (-1, 1):                                                                           # the upstand round the roof
+        parts.append(model.box((ww + 0.4, 0.07, 0.12), bare, (cx, cy + sy * (wd / 2 + 0.2), roof_z), 0, 0.012))
+    parts.append(model.box((0.07, wd + 0.4, 0.12), bare, (wx1 + 0.2, cy, roof_z), 0, 0.012))
+    # inside the peeled corner and the skylight: dark room, rafters
+    parts.append(model.box((ww, wd, 0.02), dark, (cx, cy, roof_z - 0.3), 0, 0.0))
+    for k in range(5):
+        parts.append(model.box((0.07, wd + 0.2, 0.1), wood(seed + k, 0.8, 0.9, 0.9, 'silt', 'y'), (wx0 + 0.3 + k * 0.5, cy, roof_z - 0.12), 0, 0.01))
+    gl = mats.glass(dirt=0.6, seed=seed, space='object') if hasattr(mats, 'glass') else None
+    gm = _keyed('ferryglass', lambda: mats.custom('ferryglass', lambda g: Surf(g.mix(shade(PAL['eel'], 0.7), shade(PAL['pewter'], 0.55), g.noise(g.p, 3, 4)), 0.0, 0.1, 0.0), grime=0.1, wet=0.3, seed=seed, space='object'))
+    for poly in model.shatter((sky[0] - sky[2] / 2 - 0.1, sky[1] - sky[3] / 2 - 0.1, sky[0] + sky[2] / 2 + 0.1, sky[1] + sky[3] / 2 + 0.1), 11, seed + 3, 0.03)[:8]:
+        c = np.mean(poly, axis=0)
+        if rng.random() < 0.55:
+            parts.append(model.slab([(p[0], p[1]) for p in poly], gm, roof_z + 0.0, roof_z + 0.012, 0.002))
+        else:
+            parts.append(model.slab([(p[0], p[1]) for p in poly], gm, roof_z - 0.25, roof_z - 0.24, 0.002))
+    parts.append(model.cylinder(0.075, 0.9, bare, (wx1 - 0.35, wy0 + 0.35, roof_z), segments=14))                # the stovepipe
+    parts.append(model.cylinder(0.13, 0.04, bare, (wx1 - 0.35, wy0 + 0.35, roof_z + 0.88), segments=16))
+    # the chain drum, the gear and the hand wheel
+    drum = rust(seed + 50, 0.0, 0.7)
+    for sy in (-1, 1):
+        d = model.cylinder(0.3, 0.12, drum, (0.15, sy * 0.28, DZ + 0.36), 0, segments=28, bevel=0.01)
+        d.rotation_euler = (math.radians(90), 0, 0)
+        parts.append(d)
+    ax = model.cylinder(0.06, 0.95, bare, (0.15, 0, DZ + 0.36), segments=12)
+    ax.rotation_euler = (math.radians(90), 0, 0)
+    ax.location = (0.15, -0.475, DZ + 0.36)
+    parts.append(ax)
+    gear = model.cylinder(0.45, 0.06, iron('painted' if False else 'bottle', seed + 52, 0.7, 0.8), (0.15, 0.62, DZ + 0.36), segments=40, bevel=0.01)
+    gear.rotation_euler = (math.radians(90), 0, 0)
+    parts.append(gear)
+    parts.append(model.cylinder(0.18, 0.06, bare, (0.15, 0.66, DZ + 0.36), segments=16, bevel=0.01))
+    parts[-1].rotation_euler = (math.radians(90), 0, 0)
+    for sy in (-1, 1):
+        parts.append(model.box((0.1, 0.1, 0.8), rust(seed + 53, 0.0, 0.6), (0.15 - 0.28, sy * 0.74, DZ), 0, 0.01))     # frame legs
+        parts.append(model.box((0.1, 0.1, 0.8), rust(seed + 53, 0.0, 0.6), (0.15 + 0.28, sy * 0.74, DZ), 0, 0.01))
+    parts.append(model.tube([(0.15, 0.7, DZ + 0.36), (0.55, 1.05, DZ + 0.62)], 0.022, bare, per=0, sides=7))          # the hand crank
+    parts.append(model.cylinder(0.03, 0.24, wood(seed, 0.2, 0.8, 0.5, 'plank', 'x'), (0.55, 1.05, DZ + 0.55), segments=8))
+    # the chain, off both ends into the mud
+    cm = rust(seed + 60, 0.0, 0.85)
+    parts += chain_path([(-HL / 2 - 1.5, 0.35, 0.03), (-HL / 2 - 0.4, 0.15, 0.08), (-HL / 2 + 0.2, 0.0, DZ + 0.12), (-0.1, 0.0, DZ + 0.12), (0.15, 0.0, DZ + 0.66)], 0.13, cm, seed, 0.014)
+    parts += chain_path([(0.15, 0.0, DZ + 0.06), (HL / 2 - 0.1, 0.0, DZ + 0.12), (HL / 2 + 0.7, -0.1, DZ - 0.55), (HL / 2 + 1.4, 0.3, 0.04), (HL / 2 + 2.0, 0.45, 0.03)], 0.13, cm, seed + 1, 0.014)
+    for sx in (-1, 1):                                                                           # fairleads
+        parts.append(model.box((0.3, 0.38, 0.2), rust(seed + 61, 0.0, 0.6), (sx * (HL / 2 - 0.2), 0, DZ), 0, 0.02))
+    # bollards, crates, the tarp, a coil of rope
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            parts.append(model.cylinder(0.09, 0.34, rust(seed + 62, 0.0, 0.6), (sx * (HL / 2 - 0.45), sy * (HW / 2 - 0.5), DZ), segments=14))
+            parts.append(model.cylinder(0.13, 0.05, rust(seed + 62, 0.0, 0.6), (sx * (HL / 2 - 0.45), sy * (HW / 2 - 0.5), DZ + 0.32), segments=14, bevel=0.015))
+    crate_w = wood(seed + 70, 0.5, 0.9, 0.9, 'silt', 'x')
+    parts.append(model.box((0.95, 0.85, 0.55), crate_w, (1.95, -1.25, DZ), 6, 0.015))
+    parts.append(model.box((0.7, 0.6, 0.4), crate_w, (1.9, -1.25, DZ + 0.55), 20, 0.015))
+    tx, ty = 1.95, -1.25
+
+    def under(x, y):
+        a = np.where((np.abs(x + 0.05) < 0.5) & (np.abs(y) < 0.44), 0.55, 0.0)
+        b = np.where((np.abs(x) < 0.36) & (np.abs(y) < 0.32), 0.95, 0.0)
+        return np.maximum(a, b)
+    parts.append(model.drape((1.7, 1.5), under, mats.canvas(wear=0.7, grime=0.8, wet=0.5, seed=seed, space='object'), 0.04, 3.5, 40, seed + 71, 0.16, (tx, ty, DZ), 14))
+    cm_rope = rope_mat(seed, 0.7)
+    for k in range(4):
+        parts.append(model.tube([(math.cos(t) * (0.24 + 0.03 * k), math.sin(t) * (0.24 + 0.03 * k) * 0.9, 0.0) for t in np.linspace(0, 2 * math.pi, 18)] + [(0.24 + 0.03 * k, 0, 0)],
+                                0.03, cm_rope, per=0, sides=6, at=(2.35, 1.35, DZ + 0.03 + 0.05 * k)))
+    # a bucket and a gas can for the story
+    parts.append(model.cylinder(0.14, 0.26, iron('bottle', seed + 80, 0.7, 0.8, 0.5, 0.8, 0.3), (-0.6, -1.5, DZ), segments=18))
+    parts.append(model.cylinder(0.12, 0.004, water(seed, 0.3, 0.5), (-0.6, -1.5, DZ + 0.23), segments=18, bevel=0.001))
+    # the weed line and the mud lip
+    for sy in (-1, 1):
+        for x in np.linspace(-HL / 2, HL / 2, 14):
+            parts.append(streamers(rng, (x + rng.normal(0, 0.15), sy * (HW / 2 + 0.12)), 2, 0.6, weed(seed + int(x * 10)), 0.25, 0.08))
+    for sx in (-1, 1):
+        parts.append(streamers(rng, (sx * (HL / 2 + 0.4), rng.normal(0, 0.8)), 4, 0.7, weed(seed + 3), 0.1, 0.5))
+    g = model.group(parts, (*at, 0), rot)
+    g.rotation_euler = (math.radians(1.4), math.radians(-0.9), math.radians(rot))
+    return g

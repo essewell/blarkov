@@ -110,7 +110,7 @@ def tinplate(seed=0):
     def build(g):
         k = g.part
         n = g.noise(g.p, 30, 3)
-        c = g.mix(shade(PAL['pewter'], 0.5), shade(PAL['pewter'], 0.95), n * 0.5 + k * 0.5)
+        c = g.mix(shade(PAL['pewter'], 0.34), shade(PAL['pewter'], 0.72), n * 0.5 + k * 0.5)
         pit = g.step(g.noise(g.p, 40, 4) + k * 0.35, 1.0, 1.3)
         c = g.mix(c, shade(PAL['oxide'], 0.85), pit * 0.75)
         return Surf(c, n * 0.001, g.mix(0.6, 0.2, pit), 0.7, under=shade(PAL['pewter'], 1.2), under_gloss=0.5)
@@ -126,6 +126,28 @@ def cardboard(tone=0.5, seed=0):
         c = g.mix(c, shade(PAL['soot'], 1.3), stripe * 0.25)
         return Surf(c, g.noise(g.p, 90, 2) * 0.002, 0.18)
     return _mat(f'card{tone}', build, seed=seed, grime=0.5, wet=0.3)
+
+
+def muslin_mat(frost=0.4, seed=0):
+    """Wrapped fish and carcass cloth: grey-white, damp, stained brown where it has bled through, rimed on top."""
+    def build(g):
+        n = g.noise(g.p, 14, 4)
+        c = g.mix(shade(PAL['chalk'], 0.55), shade(PAL['pewter'], 0.9), n)
+        c = g.mix(c, shade(PAL['rust_dark'], 0.9), g.step(g.noise(g.p, 4, 5), 0.66, 0.9) * 0.5)
+        c = g.mix(c, shade(PAL['chalk'], 0.75), g.step(g.up, 0.6, 0.95) * g.step(g.noise(g.p, 9, 4), 0.3, 0.7) * frost)
+        return Surf(c, g.noise(g.p, 70, 2) * 0.003, 0.2)
+    return _mat(f'muslin{frost}', build, seed=seed, grime=0.4, wet=0.2)
+
+
+def slat_wood(seed=0):
+    """Timber that has been wet every day for years: grey-brown, black at the grain and the joints, never orange."""
+    def build(g):
+        n, f = g.noise(g.p, 8, 4), g.noise(g.p, 60, 2)
+        c = g.mix(shade(PAL['plank'], 0.5), shade(PAL['silt'], 0.62), n)
+        c = g.mix(c, shade(PAL['soot'], 1.4), g.step(g.noise(g.p, 3, 5), 0.5, 0.85) * 0.5)
+        c = c * (0.85 + f * 0.3)
+        return Surf(c, f * 0.003, 0.3)
+    return _mat('slat_wood', build, seed=seed, wear=0.5, grime=0.8, wet=0.5)
 
 
 def apron_mat(seed=0):
@@ -166,16 +188,20 @@ def fish_skin(seed=0):
     return _mat('fish_skin', build, seed=seed, wear=0.0, grime=0.15, wet=0.4)
 
 
-def wet_film(tone=0.75, tint='eel', seed=0):
+def wet_film(tone=0.75, tint='eel', seed=0, frost=False):
     """A thin wet patch on the floor: darker than the concrete, glossy, with a low frost-white rim where it dips under the floor."""
     def build(g):
         z = g.local.z
         c = mats.concrete.surf(g, crack=0.2, stain=0.6).color
         c = g.mix(shade(PAL[tint], 0.9), c * tone, g.noise(g.p, 3, 4) * 0.5 + 0.2)
         rim = g.step(z, 0.0035, 0.0005)
-        c = g.mix(c, shade(PAL['chalk'], 0.6), rim * g.step(g.noise(g.p, 40, 3), 0.35, 0.7) * 0.8)
+        if frost:
+            c = g.mix(c, shade(PAL['chalk'], 0.6), rim * g.step(g.noise(g.p, 40, 3), 0.35, 0.7) * 0.8)
+        else:
+            c = g.mix(c, shade(PAL['soot'], 1.1), rim * 0.45)
+        c = c * g.mix(1.0, 0.8, g.step(g.noise(g.p, 2.2, 4), 0.55, 0.8))
         return Surf(c, g.noise(g.p, 10, 3) * 0.003, g.mix(0.9, 0.3, rim))
-    return _mat(f'wet_film_{tint}_{tone}', build, seed=seed, space='object')
+    return _mat(f'wet_film_{tint}_{tone}_{frost}', build, seed=seed, space='object')
 
 
 # -- small shared parts ----------------------------------------------------------------------------------------------------
@@ -435,6 +461,15 @@ def _fish(length, mat, at, rot, rng, eye=True, fat=1.0):
     return model.group(parts, (at[0], at[1], at[2]), (rng.uniform(-6, 6), rng.uniform(-6, 6), rot), name='fish')
 
 
+def _bundle(length, mat, at, rot, rng, r=0.085):
+    """A fish wrapped in muslin and tied at both ends, lying along its own x."""
+    u = np.linspace(0, 1, 9)
+    rad = np.array([0.18, 0.7, 0.95, 1.0, 1.0, 0.96, 0.85, 0.55, 0.16]) * r
+    path = [(length * (t - 0.5), 0, r * 0.9) for t in u]
+    body = model.loft(path, np.column_stack([rad, rad * 0.9]), mat, sides=10, smooth=60, name='bundle')
+    return model.group([body], at, (rng.uniform(-4, 4), rng.uniform(-4, 4), rot), name='bundle')
+
+
 def _tin_obj(mat, lying=False, segments=14):
     p = [(0, 0), (0.036, 0), (0.04, 0.004), (0.04, 0.092), (0.043, 0.094), (0.043, 0.1), (0.036, 0.102), (0.034, 0.096), (0, 0.096)]
     if lying:
@@ -460,7 +495,7 @@ def gutting_table(at=(0, 0), rot=0, seed=0, variant=0, w=5.0, h=1.0, height=0.9,
     v = variant % 2
     zinc = mats.galvanised(rust=0.25, wear=0.45, grime=0.75, wet=0.55, seed=seed % 4)
     wood = mats.planks(board=None, wear=0.5, grime=0.7, wet=0.5, seed=seed % 4)
-    board_m = mats.worn_wood(wear=0.7, grime=0.8, wet=0.5, seed=seed % 5)
+    board_m = slat_wood(seed % 3)
     dark = mats.rusted_steel(clean=0.1, wear=0.3, grime=0.6, wet=0.4)
     steel = mats.painted_steel(color='steel', rust=0.5, fade=0.6, wear=0.5, grime=0.5, seed=seed % 3)
     knife = mats.gunmetal(wear=0.6, grime=0.3)
@@ -542,7 +577,7 @@ def conveyor(at=(0, 0), rot=0, seed=0, variant=0, w=6.0, h=1.0, height=0.9, **_)
     steel = mats.painted_steel(color='bottle', rust=0.5, fade=0.6, wear=0.55, grime=0.6, seed=seed % 3)
     dark = mats.rusted_steel(clean=0.1, wear=0.3, grime=0.6)
     chain = mats.rusted_steel(clean=0.3, wear=0.2, grime=0.7, wet=0.3)
-    wood = mats.planks(board=None, wear=0.5, grime=0.7, wet=0.35, seed=seed % 4)
+    wood = slat_wood(seed % 3)
     rubber = mats.rubber(wear=0.4, grime=0.8, wet=0.3, seed=seed % 3)
     brass = mats.brass(wear=0.6, grime=0.7)
     zb = 0.82
@@ -621,7 +656,7 @@ def seaming_press(at=(0, 0), rot=0, seed=0, variant=0, w=2.0, h=1.0, height=1.5,
     """Cast-iron fly press for closing tins: a C-frame arm on a bed, a screw with its balled bar across the top, a tin under the die,
     a stool with the pile of lids, and black oil that has run down the column onto the floor."""
     rng = np.random.default_rng(seed)
-    iron = mats.painted_steel(color='soot', rust=0.3, fade=0.4, wear=0.5, grime=0.8, wet=0.55, seed=seed % 3)
+    iron = mats.painted_steel(color='steel', rust=0.5, fade=0.7, wear=0.6, grime=0.9, wet=0.55, seed=seed % 3)
     rust = mats.rusted_steel(clean=0.15, wear=0.3, grime=0.7, wet=0.3)
     bright = mats.gunmetal(wear=0.7, grime=0.3)
     wood = mats.planks(board=None, wear=0.5, grime=0.8, wet=0.3, seed=2)
@@ -886,7 +921,7 @@ def cold_rack(at=(0, 0), rot=0, seed=0, variant=0, w=4.0, h=1.0, height=2.3, **_
     steel = frosted('paint', 0.3, 0.6, 0.8, 0.2, seed % 3, color='steel', rust=0.8)
     wood = frosted('wood', 0.3, 0.6, 0.9, 0.3, seed % 3)
     sack_m = frosted('canvas', 0.2, 0.4, 0.95, 0.3, seed % 3)
-    muslin = frosted('canvas', 0.35, 0.3, 0.6, 0.2, 1)
+    muslin = muslin_mat(0.5, 1)
     cn = max(2, int(round(w / 1.0)) + 1)
     xs = np.linspace(-w / 2 + 0.04, w / 2 - 0.04, cn)
     hy = h / 2 - 0.04
@@ -924,7 +959,7 @@ def cold_rack(at=(0, 0), rot=0, seed=0, variant=0, w=4.0, h=1.0, height=2.3, **_
             x += 0.58
         elif kind in ('fish', 'fish2'):
             for j in range(1 + (kind == 'fish2')):
-                f = _fish(0.62, muslin, (x, y + (j - 0.2 * (kind == 'fish2')) * 0.2, ztop + 0.11), 90 + rng.normal(0, 5), rng, eye=False, fat=2.3)
+                f = _bundle(0.62, muslin, (x, y + (j - 0.2 * (kind == 'fish2')) * 0.2, ztop + 0.01), 90 + rng.normal(0, 5), rng)
                 loose.append(f)
             x += 0.5
         elif kind == 'crate':
@@ -942,7 +977,7 @@ def hook_rail(at=(0, 0), rot=0, seed=0, variant=0, w=4.0, h=1.0, height=2.0, **_
     steel = frosted('paint', 0.8, 0.5, 0.5, 0.3, seed % 3, color='steel', rust=0.6)
     rustm = mats.rusted_steel(clean=0.2, wear=0.4, grime=0.7, wet=0.4)
     tray = frosted('galv', 0.5, 0.5, 0.8, 0.5, seed % 3)
-    muslin = frosted('canvas', 0.9, 0.3, 0.55, 0.3, 2)
+    muslin = muslin_mat(0.8, 2)
     iced = ice(seed % 3)
     zr = 2.0
     L = w - 0.3
@@ -1121,7 +1156,7 @@ def frost_melt(at=(0, 0), rot=0, seed=0, variant=0, w=2.4, h=1.6, height=0.02, *
     """The wet film a cold store leaves on its floor under the racks: dark, thin, glossy, white at the rim where it has frozen,
     with a few flakes of ice lying in it."""
     rng = np.random.default_rng(seed)
-    parts = [_film(w * 0.94, h * 0.9, wet_film(0.6, 'eel', 4), seed, (0, 0), rng.uniform(0, 30), 0.9, 0.005, 30)]
+    parts = [_film(w * 0.94, h * 0.9, wet_film(0.6, 'eel', 4, True), seed, (0, 0), rng.uniform(0, 30), 0.9, 0.005, 30)]
     pts = np.array([(rng.uniform(-w / 2.6, w / 2.6), rng.uniform(-h / 2.6, h / 2.6), 0.0) for _ in range(9)])
     parts.append(model.scatter([model.pebble(0.035, ice(1), 3, 0.35), model.pebble(0.025, ice(1), 4, 0.35)], pts, seed, (0.6, 1.3), 360, 4, name='flakes'))
     return _out(parts, at, rot)

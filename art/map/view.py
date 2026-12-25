@@ -36,19 +36,45 @@ def crop(bake, layer, rect, out):
         img.save(f'{out}.{k}.png')
 
 
+def tint_water(m, sc, rect):
+    """What the renderer's chunk shader does to the baked picture where the map has water (render/Shaders.kt CHUNK_F), so the
+    preview shows the river as the game will. The tile mask is blurred like MapField does; the noise is only similar."""
+    from scipy import ndimage
+    H, W = sc.albedo.shape[:2]
+    ys = np.clip(np.floor(rect[1] + (np.arange(H) + 0.5) / sc.ppt).astype(int), 0, m.h - 1)
+    xs = np.clip(np.floor(rect[0] + (np.arange(W) + 0.5) / sc.ppt).astype(int), 0, m.w - 1)
+    mask = md.box_blur(m.water_tile[ys[:, None], xs[None, :]].astype(np.float32), round(5 / 16 * sc.ppt), 2)
+    rng = np.random.default_rng(5)
+    w2 = ndimage.gaussian_filter(rng.random((H, W)), sc.ppt * 0.5, mode='wrap')
+    w2 = (w2 - w2.mean()) / (w2.std() * 5.0)                       # about +-0.5 like the shader's noise texture
+    ragged = mask + w2 * 0.35
+    smooth = lambda x, lo, hi: (lambda t: t * t * (3 - 2 * t))(np.clip((x - lo) / (hi - lo), 0, 1))
+    deep, wet = smooth(ragged, 0.35, 0.95), smooth(ragged, 0.18, 0.42)
+    river = np.array([0.028, 0.058, 0.053])
+    alb = sc.albedo * (1 - 0.45 * wet)[..., None]
+    sc.albedo[:] = alb * (1 - deep * 0.88)[..., None] + river * (deep * 0.88)[..., None]
+    sc.surf[..., 2] = sc.surf[..., 2] * (1 - wet) + 0.93 * wet
+
+
 def build(args):
     m = md.Map()
-    cx, cy = (float(v) for v in args.center.split(','))
-    h = 13.0
-    w = round(2400 / 1080 * h * 83) / 83
-    rect = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
-    # whole-pixel crop so the scene and the picture agree
-    rect = (np.floor(rect[0] * PPT) / PPT, np.floor(rect[1] * PPT) / PPT, 0, 0)
-    rect = (rect[0], rect[1], rect[0] + round(w * PPT) / PPT, rect[1] + round(h * PPT) / PPT)
-    w, h = rect[2] - rect[0], rect[3] - rect[1]
     bake = Path(args.bake)
-    crop(bake, 'ground', rect, ROOT / 'art-build' / 'view' / 'ground')
-    sc = preview.Scene(w, h, preview.GAME_PPT, ground=ROOT / 'art-build' / 'view' / 'ground')
+    if args.rect:                                   # a rectangle baked in one go (bake.py --rect ... --name NAME)
+        rect = tuple(float(v) for v in args.rect.split(','))
+        w, h = rect[2] - rect[0], rect[3] - rect[1]
+        ground = bake / 'ground' / args.name
+    else:
+        cx, cy = (float(v) for v in args.center.split(','))
+        h = 13.0
+        w = round(2400 / 1080 * h * 83) / 83
+        rect = (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+        # whole-pixel crop so the scene and the picture agree
+        rect = (np.floor(rect[0] * PPT) / PPT, np.floor(rect[1] * PPT) / PPT, 0, 0)
+        rect = (rect[0], rect[1], rect[0] + round(w * PPT) / PPT, rect[1] + round(h * PPT) / PPT)
+        w, h = rect[2] - rect[0], rect[3] - rect[1]
+        crop(bake, 'ground', rect, ROOT / 'art-build' / 'view' / 'ground')
+        ground = ROOT / 'art-build' / 'view' / 'ground'
+    sc = preview.Scene(w, h, preview.GAME_PPT, ground=ground)
     X = lambda x: x - rect[0]
     Y = lambda y: y - rect[1]
     # wall heights, so walls shade their surroundings
@@ -79,6 +105,8 @@ def build(args):
                 trees.append((tx + 0.5 + jx, ty + 0.5 + jy, t, md.seed_at(tx, ty, 5)))
     lamps = [(l['x'] - (rect[0] + w / 2), l['y'] - (rect[1] + h / 2), 1.2) for l in m.lights if
              not l['needsPower'] and rect[0] - 6 < l['x'] < rect[2] + 6 and rect[1] - 6 < l['y'] < rect[3] + 6]
+    if not args.no_water:
+        tint_water(m, sc, rect)
     return m, sc, rect, trees, lamps
 
 
@@ -86,7 +114,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--center', default='22.5,7')
     ap.add_argument('--mood', default='lowtide')
+    ap.add_argument('--rect', default=None, help='x0,y0,x1,y1 tiles of a rectangle baked with bake.py --rect')
+    ap.add_argument('--name', default='rect', help='name given to bake.py --name')
     ap.add_argument('--roof', action='store_true')
+    ap.add_argument('--no-water', action='store_true', help='do not tint the water as the renderer will')
     ap.add_argument('--bake', default=str(ROOT / 'art-build' / 'map'))
     ap.add_argument('-o', '--out', default=str(ROOT / 'art-build' / 'view.png'))
     a = ap.parse_args()

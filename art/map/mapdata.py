@@ -4,6 +4,7 @@ Coordinates. The game's y runs DOWN the screen, Blender's runs UP, so a game poi
 Everything in this file works in GAME tiles, with row 0 at the top. Use `blender_area` and `bpoint` at the border.
 Needs numpy and lib.fields (for noise), so it runs inside Blender.
 """
+import heapq
 import json
 import math
 from pathlib import Path
@@ -58,6 +59,38 @@ def box_blur(a, r, times=3):
     return a
 
 
+def distance(mask, res):
+    """Distance in tiles from every pixel to the nearest True pixel of `mask` (res pixels per tile), by a chamfer sweep.
+    Accurate to about 4%, which is plenty for shore bands. Pixels far from any True one get a large number."""
+    big = 1e4
+    d = np.where(mask, 0.0, big).astype(np.float64)
+    h, w = d.shape
+    ix = np.arange(w, dtype=np.float64)
+    r2 = math.sqrt(2.0)
+
+    def along(row, step):
+        # propagate the minimum along the row: row[x] = min(row[x], row[x - 1] + 1)
+        e = row - ix * step
+        return np.minimum.accumulate(e) + ix * step
+
+    for y in range(h):                                                  # top to bottom, left to right and back
+        if y:
+            up = d[y - 1]
+            d[y] = np.minimum(d[y], up + 1)
+            d[y, 1:] = np.minimum(d[y, 1:], up[:-1] + r2)
+            d[y, :-1] = np.minimum(d[y, :-1], up[1:] + r2)
+        d[y] = along(d[y], 1.0)
+        d[y] = along(d[y][::-1], 1.0)[::-1]
+    for y in range(h - 2, -1, -1):                                      # bottom to top
+        dn = d[y + 1]
+        d[y] = np.minimum(d[y], dn + 1)
+        d[y, 1:] = np.minimum(d[y, 1:], dn[:-1] + r2)
+        d[y, :-1] = np.minimum(d[y, :-1], dn[1:] + r2)
+        d[y] = along(d[y], 1.0)
+        d[y] = along(d[y][::-1], 1.0)[::-1]
+    return (d / res).astype(np.float32)
+
+
 def sample(arr, x, y, x0, y0, res):
     """Bilinear lookup in a field whose top-left is game (x0, y0) and which has `res` pixels per tile."""
     fx, fy = (np.asarray(x, float) - x0) * res - 0.5, (np.asarray(y, float) - y0) * res - 0.5
@@ -79,6 +112,7 @@ class Map:
         self.containers, self.props, self.lights = d['containers'], d['props'], d['lights']
         self.roofs, self.areas, self.extracts = d['roofs'], d['areas'], d['extracts']
         self.base = self._resolve_base()
+        self.water_tile = np.array([[c == 'i' for c in r] for r in self.rows])
 
     # -- tiles ------------------------------------------------------------------
     def tile(self, x, y):
@@ -191,4 +225,212 @@ class Map:
         for k in CLASSES:
             total = total + fields[k]
             out[k] = np.clip(fields[k] / np.maximum(total, 1e-6), 0, 1).astype(np.float32)
+        return out
+
+    # -- water --------------------------------------------------------------------------------------------------------
+    def water_bodies(self):
+        """Connected bodies of WATER tiles: [{'tiles': [(x, y)], 'flow': (fx, fy), 'id': n}] with `flow` the unit direction
+        the current runs along the body's long axis (south or east). Cached."""
+        if hasattr(self, '_bodies'):
+            return self._bodies
+        seen, out = set(), []
+        for y in range(self.h):
+            for x in range(self.w):
+                if self.rows[y][x] != 'i' or (x, y) in seen:
+                    continue
+                st, tiles = [(x, y)], []
+                seen.add((x, y))
+                while st:
+                    cx, cy = st.pop()
+                    tiles.append((cx, cy))
+                    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        q = (cx + dx, cy + dy)
+                        if self.inside(*q) and q not in seen and self.rows[q[1]][q[0]] == 'i':
+                            seen.add(q)
+                            st.append(q)
+                pts = np.array(tiles, float) + 0.5
+                c = np.cov((pts - pts.mean(0)).T) if len(tiles) > 2 else np.eye(2)
+                vals, vecs = np.linalg.eigh(c)
+                f = vecs[:, int(np.argmax(vals))]
+                if f[1] < -1e-6 or (abs(f[1]) <= 1e-6 and f[0] < 0):
+                    f = -f
+                out.append({'id': len(out), 'tiles': tiles, 'flow': (float(f[0]), float(f[1]))})
+        self._bodies = out
+        return out
+
+    def bridges(self):
+        """Timber crossings: [{'x0', 'y0', 'x1', 'y1', 'along': 'x'|'y', 'rails': bool}] in tile corner coordinates. A deck takes
+        in the fence rows beside it, because the rails stand on the deck's edge beams."""
+        if hasattr(self, '_bridges'):
+            return self._bridges
+        seen, out = set(), []
+        for y in range(self.h):
+            for x in range(self.w):
+                if self.rows[y][x] != 'g' or (x, y) in seen:
+                    continue
+                st, c = [(x, y)], []
+                seen.add((x, y))
+                while st:
+                    cx, cy = st.pop()
+                    c.append((cx, cy))
+                    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        q = (cx + dx, cy + dy)
+                        if self.inside(*q) and q not in seen and self.rows[q[1]][q[0]] == 'g':
+                            seen.add(q)
+                            st.append(q)
+                xs, ys = [p[0] for p in c], [p[1] for p in c]
+                b = {'x0': min(xs), 'y0': min(ys), 'x1': max(xs) + 1, 'y1': max(ys) + 1}
+                b['along'] = 'x' if b['x1'] - b['x0'] > b['y1'] - b['y0'] else 'y'
+                if b['x1'] - b['x0'] == b['y1'] - b['y0'] or max(b['x1'] - b['x0'], b['y1'] - b['y0']) <= 3:   # a plank over a ditch crosses the water
+                    wx = sum(1 for yy in range(b['y0'], b['y1']) if self.tile(b['x0'] - 1, yy) == 'i' or self.tile(b['x1'], yy) == 'i')
+                    wy = sum(1 for xx in range(b['x0'], b['x1']) if self.tile(xx, b['y0'] - 1) == 'i' or self.tile(xx, b['y1']) == 'i')
+                    b['along'] = 'y' if wx > wy else 'x'
+                b['n'] = len(c)
+                if b['along'] == 'x':                    # fence rows north and south of a deck that runs east-west
+                    for key, dy in (('y0', -1), ('y1', 0)):
+                        row = b['y0'] - 1 if dy == -1 else b['y1']
+                        if sum(1 for xx in range(b['x0'], b['x1']) if self.tile(xx, row) == 'k') >= max(1, (b['x1'] - b['x0']) // 2):
+                            b[key] += dy if dy == -1 else 1
+                else:
+                    for key, dx in (('x0', -1), ('x1', 0)):
+                        col = b['x0'] - 1 if dx == -1 else b['x1']
+                        if sum(1 for yy in range(b['y0'], b['y1']) if self.tile(col, yy) == 'k') >= max(1, (b['y1'] - b['y0']) // 2):
+                            b[key] += dx if dx == -1 else 1
+                out.append(b)
+        self._bridges = out
+        return out
+
+    # -- where people walk ----------------------------------------------------------------------------------------------
+    def _walk_cost(self):
+        cost = {'a': 1.5, 'b': 1.1, 'c': 0.8, 'd': 1.0, 'e': 0.8, 'f': 0.8, 'g': 0.7, 'h': 5.0, 'q': 0.8}
+        grid = np.full((self.h, self.w), np.inf)
+        for y in range(self.h):
+            for x in range(self.w):
+                grid[y, x] = cost.get(self.rows[y][x], np.inf)
+        for p in self.props:
+            if not p['solid']:
+                continue
+            c, s_ = math.cos(math.radians(p['rot'])), math.sin(math.radians(p['rot']))
+            r = max(p['w'], p['h']) / 2 + 1
+            for yy in range(int(p['y'] - r), int(p['y'] + r) + 1):
+                for xx in range(int(p['x'] - r), int(p['x'] + r) + 1):
+                    if not self.inside(xx, yy):
+                        continue
+                    dx, dy = xx + 0.5 - p['x'], yy + 0.5 - p['y']
+                    if abs(dx * c + dy * s_) < p['w'] / 2 + 0.2 and abs(-dx * s_ + dy * c) < p['h'] / 2 + 0.2:
+                        grid[yy, xx] = np.inf
+        return grid
+
+    def _route(self, grid, start, goal):
+        """A* over 8 neighbours, no corner cutting. Returns the tile list or None."""
+        def hfun(p):
+            return 0.7 * math.hypot(p[0] - goal[0], p[1] - goal[1])
+        open_, best, came = [(hfun(start), 0.0, start)], {start: 0.0}, {}
+        while open_:
+            _, g, cur = heapq.heappop(open_)
+            if cur == goal:
+                out = [cur]
+                while cur in came:
+                    cur = came[cur]
+                    out.append(cur)
+                return out[::-1]
+            if g > best.get(cur, 1e9):
+                continue
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                q = (cur[0] + dx, cur[1] + dy)
+                if not self.inside(*q) or not np.isfinite(grid[q[1], q[0]]):
+                    continue
+                if dx and dy and not (np.isfinite(grid[cur[1], q[0]]) and np.isfinite(grid[q[1], cur[0]])):
+                    continue
+                step = (grid[q[1], q[0]] + grid[cur[1], cur[0]]) / 2 * (1.414 if dx and dy else 1.0)
+                if g + step < best.get(q, 1e9):
+                    best[q] = g + step
+                    came[q] = cur
+                    heapq.heappush(open_, (g + step + hfun(q), g + step, q))
+        return None
+
+    def trails(self):
+        """Where feet have worn the ground: polylines [(x, y)...] in tile coordinates with a `weight` (1 a lone trail, up to 4
+        for the busiest). Doors, extracts and spawns are the places people walk between; each is joined to its two nearest
+        neighbours by the cheapest walk, so trails follow roads when they can and cut across grass when they must. Cached."""
+        if hasattr(self, '_trails'):
+            return self._trails
+        grid = self._walk_cost()
+        nodes = []
+        for (x, y), d in self.doors.items():
+            sides = ((x, y - 1), (x, y + 1)) if d['wall'] == 'ew' else ((x - 1, y), (x + 1, y))
+            for sx, sy in sides:
+                if not self.roof_at(sx, sy) and np.isfinite(grid[min(max(sy, 0), self.h - 1), min(max(sx, 0), self.w - 1)]):
+                    nodes.append((sx, sy))
+        for e in self.extracts:
+            nodes.append((int(e['x'] + e['w'] / 2), int(e['y'] + e['h'] / 2)))
+        for sx, sy in self.raw['playerSpawns'] + self.raw['pmcSpawns']:
+            nodes.append((int(sx), int(sy)))
+        nodes = [n for n in dict.fromkeys(nodes) if np.isfinite(grid[n[1], n[0]])]
+        edges = set()
+        for i, a in enumerate(nodes):
+            near = sorted(range(len(nodes)), key=lambda j: math.hypot(nodes[j][0] - a[0], nodes[j][1] - a[1]))[1:4]
+            for j in near:
+                edges.add((min(i, j), max(i, j)))
+        use, routes = np.zeros((self.h, self.w)), []
+        for i, j in sorted(edges):
+            r = self._route(grid, nodes[i], nodes[j])
+            if r:
+                routes.append(r)
+                for x, y in r:
+                    use[y, x] += 1
+        out = []
+        for r in routes:
+            pts = np.array([(x + 0.5, y + 0.5) for x, y in r], float)
+            if len(pts) > 2:                                      # round the corners of the tile walk
+                for _ in range(2):
+                    q = pts[:-1] * 0.75 + pts[1:] * 0.25
+                    r_ = pts[:-1] * 0.25 + pts[1:] * 0.75
+                    pts = np.concatenate([pts[:1], np.column_stack([q, r_]).reshape(-1, 2), pts[-1:]])
+            tiles = [min(max(int(p[0]), 0), self.w - 1) + self.w * min(max(int(p[1]), 0), self.h - 1) for p in pts[::4]]
+            traffic = float(np.median([use.ravel()[t] for t in tiles])) if tiles else 1.0
+            out.append({'pts': [(float(a), float(b)) for a, b in pts], 'weight': min(4.0, traffic)})
+        self._trails = out
+        return out
+
+    def flow_field(self):
+        """Unit current direction per tile, (h, w, 2), smooth across the map so a bend turns the current gradually. Tiles far from
+        any water get south."""
+        if hasattr(self, '_flow'):
+            return self._flow
+        fx, fy = np.zeros((self.h, self.w), np.float32), np.zeros((self.h, self.w), np.float32)
+        for b in self.water_bodies():
+            for x, y in b['tiles']:
+                fx[y, x], fy[y, x] = b['flow']
+        fx, fy = box_blur(fx, 2, 3), box_blur(fy, 2, 3)
+        n = np.hypot(fx, fy)
+        out = np.stack([np.where(n > 1e-4, fx / np.maximum(n, 1e-6), 0.0), np.where(n > 1e-4, fy / np.maximum(n, 1e-6), 1.0)], -1)
+        self._flow = out.astype(np.float32)
+        return self._flow
+
+    def indoor_trails(self):
+        """Wear inside buildings: from each door to the nearest other doors of the same roof, over the floor. [(x, y)...] polylines."""
+        if hasattr(self, '_itrails'):
+            return self._itrails
+        grid = np.full((self.h, self.w), np.inf)
+        base = self._walk_cost()
+        for r in self.roofs:
+            grid[r['y']:r['y'] + r['h'], r['x']:r['x'] + r['w']] = base[r['y']:r['y'] + r['h'], r['x']:r['x'] + r['w']]
+        grid[np.isfinite(grid)] = 1.0
+        out = []
+        for r in self.roofs:
+            nodes = []
+            for (x, y), d in self.doors.items():
+                if not (r['x'] <= x < r['x'] + r['w'] and r['y'] <= y < r['y'] + r['h']):
+                    continue
+                for sx, sy in (((x, y - 1), (x, y + 1)) if d['wall'] == 'ew' else ((x - 1, y), (x + 1, y))):
+                    if self.indoors(sx, sy) and np.isfinite(grid[sy, sx]):
+                        nodes.append((sx, sy))
+            for i, a in enumerate(nodes):
+                for j in sorted(range(len(nodes)), key=lambda k: math.hypot(nodes[k][0] - a[0], nodes[k][1] - a[1]))[1:3]:
+                    if i < j or i not in sorted(range(len(nodes)), key=lambda k: math.hypot(nodes[k][0] - nodes[j][0], nodes[k][1] - nodes[j][1]))[1:3]:
+                        route = self._route(grid, a, nodes[j])
+                        if route and len(route) > 1:
+                            out.append([(x + 0.5, y + 0.5) for x, y in route])
+        self._itrails = out
         return out

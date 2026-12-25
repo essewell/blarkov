@@ -15,6 +15,7 @@ from lib.mats import PAL, Surf
 from lib.nodes import shade
 
 import areas
+import bridges
 import buildings
 import mapdata as md
 import props
@@ -260,6 +261,7 @@ def props_in(m, win):
 def solid(m, G, win, cx, cy):
     rng = np.random.default_rng(md.seed_at(cx, cy, 77))
     buildings.build_walls(m, win)
+    bridges.build(m, win)
     for p in props_in(m, win):
         _prop(m, p, md.seed_at(p['x'] * 2, p['y'] * 2, 3))
     if near(win, (7, 3, 15, 13), 1.0):
