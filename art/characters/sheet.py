@@ -28,7 +28,7 @@ ROOTS = [Path(p) for p in (os.environ.get('ART_OUT'), ART / 'sprites') if p]
 CHUNKS = ART.parent / 'app/src/main/assets/map'
 # look -> (arms and hands, legs, head under a helmet). Same table as LOOKS in outfits.py, which needs Blender.
 LOOKS = {'runner': ('runner', 'runner', 'runner_bare'), 'runner_b': ('runner', 'runner', 'runner_bare'), 'wader': ('wader', 'wader', 'wader_bare'),
-         'wader_b': ('wader', 'wader', 'wader_bare'), 'wader_c': ('wader', 'wader', 'wader_bare'), 'keeper': ('keeper', 'wader', 'wader_bare'),
+         'wader_b': ('wader', 'wader', 'wader_bare'), 'wader_c': ('wader', 'wader', 'wader_bare'), 'keeper': ('keeper', 'guard', 'wader_bare'),
          'lockkeeper': ('keeper', 'keeper', 'wader_bare')}
 PISTOLS = ('w_p9',)              # holstered, so not drawn, when both hands are busy
 LEANING = ('breathless', 'heal', 'loot')

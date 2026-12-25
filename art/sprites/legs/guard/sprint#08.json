@@ -1,0 +1,13 @@
+{
+ "name": "legs/guard/sprint#08",
+ "w": 86,
+ "h": 70,
+ "px": 24.0,
+ "py": 36.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {},
+ "fps": 30,
+ "loop": true,
+ "cycle_dist": 2.3
+}
