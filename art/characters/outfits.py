@@ -18,8 +18,8 @@ for k, v in dict(
         wader_rubber='#6F7660', wader_boot='#3F443E', wader_coat='#8F8A72', wader_hat='#B79C68', wader_wool='#465852',
         hessian='#9C8762', hessian_pale='#B3A27E', rope_tan='#9C895F', net='#5E6450', cork='#A5794F', beard='#5B5148', beard_grey='#A19D93',
         # runners: dark, hard-edged, with a pale head and tan gloves
-        runner_cloth='#3E4442', runner_yoke='#50564F', runner_pad='#555C59', runner_boot='#2B2C2A', runner_glove='#92754F',
-        runner_hood='#A39D88', runner_scarf='#7D8076', runner_mask='#2A2C2B', runner_parka='#4B443C', strap_dark='#282A27',
+        runner_cloth='#3E4442', runner_yoke='#666E65', runner_pad='#5A615D', runner_sleeve='#4F5754', runner_boot='#2B2C2A', runner_glove='#B0A48C', runner_trim='#77735F',
+        runner_hood='#A39D88', runner_scarf='#7D8076', runner_mask='#2A2C2B', runner_parka='#5E5549', strap_dark='#282A27',
         # keepers: Authority Bottle
         keeper_coat='#2B4A41', keeper_dark='#22382F', keeper_hat='#47655A', cap_black='#26292A',
         canvas_dark='#4C4F45', vest_blue='#34404A', cap_green='#5F6E5B',
@@ -30,10 +30,10 @@ for k, v in dict(
 
 def runner_family():
     return F.Family(
-        'runner', sleeve=mats.canvas(color='runner_cloth', wear=0.45, grime=0.15, seed=11), cuff=mats.leather(color='runner_glove', wear=0.4, grime=0.2, seed=2),
+        'runner', sleeve=mats.canvas(color='runner_sleeve', wear=0.45, grime=0.15, seed=11), cuff=mats.leather(color='strap_dark', wear=0.5, grime=0.2, seed=2),
         hand=mats.leather(color='runner_glove', wear=0.45, grime=0.15), legs=mats.canvas(color='runner_cloth', wear=0.45, grime=0.25, seed=9),
-        boot=mats.leather(color='runner_boot', wear=0.6, grime=0.3), sole=mats.rubber(color='soot', wear=0.3),
-        arm_r=(0.071, 0.058, 0.044), leg_r=(0.08, 0.062), foot_w=0.102, pads=mats.polymer(color='runner_pad', wear=0.55, grime=0.15, edge=0.014))
+        boot=mats.leather(color='runner_boot', wear=0.6, grime=0.3), sole=mats.rubber(color='soot', wear=0.3), trim=mats.leather(color='runner_trim', wear=0.7, grime=0.3, seed=5),
+        arm_r=(0.071, 0.058, 0.044), leg_r=(0.08, 0.062), foot_w=0.102, pads=mats.painted_steel(color='runner_pad', rust=0.2, fade=0.5, wear=0.6, grime=0.2, edge=0.014))
 
 
 def wader_family():
@@ -50,7 +50,14 @@ def keeper_family():
         arm_r=(0.082, 0.07, 0.056), leg_r=(0.09, 0.07), foot_w=0.112, coat=mats.oilskin(color='keeper_coat', wear=0.45, grime=0.35, seed=5))
 
 
-FAMILIES = {'runner': runner_family, 'wader': wader_family, 'keeper': keeper_family}
+def guard_family():
+    """Only the legs are drawn: the keepers' dark trousers and boots under a bottle-green coat, where waders' pale green legs looked like tubes."""
+    k = keeper_family()
+    return F.Family('guard', sleeve=k.sleeve, cuff=k.cuff, hand=k.hand, legs=mats.oilskin(color='keeper_dark', wear=0.45, grime=0.3, seed=3), boot=k.boot, sole=k.sole,
+                    trim=mats.leather(color='runner_trim', wear=0.7, grime=0.3, seed=5), leg_r=(0.09, 0.07), foot_w=0.112)
+
+
+FAMILIES = {'runner': runner_family, 'wader': wader_family, 'keeper': keeper_family, 'guard': guard_family}
 
 # look -> (family for arms and hands, family for legs, head worn under a helmet). The renderer has the same table.
 LOOKS = {
@@ -59,7 +66,7 @@ LOOKS = {
     'wader': ('wader', 'wader', 'wader_bare'),
     'wader_b': ('wader', 'wader', 'wader_bare'),
     'wader_c': ('wader', 'wader', 'wader_bare'),
-    'keeper': ('keeper', 'wader', 'wader_bare'),
+    'keeper': ('keeper', 'guard', 'wader_bare'),
     'lockkeeper': ('keeper', 'keeper', 'wader_bare'),
 }
 
@@ -75,14 +82,24 @@ KEEPER_RINGS = [(-0.5, 0.225, 0.215, 0.262, 2.4), (-0.30, 0.185, 0.185, 0.24, 2.
 CAPE = [(-0.02, 0.185, 0.16, 0.268, 2.2), (0.08, 0.165, 0.145, 0.25, 2.2), (0.135, 0.13, 0.125, 0.205, 2.2), (0.18, 0.085, 0.085, 0.11, 2)]
 
 
+ICON_HOLE = False                    # set while a piece is drawn for its icon, so its openings read as holes
+
+
+def hole_mat():
+    """What lies in an opening: the dark wool when worn, a flat near-black in an icon, where grey felt discs read as plugs."""
+    if ICON_HOLE:
+        return mats.custom('hole', lambda g: mats.Surf(hexc('#07090A'), 0.0, 0.97), space='object')
+    return mats.wool(color='runner_mask', rib=0, grime=0)
+
+
 def neck_gap(z=0.165):
     """The dark gap every head sits in, so head and shoulders never melt together."""
-    return model.cylinder(0.098, 0.03, mats.wool(color='runner_mask', rib=0, grime=0), at=(0.005, 0, z), bevel=0.012)
+    return model.cylinder(0.098, 0.03, hole_mat(), at=(0.005, 0, z), bevel=0.012)
 
 
 def neck(mat):
     """A stub under the head, so a head that tips over the collar in a fall has something behind it. The head hides it when he stands."""
-    return model.loft([(-0.01, 0, -0.08), (-0.025, 0, -0.17), (-0.04, 0, -0.24)], [(0.07, 0.07), (0.078, 0.078), (0.085, 0.085)], mat, sides=16)
+    return model.loft([(-0.01, 0, -0.08), (-0.025, 0, -0.125), (-0.04, 0, -0.165)], [(0.06, 0.06), (0.064, 0.064), (0.068, 0.068)], mat, sides=16)
 
 
 def collar(mat, r=0.024, wide=0.0):
@@ -105,6 +122,12 @@ def kit_belt(rings, z=-0.31):
     return ob
 
 
+def back_seams(rings, z_top, z_hem, mat):
+    """What a bent back shows: a seam down the middle, and a vent at the hem that opens when he stoops."""
+    return [strap(rings, [(z, 180) for z in np.linspace(z_top, z_hem + 0.07, 8)], 0.011, mat, 0.004, 0.004, 3),
+            strap(rings, [(z, 180) for z in np.linspace(z_hem + 0.07, z_hem + 0.005, 4)], 0.034, mat, 0.0035, 0.005, 3)]
+
+
 def torso_runner():
     jacket = mats.canvas(color='runner_cloth', wear=0.45, grime=0.12, seed=3)
     web, brass = mats.webbing(color='strap_dark', wear=0.4), mats.brass(edge=0.006)
@@ -115,6 +138,7 @@ def torso_runner():
         ob.append(strap(RUNNER_RINGS, [(-0.2, s * 35), (0.02, s * 42), (0.12, s * 58), (0.15, s * 90), (0.12, s * 122), (-0.1, s * 150)], 0.034, web, 0.014))
         ob.append(model.box((0.026, 0.044, 0.01), brass, at=tuple(on_ring(RUNNER_RINGS, 0.105, s * 50, 0.02)), rot=(0, 35, s * 20), bevel=0.003))
     ob.append(model.box((0.07, 0.11, 0.05), jacket, at=(-0.135, 0, 0.03), rot=(0, -20, 0), bevel=0.016))       # radio between the blades
+    ob += back_seams(RUNNER_RINGS, 0.04, -0.43, mats.webbing(color='strap_dark', wear=0.5))
     return ob + kit_belt(RUNNER_RINGS) + [neck_gap()]
 
 
@@ -128,6 +152,7 @@ def torso_runner_b():
     path = model.smooth_path([on_ring(rings, z, p, 0.026) for z, p in route], 10)
     ob.append(model.rope(path, 0.026, mats.rope(color='rope_tan', grime=0.2)))                      # a line slung over one shoulder
     ob.append(model.box((0.05, 0.075, 0.1), parka, at=(0.12, 0.09, -0.08), rot=(0, 0, 12), bevel=0.012))
+    ob += back_seams(rings, 0.04, -0.43, mats.webbing(color='strap_dark', wear=0.5))
     return ob + kit_belt(rings) + [neck_gap()]
 
 
@@ -241,7 +266,7 @@ def face(skin, beard):
     for s in (1, -1):
         ob.append(model.box((0.036, 0.02, 0.055), skin, at=(-0.005, s * 0.088, -0.03), rot=(0, 0, s * 14), bevel=0.009))
     b = shell([(-0.15, 0.005, 0.10, 0.045, 2.2), (-0.11, 0.02, 0.135, 0.078, 2.2), (-0.06, 0.05, 0.128, 0.092, 2.2), (-0.03, 0.05, 0.106, 0.089, 2.2)], beard, 40)
-    return ob + [model.wrinkle(b, 0.012, 22, 5, 1), neck(beard)]
+    return ob + [model.wrinkle(b, 0.012, 22, 5, 1), neck(skin)]
 
 
 def goggles(x=0.112, z=0.012, spread=0.052, r=0.045):

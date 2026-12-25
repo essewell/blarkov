@@ -16,15 +16,16 @@ import kotlin.random.Random
  * the trigger, use a door or box, start a reload or a heal), so a raid it plays is a raid a person could have played.
  * Used for unattended screenshots, full-raid checks and the balance report ([rng] makes it repeatable).
  *
- * shortcut: it never uses keys, pays for exits, turns the sluice wheel or swaps its armor for a better one; upgrade when a
- * scene or a balance question needs those.
+ * shortcut: on its own it never uses keys, pays for exits, turns the sluice wheel or swaps its armor for a better one; a course
+ * ([Courses]) makes it, through [orders]: what to do first, in order, before it goes on as usual. A balance question may need more.
  */
-class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
+class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1), orders: List<Order> = emptyList()) {
     private sealed class Goal(val key: String) {
         class Box(val box: LootBox) : Goal("box:${box.id}")
         class Body(val body: Actor) : Goal("body:${body.id}")
         class Exit(val exit: ExtractDef) : Goal("exit:${exit.id}")
         object Roam : Goal("roam")
+        class Task(order: Order) : Goal("order:${order.name}")
     }
 
     private enum class Phase { ENGAGE, TO_COVER, HIDE, PEEK }
@@ -55,6 +56,12 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
     private var tapIn = 0f
     private var arrivedAt = ""
     private var listenAt = LISTEN_EVERY_MIN_SEC
+
+    private val orders = ArrayDeque(orders)
+    private var orderFor = 0f
+    /** The order he is on, and the ones he had to drop. */
+    val order: String? get() = orders.firstOrNull()?.name
+    val failed = ArrayList<String>()
 
     // The fight.
     private var fightActive = false
@@ -104,7 +111,7 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
 
     fun dbg2() = "fight=$fightActive ignore=${ignoreUntil - clock} fightFor=${clock - fightSince} react=$reactLeft pause=$pause"
 
-    fun debug(): String = "goal=${goal?.key ?: "none"} phase=${if (fightActive) phase.name else "-"} leaving=${leaveReason.ifEmpty { "no" }} boxes=$boxesLooted path=${path.size - pathIdx} gaveUp=${gaveUp.keys}"
+    fun debug(): String = "goal=${order ?: goal?.key ?: "none"} phase=${if (fightActive) phase.name else "-"} leaving=${leaveReason.ifEmpty { "no" }} boxes=$boxesLooted path=${path.size - pathIdx} gaveUp=${gaveUp.keys}"
 
     fun update(w: World, dt: Float) {
         val p = w.player
@@ -389,20 +396,37 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
 
     // ── going places ───────────────────────────────────────────────────────
 
+    /** Works on the first order. True when it took this tick; false leaves the tick to the usual searching. */
+    private fun follow(w: World, p: Actor, dt: Float): Boolean {
+        val o = orders.firstOrNull() ?: return false
+        orderFor += dt
+        val done = if (o.free) o.act(w, this) else {
+            val to = o.at?.invoke(w)
+            if (to != null && dist(p.x, p.y, to.first, to.second) > o.reach) { walk(w, p, Goal.Task(o), to.first, to.second, dt); false } else o.act(w, this)
+        }
+        val late = !done && orderFor > o.maxSec
+        if (late) failed += o.name
+        if (done || late) { orders.removeFirst(); orderFor = 0f; goal = null; path = emptyList() }
+        return !o.free || done
+    }
+
     private fun pursue(w: World, p: Actor, dt: Float) {
-        updateLeaving(w, p)
+        if (follow(w, p, dt)) return
+        if (orders.isEmpty()) updateLeaving(w, p)
         val g = goal ?: chooseGoal(w, p)?.also { goal = it; path = emptyList() } ?: return
         when (g) {
             is Goal.Box -> if (dist(p.x, p.y, g.box.x, g.box.y) <= BOX_REACH) { if (arrive(g)) return; w.openBox = g.box; w.openBody = null; goal = null; return }
             is Goal.Body -> if (dist(p.x, p.y, g.body.x, g.body.y) <= BOX_REACH) { if (arrive(g)) return; w.openBody = g.body; w.openBox = null; goal = null; return }
             is Goal.Exit -> if (g.exit.contains(p.x, p.y)) return // hold still: the exit timer runs while you stand in it
             Goal.Roam -> if (path.isNotEmpty() && pathIdx >= path.size) { goal = null; return }
+            is Goal.Task -> return
         }
         val (tx, ty) = when (g) {
             is Goal.Box -> g.box.x to g.box.y
             is Goal.Body -> g.body.x to g.body.y
             is Goal.Exit -> g.exit.cx to g.exit.cy
             Goal.Roam -> roamTarget(w, p)
+            is Goal.Task -> return
         }
         walk(w, p, g, tx, ty, dt)
     }
@@ -521,6 +545,8 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
         repathIn -= dt
         if (path.isEmpty() || pathIdx >= path.size || repathIn <= 0f) {
             path = w.map.findPath(p.x.toInt(), p.y.toInt(), tx.toInt(), ty.toInt(), maxNodes = PATH_NODES)
+            // On the right tile already, but not at the spot: findPath has nothing to say about that.
+            if (path.isEmpty() && p.x.toInt() == tx.toInt() && p.y.toInt() == ty.toInt()) path = listOf(tx to ty)
             pathIdx = 0
             repathIn = REPATH_SEC
             if (path.isEmpty()) { gaveUp[g.key] = clock; goal = null; return }

@@ -70,7 +70,7 @@ Views: `up`; `lean` for the anims `breathless`, `heal` and `loot`; `back#00..08`
 |---|---|---|---|
 | `runner`, `runner_b` | `runner` | `runner` | `runner_bare` |
 | `wader`, `wader_b`, `wader_c` | `wader` | `wader` | `wader_bare` |
-| `keeper` | `keeper` | `wader` | `wader_bare` |
+| `keeper` | `keeper` | `guard` (dark trousers and boots; legs and falls only, no arms) | `wader_bare` |
 | `lockkeeper`, drawn at 1.08 times the size of others | `keeper` | `keeper` (coat to the ground) | `wader_bare` |
 
 | Anims of `arms` | Frames | Use |
@@ -128,11 +128,12 @@ Budget on a Pixel 10: 8 ms GPU, 4 ms CPU game thread, no allocation per frame in
 
 - Look by actor: player `player`; PMC `runner`/`runner_b` by id parity; Wader `wader`/`wader_b`/`wader_c` by id mod 3; Keeper `keeper`; the Lockkeeper `lockkeeper`. Fallbacks: the look, its base (`wader_b` to `wader`), its family, `runner`.
 - Newer art ("rigid"): `torso|head|over/<look>/up|lean`, `gear/<item id>/up|lean`, `arms|hands/<family>/<pose>`, `legs/<family>/idle|walk|sprint|crouch|crouch_idle`. Arms frames carry anchors `chest`, `head`, `grip`, `mag` as `[x, y, degrees]` in tiles from the middle of the person (a third number is a clockwise turn). Falls: `torso|head|gear/.../<back|front|side>#00..08` with `arms|legs/<family>/<fall>#00..17`; stage k goes with frame 2k. Bodies keep their gear.
-- Where the renderer follows the contract in "People" above: `lean` views only in `breathless`, `heal` and `loot` (a sprint stays on `up`, with the whole body leading forward); under a helmet the bare head of the family (`runner_bare`, else `wader_bare`); a long gun hangs on the back, a pistol is holstered, in poses without `grip`; `wpn/<id>_empty` is drawn from the first to the last frame of an anim that has a `mag` anchor; the Lockkeeper is drawn at 1.08 times the size and his lantern light sits at the `lamp` anchor of his torso; deaths leave out `over` and put the pack under the body on its back, over it face down.
+- Where the renderer follows the contract in "People" above: `lean` views only in `breathless`, `heal` and `loot` (the legs of `heal` and `loot` are `crouch_idle` unless he is walking) (a sprint stays on `up`, with the whole body leading forward); under a helmet the bare head of the family (`runner_bare`, else `wader_bare`); a long gun hangs on the back, a pistol is holstered, in poses without `grip`; `wpn/<id>_empty` is drawn from the first to the last frame of an anim that has a `mag` anchor; the Lockkeeper is drawn at 1.08 times the size and his lantern light sits at the `lamp` anchor of his torso; a death draws `over` (cape, painted bar) after the arms, fitted to the fall, and puts the pack under the body on its back, over it face down.
 - Older art (`torso|arms|head/<look>/<pose>` per pose, `death/<look>_<fall>`) still renders, without separate gear.
 - Poses: ready, aim, raise, sprint, reload, reload_shell, hit, pistol_*, empty, empty_sprint, surrender, breathless, heal, loot, bell. A pose change is crossfaded over 0.11 s (legs 0.14 s); both stay animated while they blend. Sprint to ready plays `raise` first.
 - Procedural: per-gun recoil (`Recoil.punch`, bloom scaled by gun mass), sway and breath (stamina and carried weight), steps that dip harder when loaded, lean into a sprint, gun pulled back near walls, flinch pushed along the bullet and twisted toward the side it came from.
 - Screen: threat ripples come from a `RippleTracker` owned by `RaidScene` and are drawn at the screen edge by the renderer. **The UI must not also draw `HudState.ripples`.** Near-miss streaks, head-shot and kill hit markers, a low-health look (colour drains, edges beat), and a death camera that turns to the killer for `DEATH_LINGER_SEC` before the result screen.
+- Reading a fight: a bot's gun comes up with `Actor.raise` (its tell before the first shot), so ready and aim tell who has noticed you. A dead body is `foundDead` once seen: from then on it stays drawn and only then bleeds (nothing is laid on water). A body is drawn at 0.86 of a person, keeps its gun at the `grip` anchor, slides a little along the shot and is pushed out from under roof eaves. A new gun plays `raise` while the old one fades; a long gun is slung while a pistol is out. The roof over a person who is seen well inside it lifts, with its hole over him. Only the Lockkeeper carries the lantern, and it dies out over half a second. Flashes are shaped by calibre, impacts by surface (sparks on metal and concrete only, a splash on water), and a shotgun volley is one near miss. The heard-shot cue is a flat bar on the screen edge in Chalk.
 - Setting: `SharedPreferences("blarkov_settings")` key `shake`, 0 to 1, read when a raid view is created (float, int, string or boolean accepted).
 - Debug: `--es scene lineup` stands every look, gun and kit still in three rows on the east bank.
 
@@ -142,10 +143,12 @@ Debug scenes never read or write the player's real save.
 
 ```
 am start -n <package>/com.blarkov.game.MainActivity --es scene <name> [--es mood lowtide|rain|fret|lastlight|deadwater]
-   [--ei seed N] [--ef x X --ef y Y] [--ef rscale 0.5] [--ez god true] [--ez auto true] [--ez perf true] [--es result got|early|lost|left]
+   [--ei seed N] [--ef x X --ef y Y] [--ef rscale 0.5] [--ez god true] [--ez auto true] [--ez perf true] [--ez keeper true] [--ei revealed N] [--es result got|early|lost|left]
 ```
 
 Scenes: `title`, `hideout`, `stash`, `traders`, `raid`, `loot`, `map`, `death`, `extract`, `result`, `lineup`, `deploy`, `tasks`, `settings`, `chart`. `auto` lets a bot play the player: it loots, fights and extracts, for full unattended raids. A screenshot scene must look the same twice for the same seed. `--es result` picks which outcome the `result` scene shows.
+
+**Whole raids** play themselves as courses (`core/Courses.kt`: a staged raid, orders for the `Autopilot`, and how it must end). `CoursesTest` plays every course without a phone; `bash tools/play.sh <course|all> [folder]` plays the same course on the test phone, takes a picture at every moment, saves the log and says how it ended. By hand: `--es course fight [--ef speed 10]` (`speed` makes the emulator keep up; marked moments play at normal speed). `RunWatch` reports on log tag `BlarkovRun`: what happened, everybody stuck in a wall or walking on the spot, orders that could not be done, everything carried in and out, and the save after the raid. `--ez pilot true` without a scene lets the autopilot play raids on the real save of a debug build.
 
 Build a private copy for testing with `./gradlew assembleDebug -PappSuffix=.yourname`. Never install over `com.blarkov.game`.
 

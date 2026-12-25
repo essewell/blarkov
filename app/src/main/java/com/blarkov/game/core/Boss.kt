@@ -42,7 +42,7 @@ internal class BossPlan {
     fun onDamaged(w: World, me: Actor) { if (me.healing) w.cancelHeal(me) }
 
     fun combatMove(w: World, me: Actor, b: Brain, dt: Float) {
-        val hp = me.health.total / me.health.maxTotal
+        val hp = left(me.health)
         if (state != BossState.RETREAT) {
             if (!sluiceOpened && hp < Tuning.BOSS_SLUICE_AT) state = BossState.RETREAT
             else if (!retreated && hp < Tuning.BOSS_RETREAT_AT) { retreated = true; state = BossState.RETREAT }
@@ -111,6 +111,9 @@ internal class BossPlan {
         if (!w.toggleDoor(me, door) && w.time - doorTryFrom > DOOR_TRY_SEC) skipDoors += key
         return true
     }
+
+    /** How much fight is left in him. A chest wound kills with the limbs still whole, so the worse of the two counts. */
+    private fun left(h: Health) = minOf(h.total / h.maxTotal, h[Part.HEAD] / h.max[Part.HEAD.ordinal], h[Part.THORAX] / h.max[Part.THORAX.ordinal])
 
     private fun house(w: World) = w.map.areas.firstOrNull { it.name == HOUSE }
     private fun wheel(w: World) = w.map.nearestWalkable(w.map.powerSwitch.first, w.map.powerSwitch.second)

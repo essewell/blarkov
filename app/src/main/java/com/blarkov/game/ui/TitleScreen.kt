@@ -96,7 +96,7 @@ fun TitleScreen(game: GameState, onPlay: () -> Unit, onSettings: () -> Unit, onC
                 if (game.cutShort) Box(Modifier.arrives()) {
                     PaperPlate(Modifier.width(300.dp), turn = -0.5f) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(if (game.cutShortReturned) "The last raid was cut short. Gravik fished your things out." else "The last raid was cut short. What you carried is lost.", style = Paper.Body)
+                            Text(game.cutShortLine(), style = Paper.Body)
                             EnamelButton("Understood", { game.cutShortSeen() }, Modifier.align(Alignment.End))
                         }
                     }
@@ -119,16 +119,26 @@ private fun LabelledKey(glyph: String, word: String, onClick: () -> Unit) {
     }
 }
 
-/** One sheet of paper, 420 wide, centred, scrolling. */
+/** One sheet of paper, 420 wide, centred, scrolling. The licence texts are the files in `assets/licenses`, as CREDITS.md says. */
 @Composable
 fun CreditsSheet(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val licences = remember { listOf("OFL-SofiaSans.txt", "Apache-2.0.txt").map { name -> context.assets.open("licenses/$name").bufferedReader().use { it.readText() } } }
     PaperSheetCentre(onClose, 420.dp) {
-        Column(Modifier.height(280.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Blarkov", style = Paper.Title)
-            Text("A shooter for the phone, played offline. Everything in it was made for it: the pictures, the sound, the maps and the words.", style = Paper.Body)
-            Text("Type", style = Paper.Label)
-            Text("Sofia Sans Semi Condensed and Extra Condensed, copyright 2019 The Sofia Sans Project Authors. SIL Open Font License 1.1, unmodified.", style = Paper.Body)
-            Text("Brackwater, the cottage and everyone in them are invented. If you know them, that is the lock keeper's doing.", style = Paper.Small)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.height(280.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Blarkov", style = Paper.Title)
+                Text("A shooter for the phone, played offline. Every picture, sound and piece of music was made by the scripts in the game's own repository: nothing was drawn, recorded or taken from another game or from a library of sounds or pictures.", style = Paper.Body)
+                Text("Type", style = Paper.Label)
+                Text("Sofia Sans Semi Condensed and Extra Condensed, copyright 2019 The Sofia Sans Project Authors. SIL Open Font License 1.1, unmodified. Full text below.", style = Paper.Body)
+                Text("Code", style = Paper.Label)
+                Text("Kotlin, kotlinx.coroutines and kotlinx.serialization, AndroidX (core, lifecycle, activity) and Jetpack Compose with Material 3. Apache License 2.0, full text below.", style = Paper.Body)
+                Text("Made with", style = Paper.Label)
+                Text("Blender, Python with NumPy, SciPy and Pillow, and FFmpeg with libvorbis. They made the game and are not in it.", style = Paper.Body)
+                Text("Brackwater, the cottage and everyone in them are invented. If you know them, that is the lock keeper's doing.", style = Paper.Small)
+                Text("Licences", style = Paper.Label)
+                for (text in licences) Text(text.trim(), style = Paper.Small)
+            }
             EnamelButton("Close", onClose, Modifier.align(Alignment.End))
         }
     }

@@ -48,6 +48,16 @@ class GameState(
     var cutShortReturned by mutableStateOf(persist && prefs.getBoolean(KEY_CUT_RETURNED, false))
         private set
 
+    /** The phone closed the game while it was in the background: the kit is back, what was found is not (see RaidCheckpoint). */
+    val cutShortKept = persist && prefs.getBoolean(KEY_CUT_KEPT, false)
+
+    /** What the slip on the title says of a raid that was cut short. */
+    fun cutShortLine(): String = when {
+        cutShortKept -> "The phone closed the game during your last raid. What you took in is back. What you found there is not."
+        cutShortReturned -> "The last raid was cut short. Gravik fished your things out."
+        else -> "The last raid was cut short. What you carried is lost."
+    }
+
     val notices = Notices()
 
     /** Call after every change to [profile]. */
@@ -103,12 +113,14 @@ class GameState(
         changed()
     }
 
-    private companion object {
-        const val KEY_SETTINGS = "ui_settings"
-        const val KEY_MOOD = "ui_last_mood"
-        const val KEY_CUT_SHORT = "ui_cut_short"
-        const val KEY_CUT_RETURNED = "ui_cut_returned"
-        const val KEY_LAST_LOST = "ui_last_lost"
+    companion object {
+        /** Written together with the save by the raid's checkpoint. */
+        const val KEY_CUT_KEPT = "ui_cut_kept"
+        private const val KEY_SETTINGS = "ui_settings"
+        private const val KEY_MOOD = "ui_last_mood"
+        private const val KEY_CUT_SHORT = "ui_cut_short"
+        private const val KEY_CUT_RETURNED = "ui_cut_returned"
+        private const val KEY_LAST_LOST = "ui_last_lost"
     }
 }
 

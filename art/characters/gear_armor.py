@@ -47,7 +47,8 @@ def ar_police():
         for z in (-0.12, -0.255):
             ob.append(F.strap(flat, [(z, s * p) for p in (52, 72, 92, 112, 130)], 0.03, web, 0.004, 0.007))
             ob.append(model.box((0.034, 0.012, 0.034), brass, at=tuple(F.on_ring(flat, z - 0.017, s * 58, 0.008)), rot=(0, 0, s * -28), bevel=0.003))
-    ob += K.armholes(flat, bind, mats.wool(color='runner_mask', rib=0, grime=0))
+    ob += K.armholes(flat, bind, G.O.hole_mat())
+    ob.append(F.strap(flat, [(0.095, p) for p in np.linspace(138, 222, 11)], 0.034, band, 0.006, 0.005, 4))              # chalk band over the back yoke: seen from above it says police
     x, y, z = F.on_ring(flat, 0.045, 30, 0.012)                                          # badge: brass ring, bottle enamel, brass pin
     n = (math.cos(math.radians(30)), math.sin(math.radians(30)), 0.2)
     ob.append(model.group([model.cylinder(0.026, 0.006, brass, bevel=0.002, segments=20), model.cylinder(0.017, 0.009, mats.enamel(color='bottle', wear=0.2, edge=0.003), bevel=0.001, segments=20),

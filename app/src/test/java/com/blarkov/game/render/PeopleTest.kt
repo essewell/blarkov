@@ -38,7 +38,7 @@ class PeopleTest {
         assertEquals("keeper", Outfits.lookOf(actor(3, Faction.KEEPER)))
         assertEquals("lockkeeper", Outfits.lookOf(actor(3, Faction.KEEPER, boss = true)))
         assertEquals("wader", Outfits.familyOf("wader_c")); assertEquals("runner", Outfits.familyOf("player")); assertEquals("keeper", Outfits.familyOf("lockkeeper"))
-        assertEquals("wader", Outfits.legsOf("keeper")); assertEquals("keeper", Outfits.legsOf("lockkeeper")); assertEquals("runner", Outfits.legsOf("runner_b"))
+        assertEquals("guard", Outfits.legsOf("keeper")); assertEquals("keeper", Outfits.legsOf("lockkeeper")); assertEquals("runner", Outfits.legsOf("runner_b"))
     }
 
     @Test fun aMissingLookFallsBackQuietlyToItsBaseThenItsFamily() {
@@ -252,5 +252,97 @@ class PeopleTest {
             cam2.update(5f, 5f, 0f, false, false, 1f, 1f / 60f)
         }
         assertTrue("a rifle moves the picture further than a pistol", hypotF(big.x - 5f, big.y - 5f) > hypotF(small.x - 5f, small.y - 5f))
+    }
+
+    @Test fun aBotsRaiseIsTheTellBeforeItsFirstShot() {
+        assertEquals("nothing raised, nothing noticed", 0f, raisedTarget(false, 0f, false), 0f)
+        assertEquals("half way through the bot's reaction", 0.5f, raisedTarget(false, 0.5f, false), 0f)
+        assertEquals("shooting is full up whatever the tell says", 1f, raisedTarget(true, 0f, false), 0f)
+        assertEquals("a reload or a bandage lowers it", 0f, raisedTarget(false, 1f, true), 0f)
+        assertEquals("a wild value is held to 0..1", 1f, raisedTarget(false, 7f, false), 0f)
+    }
+
+    @Test fun aPersonNoticingYouRaisesTheGunBeforeFiring() {
+        val a = actor(1, Faction.SCAV).also { it.equipment.equip(ItemStack.loadedWeapon(Catalog.VK74)) }
+        val map = Brackwater.build()
+        val w = World(map, Random(1)).also { val p = actor(0, Faction.PLAYER); it.player = p; it.addActor(p); it.addActor(a) }
+        val grid = RayGrid(map); val fx = Effects(grid); val v = ActorView(a)
+        repeat(30) { v.step(w, grid, fx, 40f, 1f / 60f) }
+        assertEquals(Pose.READY, v.pose)
+        a.raise = 1f
+        repeat(30) { v.step(w, grid, fx, 40f, 1f / 60f) }
+        assertEquals("aim, with no shot fired", Pose.AIM, v.pose)
+    }
+
+    @Test fun aNewGunPlaysTheRaiseAndTheOldOneLetsGo() {
+        val a = actor(1, Faction.SCAV).also { it.equipment.equip(ItemStack.loadedWeapon(Catalog.VK74)); it.equipment.equip(ItemStack.loadedWeapon(Catalog.P9)) }
+        val map = Brackwater.build()
+        val w = World(map, Random(1)).also { val p = actor(0, Faction.PLAYER); it.player = p; it.addActor(p); it.addActor(a) }
+        val grid = RayGrid(map); val fx = Effects(grid); val v = ActorView(a)
+        a.activeSlot = Slot.PRIMARY
+        repeat(5) { v.step(w, grid, fx, 40f, 1f / 60f) }
+        assertNull(v.oldGun)
+        a.activeSlot = Slot.HOLSTER
+        v.step(w, grid, fx, 40f, 1f / 60f)
+        assertEquals(Pose.PISTOL_RAISE, v.pose)
+        assertEquals(Catalog.VK74.id, v.oldGun); assertTrue(v.oldGunFade > 0.5f)
+        repeat(20) { v.step(w, grid, fx, 40f, 1f / 60f) }
+        assertEquals(0f, v.oldGunFade, 0f)
+        assertEquals(Pose.PISTOL_READY, v.pose)
+    }
+
+    @Test fun aBodyIsFoundOnceAndOnlyThenBleeds() {
+        val map = Brackwater.build()
+        val a = Actor(3, "Stas", Faction.SCAV, 39.5f, 20.5f).also { it.alive = false; it.aim = 0f }
+        val me = Actor(0, "You", Faction.PLAYER, 80f, 80f)
+        val w = World(map, Random(1)).also { it.player = me; it.addActor(me); it.addActor(a) }
+        val grid = RayGrid(map); val fx = Effects(grid); val v = ActorView(a)
+        fun pools(): Int { var n = 0; fx.marks.each { if (fx.marks.data[it] == Effects.MARK_POOL) n++ }; return n }
+        repeat(120) { v.step(w, grid, fx, 40f, 1f / 60f) }
+        assertFalse(v.foundDead); assertEquals("blood on an empty floor is what gave the body away", 0, pools())
+        me.x = 37.5f; me.y = 20.5f
+        repeat(30) { v.step(w, grid, fx, 40f, 1f / 60f) }
+        assertTrue(v.foundDead); assertEquals(1, pools())
+        me.x = 80f; me.y = 80f
+        repeat(120) { v.step(w, grid, fx, 40f, 1f / 60f) }
+        assertTrue("once found, a body stays found", v.foundDead); assertEquals(1, pools())
+    }
+
+    @Test fun aPelletVolleyIsOneNearMissAndWaterTakesNoBlood() {
+        val g = Gate(4, 0.1f)
+        assertTrue(g.allow(7, 0f)); assertFalse(g.allow(7, 0.05f)); assertTrue(g.allow(8, 0.05f)); assertTrue(g.allow(7, 0.11f))
+        repeat(10) { assertTrue(g.allow(100 + it, 1f)) }
+        val map = Brackwater.build()
+        val water = (0 until map.w * map.h).first { map.surfaceAt(it % map.w + 0.5f, it / map.w + 0.5f) == com.blarkov.game.core.Surface.SHALLOW_WATER }
+        val fx = Effects(RayGrid(map), map::surfaceAt)
+        fx.pool((water % map.w) + 0.5f, (water / map.w) + 0.5f)
+        var marks = 0; fx.marks.each { marks++ }
+        assertEquals(0, marks)
+        val dry = (0 until map.w * map.h).first { map.surfaceAt(it % map.w + 0.5f, it / map.w + 0.5f) != com.blarkov.game.core.Surface.SHALLOW_WATER }
+        fx.pool((dry % map.w) + 0.5f, (dry / map.w) + 0.5f)
+        fx.marks.each { marks++ }
+        assertEquals("on dry ground the pool is laid", 1, marks)
+    }
+
+    @Test fun flashesAreShapedByTheGun() {
+        assertTrue(FlashLook.of(com.blarkov.game.core.Caliber.C9).length < FlashLook.of(com.blarkov.game.core.Caliber.C556).length)
+        assertTrue(FlashLook.of(com.blarkov.game.core.Caliber.C12).width > FlashLook.of(com.blarkov.game.core.Caliber.C556).width)
+        assertTrue(FlashLook.of(com.blarkov.game.core.Caliber.C762R).length > FlashLook.of(com.blarkov.game.core.Caliber.C12).length)
+        assertEquals(1f, FlashLook.of(null).length, 0f)
+    }
+
+    @Test fun aBodyIsPushedOutFromUnderTheEaves() {
+        val none = pushFromRect(5f, 5f, 0f, 0f, 10f, 10f, 0.8f)
+        assertEquals("inside stays inside", 0f, none[0] + none[1], 0f)
+        val out = pushFromRect(10.3f, 5f, 0f, 0f, 10f, 10f, 0.8f)
+        assertEquals(0.5f, out[0], 1e-4f); assertEquals(0f, out[1], 1e-4f)
+        val far = pushFromRect(12f, 5f, 0f, 0f, 10f, 10f, 0.8f)
+        assertEquals("clear already", 0f, far[0], 0f)
+    }
+
+    @Test fun aRoofLiftsOnlyForSomeoneWellInsideIt() {
+        assertTrue(RaidScene.deepInside(10f, 10f, 5f, 5f, 15f, 15f))
+        assertFalse("the strip at the eaves is covered-people's", RaidScene.deepInside(5.6f, 10f, 5f, 5f, 15f, 15f))
+        assertFalse(RaidScene.deepInside(20f, 10f, 5f, 5f, 15f, 15f))
     }
 }

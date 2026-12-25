@@ -45,6 +45,7 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
     @Volatile private var news = false
     /** The system wants memory back: the game thread lets go of the map pictures at its next chance. Guarded by lock. */
     private var trim = false
+    private var speed = 1f
 
     private val memory = object : ComponentCallbacks2 {
         override fun onTrimMemory(level: Int) { if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) askToTrim() }
@@ -65,6 +66,8 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
         val emulator = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
         RenderConfig.dynamicResolution = if (debuggable && intent?.hasExtra("dyn") == true) intent.getBooleanExtra("dyn", true) else !emulator
         RenderConfig.forcedScale = if (debuggable) (intent?.getFloatExtra("dynscale", 0f) ?: 0f).coerceIn(0f, 1f) else 0f
+        // A long raid on a slow emulator: `--ef speed 6`. Moments the watch marks play at normal speed, so they can be photographed.
+        if (debuggable) speed = (intent?.getFloatExtra("speed", 1f) ?: 1f).coerceIn(1f, MAX_SPEED)
         RenderConfig.baseline = debuggable && intent?.getBooleanExtra("baseline", false) == true
         context.registerComponentCallbacks(memory)
     }
@@ -167,7 +170,7 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
                 session.loadFrac = r.loadFrac
                 // The raid starts when it can be seen.
                 if (r.ready) {
-                    acc += dt
+                    acc += if (w.time < (session.watch?.slowUntil ?: 0f)) dt else dt * speed
                     while (acc >= STEP_SEC) {
                         scene.beforeStep(w)
                         session.step(STEP_SEC)
@@ -205,5 +208,6 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
         const val STEP_SEC = 1f / 60f
         const val MAX_FRAME_SEC = 0.1f
         const val MAX_ERRORS = 30
+        const val MAX_SPEED = 20f
     }
 }

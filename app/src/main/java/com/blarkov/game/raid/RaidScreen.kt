@@ -32,6 +32,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,6 +98,8 @@ fun RaidScreen(session: RaidSession, game: GameState) {
         engine.onInterrupt = { if (liveNow && over == Over.NONE) over = Over.PAUSE }
         onDispose { engine.onInterrupt = null }
     }
+    // Coming back to the app finds the raid standing still, not a fight already going on.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (HudRules.live(session.hud.value)) { over = Over.PAUSE; session.paused = true } }
     // Keys sink to 75% after four quiet seconds, never under fire; any touch brings them back in one frame.
     val latest by rememberUpdatedState(hud)
     LaunchedEffect(Unit) {
