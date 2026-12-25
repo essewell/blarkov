@@ -21,8 +21,8 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | whole review | `render` | finished and landed (012e95f2): 35 findings, nearly all true and fixed | Android parts not yet tried on a phone, see the next row |
 | interruptions and loot | `core` | started 11:57 on 25 December | sound loss, shade, chart, screen off, second raid, release build on the test phone; loot value back into its band |
 | in motion | `people` | two reviews, all fixes landed (25 December, 11:00) | see "runner look" |
-| runner look | `people` | Runners have their own art and people show that they noticed you, landed (c025ecc8) | being judged in motion, then fixes |
-| place | `building` | first review done (14 findings), its fixes in progress | then a second review and its fixes |
+| runner look | `people` | Runners have their own art and people show that they noticed you, landed (c025ecc8) | judged in motion (10 findings: friendly fire, flankers walking into the player, rain glitter, flash off the gun); being fixed |
+| place | `building` | first review's fixes landed (5a0dd1e0) | second review running, then its fixes. Left out of the first: road and rails beyond the map edge, door notches in roofs, lighter container lids |
 | then | main checkout | | merge, play on the emulator, judge, fix, repeat; README, credits, PR text |
 
 ## For integration
