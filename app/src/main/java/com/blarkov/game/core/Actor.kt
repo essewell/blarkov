@@ -155,6 +155,8 @@ class Actor(val id: Int, val name: String, val faction: Faction, var x: Float, v
     var penBonus = 0f
 
     var lastDamagedBy: Actor? = null
+    /** The weapon of the last hit that landed on this actor, so that a bleed-out is still credited to it. */
+    var lastDamageWeaponId = ""
     var lastDamageTime = -100f
     var killedBy: String? = null
     var killedPart: Part? = null

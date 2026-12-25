@@ -66,11 +66,12 @@ class LockkeeperSetTest {
 
     @Test fun hisRoundsGoThroughPlateThatStopsOrdinaryBoarRounds() {
         val s = BossStage()
-        s.player(8f); s.run(4f)
-        val b = s.w.bullets.firstOrNull { it.owner === s.boss }
+        s.player(8f)
+        var b: Bullet? = null
+        s.run(10f) { if (b == null) b = s.w.bullets.firstOrNull { it.owner === s.boss } }
         val base = Catalog.A762_FMJ.ammo!!.penetration
-        assertNotNull("he fired", b ?: s.w.fx.firstOrNull { it is Fx.Shot })
-        b?.let { assertEquals(base + Tuning.BOSS_PEN_BONUS, it.ammo.penetration, 0.01f) }
+        assertNotNull("one of his rounds was seen in flight", b)
+        assertEquals(base + Tuning.BOSS_PEN_BONUS, b!!.ammo.penetration, 0.01f)
         assertEquals("the catalog round itself is unchanged", base, Catalog.A762_FMJ.ammo!!.penetration, 0f)
     }
 
@@ -281,9 +282,10 @@ class LockkeeperFightTest {
         s.player(8f)
         s.run(3f) { s.face() }
         s.player.x = 2.5f; s.player.y = 2.5f
-        s.run(30f)
+        s.run(120f)
         assertTrue(s.boss.alive)
         assertNull("no stale cover claim", s.boss.brain!!.coverIdx)
+        assertFalse(s.boss.brain!!.debugState(), s.boss.brain!!.debugState().startsWith("COMBAT"))
     }
 }
 

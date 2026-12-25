@@ -60,7 +60,6 @@ import com.blarkov.game.ui.itemEffects
 import com.blarkov.game.ui.itemKind
 import com.blarkov.game.ui.itemSubtitle
 import com.blarkov.game.ui.itemWeight
-import com.blarkov.game.ui.itemWorth
 import com.blarkov.game.ui.label
 import com.blarkov.game.ui.DragLayer
 import com.blarkov.game.ui.DragState
@@ -290,7 +289,7 @@ private fun ItemSheet(st: ItemStack, src: Src, inventoryOnly: Boolean, secureMod
                     Text(st.def.name, style = Type.Heading, maxLines = 2)
                     Text(itemKind(st.def) + if (st.foundInRaid) ", found in raid" else "", style = Type.Small)
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 4.dp)) {
-                        Column { Text("Worth", style = Type.Small); Text(itemWorth(st), style = Type.Label) }
+                        Column { Text("Worth", style = Type.Small); Text(Words.marks(loot.worth[st.uid] ?: 0), style = Type.Label) }
                         Column { Text("Weight", style = Type.Small); Text(itemWeight(st), style = Type.Label) }
                         Column { Text("Size", style = Type.Small); Text("${st.def.w} by ${st.def.h}", style = Type.Label) }
                     }

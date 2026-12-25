@@ -66,6 +66,12 @@ object Spawner {
         return t.last()
     }
 
+    /** Picks up [n] units as stacks no taller than the item allows: a taller one is cut down to the limit when it is saved. */
+    private fun give(e: Equipment, def: ItemDef, n: Int) {
+        var left = n
+        while (left > 0) { val k = minOf(left, def.maxStack); e.pickUp(ItemStack(def, k)); left -= k }
+    }
+
     fun makeStack(def: ItemDef, count: Int = 1): ItemStack =
         if (def.weapon != null) ItemStack.loadedWeapon(def).also { it.magCount = (it.magCount * 0.6f).toInt() }
         else ItemStack(def, (if (def === Catalog.MONEY) (count * Tuning.LOOT_MONEY_SCALE).toInt().coerceAtLeast(1) else count).coerceAtMost(def.maxStack))
@@ -130,7 +136,7 @@ object Spawner {
         if (rng.nextFloat() < 0.3f) e.equip(ItemStack(Catalog.HELM_CAP))
         if (rng.nextFloat() < 0.25f) e.equip(ItemStack(if (rng.nextBoolean()) Catalog.BAG_SLING else Catalog.BAG_DAY))
         val ammo = wep.magAmmo!!
-        e.pickUp(ItemStack(ammo, wep.def.weapon!!.magSize * 2))
+        give(e, ammo, wep.def.weapon!!.magSize * 2)
         if (rng.nextFloat() < 0.5f) e.pickUp(ItemStack(Catalog.BANDAGE))
         repeat(1 + rng.nextInt(2)) { val en = pick(rng, tableFor(ContainerKind.LOOSE, null)); e.pickUp(makeStack(en.def, en.min + rng.nextInt(en.max - en.min + 1))) }
         a.activeSlot = if (e[Slot.PRIMARY] != null) Slot.PRIMARY else Slot.HOLSTER
@@ -152,8 +158,8 @@ object Spawner {
         e.equip(ItemStack(weighted(rng, listOf(Catalog.HELM_COMBAT to 1f, Catalog.HELM_HEAVY to 0.25f, Catalog.HELM_CAP to 2f))))
         e.equip(ItemStack(weighted(rng, listOf(Catalog.RIG_CHEST to 1f, Catalog.RIG_TAC to 1f))))
         e.equip(ItemStack(weighted(rng, listOf(Catalog.BAG_SLING to 1.5f, Catalog.BAG_DAY to 2f, Catalog.BAG_RAID to 0.4f))))
-        e.pickUp(ItemStack(ammo, gun.weapon!!.magSize * 3))
-        e.pickUp(ItemStack(Catalog.A9_FMJ, 16))
+        give(e, ammo, gun.weapon!!.magSize * 3)
+        give(e, Catalog.A9_FMJ, 16)
         if (rng.nextBoolean()) e.pickUp(ItemStack(Catalog.MEDKIT)); e.pickUp(ItemStack(Catalog.BANDAGE)); e.pickUp(ItemStack(Catalog.BANDAGE))
         e.pickUp(ItemStack(Catalog.MONEY, 1_000 + rng.nextInt(3_000)))
         repeat(1 + rng.nextInt(2)) { val en = pick(rng, tableFor(listOf(ContainerKind.JACKET, ContainerKind.PC, ContainerKind.LOOSE, ContainerKind.DUFFLE)[rng.nextInt(4)], null)); e.pickUp(makeStack(en.def, en.min + rng.nextInt(en.max - en.min + 1))) }

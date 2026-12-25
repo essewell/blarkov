@@ -28,6 +28,8 @@ class Profile {
     val lore = LinkedHashSet<String>()
     /** What was carried into the first raid, kept in memory so that losing it can be undone once. Never saved. */
     private var firstRaidGear: Equipment? = null
+    /** For each stack in [firstRaidGear], the uid of the stack it was copied from, so what came home another way can be left out. */
+    private val firstRaidOrigin = HashMap<Long, Long>()
     /** Set by [applyRaid] when the first raid was lost and the gear came back; the result screen reads it, then clears it. */
     var gearReturned = false
 
@@ -48,9 +50,40 @@ class Profile {
      * dying there gives the gear back once ([Words.GEAR_RETURNED]). The lockbox is left out: it comes home on its own.
      */
     fun rememberFirstRaidGear(carried: Equipment) {
+        firstRaidOrigin.clear()
         firstRaidGear = if (raids != 0) null else Equipment().also { copy ->
-            for ((slot, s) in carried.slots) copy.slots[slot] = s.deepCopy()
-            for (pl in carried.pockets.items) copy.pockets.placeAt(pl.stack.deepCopy(), pl.x, pl.y)
+            for ((slot, s) in carried.slots) copy.slots[slot] = copyTracked(s)
+            for (pl in carried.pockets.items) copy.pockets.placeAt(copyTracked(pl.stack), pl.x, pl.y)
+        }
+    }
+
+    private fun copyTracked(s: ItemStack): ItemStack = s.deepCopy().also { track(s, it) }
+
+    private fun track(orig: ItemStack, copy: ItemStack) {
+        firstRaidOrigin[copy.uid] = orig.uid
+        val og = orig.grid ?: return
+        val cg = copy.grid ?: return
+        og.items.zip(cg.items).forEach { (o, c) -> track(o.stack, c.stack) }
+    }
+
+    /**
+     * What losing the first raid gives back: a fresh copy of the remembered gear, without whatever the lockbox (the stacks in
+     * [kept]) brought home anyway. Null when this is not the first raid.
+     */
+    internal fun firstRaidRescue(kept: Collection<ItemStack>): Equipment? {
+        val stored = firstRaidGear?.takeIf { raids == 0 } ?: return null
+        val gone = kept.mapTo(HashSet()) { it.uid }
+        fun leaves(s: ItemStack) = firstRaidOrigin[s.uid] in gone
+        fun copyOf(s: ItemStack): ItemStack? {
+            if (leaves(s)) return null
+            val c = s.deepCopy()
+            val sg = s.grid ?: return c
+            sg.items.zip(c.grid?.items.orEmpty()).forEach { (o, n) -> if (leaves(o.stack)) c.grid?.remove(n.stack) }
+            return c
+        }
+        return Equipment().also { out ->
+            for ((slot, s) in stored.slots) copyOf(s)?.let { out.slots[slot] = it }
+            for (pl in stored.pockets.items) copyOf(pl.stack)?.let { out.pockets.placeAt(it, pl.x, pl.y) }
         }
     }
 
@@ -119,14 +152,14 @@ class Profile {
     fun applyRaid(carried: Equipment, status: RaidStatus, xpGained: Int, log: RaidLog): List<TaskChange> {
         val alive = status == RaidStatus.SURVIVED || status == RaidStatus.RUN_THROUGH
         val changes = Tasks.applyRaid(this, log, alive, carried)
-        val rescue = if (!alive && raids == 0) firstRaidGear else null
+        val rescue = if (alive) null else firstRaidRescue(carried.secure.items.map { it.stack })
         finishRaid(carried, alive, xpGained, log.kills.size)
         if (rescue != null) {
             for ((slot, s) in rescue.slots) if (loadout.slots[slot] == null) loadout.slots[slot] = s
             for (pl in rescue.pockets.items) loadout.pockets.placeAt(pl.stack, pl.x, pl.y)
             gearReturned = true
         }
-        firstRaidGear = null
+        firstRaidGear = null; firstRaidOrigin.clear()
         return changes
     }
 

@@ -82,6 +82,8 @@ data class LootState(
     val searchDone: Int = 0,
     /** The latest message, for example why an item would not move. */
     val notice: String? = null,
+    /** What each stack shown is worth, by [ItemStack.uid], worked out on the game thread: the stacks themselves change under the UI. */
+    val worth: Map<Long, Int> = emptyMap(),
 )
 
 data class UiItem(val stack: ItemStack, val x: Int, val y: Int, val w: Int, val h: Int, val label: String, val count: Int)
@@ -297,6 +299,11 @@ class RaidSession(
             atRisk = p.equipment.valueAtRisk(),
         )
         lootVersion++
+        val worth = HashMap<Long, Int>()
+        fun note(s: ItemStack) { worth[s.uid] = s.totalValue(); s.grid?.items?.forEach { note(it.stack) } }
+        p.equipment.allStacks().forEach(::note)
+        box?.let { w.visibleItems(it).forEach { pl -> note(pl.stack) } }
+        body?.equipment?.allStacks()?.forEach(::note)
         val notice = messages.lastOrNull()?.first
         _loot.value = when {
             box != null -> LootState(
@@ -304,7 +311,7 @@ class RaidSession(
                 containerW = box.grid.w, containerH = box.grid.h,
                 containerItems = w.visibleItems(box).map { uiItem(it.stack, it.x, it.y) },
                 searchTotal = box.grid.items.size, searchDone = box.revealed,
-                player = playerInv,
+                player = playerInv, worth = worth,
             )
             body != null -> LootState(
                 version = lootVersion, notice = notice, title = body.name,
@@ -314,9 +321,9 @@ class RaidSession(
                     add(uiGrid("Pockets", body.equipment.pockets))
                     body.equipment[Slot.BACKPACK]?.grid?.let { add(uiGrid("Backpack", it)) }
                 },
-                player = playerInv,
+                player = playerInv, worth = worth,
             )
-            else -> LootState(version = lootVersion, notice = notice, title = "Inventory", player = playerInv)
+            else -> LootState(version = lootVersion, notice = notice, title = "Inventory", player = playerInv, worth = worth)
         }
     }
 
