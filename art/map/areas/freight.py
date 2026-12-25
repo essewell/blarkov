@@ -29,10 +29,16 @@ _labels = {}
 
 
 def _label(text, size):
-    """Stencil mask, made once per Blender session."""
-    if (text, size) not in _labels:
-        _labels[(text, size)] = fields.label(text, size)
-    return _labels[(text, size)]
+    """Stencil mask, made once per scene: render.reset() wipes the images, so a mask from an earlier chunk is dead."""
+    k = (text, size)
+    if k in _labels:
+        try:
+            _labels[k].img.name
+        except ReferenceError:
+            del _labels[k]
+    if k not in _labels:
+        _labels[k] = fields.label(text, size)
+    return _labels[k]
 
 
 def _rng(seed):
