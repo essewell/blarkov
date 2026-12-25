@@ -112,9 +112,9 @@ object Tuning {
     const val LOOT_BOX_SHARE = 0.5f
     /** Things priced at or above this turn up this much less often in the ordinary tables. */
     const val LOOT_DEAR_PRICE = 12_000
-    const val LOOT_DEAR_WEIGHT = 0.03f
+    const val LOOT_DEAR_WEIGHT = 0.02f
     /** The dear things the stations are built from keep more of their weight, or the third levels could never be built. */
-    val LOOT_STATION_WEIGHT = mapOf(Catalog.FUEL to 0.6f, Catalog.BATTERY to 0.9f, Catalog.CHAIN to 0.6f, Catalog.BOARD to 0.2f, Catalog.CRYPTO to 0.1f, Catalog.GPU to 0.4f)
+    val LOOT_STATION_WEIGHT = mapOf(Catalog.FUEL to 0.6f, Catalog.BATTERY to 0.9f, Catalog.CHAIN to 0.3f, Catalog.BOARD to 0.2f, Catalog.CRYPTO to 0.1f, Catalog.GPU to 0.4f)
     const val LOOT_MONEY_SCALE = 0.15f
 
     /** Shots by the same bot at the player closer together than this are one engagement (the balance report counts warnings per engagement). */

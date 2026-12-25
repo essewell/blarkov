@@ -47,6 +47,8 @@ class RaidView(
     private var stop = false
     private var thread: Thread? = null
 
+    private val debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+
     /** Set when the game thread has to look at the fields above. */
     @Volatile private var news = false
     /** The system wants memory back: the game thread lets go of the map pictures at its next chance. Guarded by lock. */
@@ -115,17 +117,19 @@ class RaidView(
     }
 
     private fun run() {
-        val game = Game()
+        var game: Game? = null
         try {
+            // Built inside the try: the map's pictures are the biggest allocation of a raid, and an OutOfMemoryError here must not kill the app.
+            val g = Game().also { game = it }
             while (true) {
-                if (news && !game.follow()) return
-                game.frame()
+                if (news && !g.follow()) return
+                g.frame()
             }
         } catch (e: Throwable) {   // an OutOfMemoryError too: whatever it was, the player gets the kit back and not a dead screen
             Log.e(TAG, "the game thread stopped", e)
             onBroken()
         } finally {
-            game.release()
+            game?.release()
             lock.withLock { using = false; changed.signalAll() }
         }
     }
@@ -144,6 +148,10 @@ class RaidView(
         private var refused = false
         /** The surface holds a finished picture of the raid as it stands. */
         private var shown = false
+        // Debug builds: what the game thread did in the last two seconds, for the drills on the test phone (tag BlarkovRaid).
+        private var tallyAt = 0L
+        private var drawn = 0
+        private var stepped = 0
 
         /** Takes the new surface, or lets go of the old one and waits for the next. False when the view is gone. */
         fun follow(): Boolean {
@@ -196,6 +204,7 @@ class RaidView(
                     while (acc >= STEP_SEC) {
                         scene.beforeStep(w)
                         session.step(STEP_SEC)
+                        stepped++
                         scene.afterStep(w, STEP_SEC)
                         sound.consume(w, STEP_SEC)
                         engine.tick()
@@ -209,6 +218,7 @@ class RaidView(
                 val aiming = i.aimX != 0f || i.aimY != 0f || w.player.triggerHeld
                 scene.frame(w, aiming, acc / STEP_SEC, dt)
                 r.draw(w, aiming, dt)
+                drawn++
                 errors = 0
             } catch (e: Exception) {
                 // Log and keep going: one bad frame must not kill the raid. A long run of them is something else.
@@ -217,13 +227,21 @@ class RaidView(
             }
             val status = egl?.swap() ?: return
             r.frameDone()
+            tally(now, w.time)
             if (status == EGL14.EGL_SUCCESS) { shown = ready; return }
             Log.w(TAG, "swap failed: 0x${status.toString(16)}")
             if (status == EGL14.EGL_CONTEXT_LOST) { rebuild(); news = true }
         }
 
         /** One step's wait, cut short when the surface goes away. */
-        private fun rest() = lock.withLock { if (!news) changed.awaitNanos(STEP_NANOS); Unit }
+        private fun rest() { tally(System.nanoTime(), session.world.time); lock.withLock { if (!news) changed.awaitNanos(STEP_NANOS) } }
+
+        private fun tally(now: Long, time: Float) {
+            if (!debuggable || now - tallyAt < TALLY_NANOS) return
+            tallyAt = now
+            Log.i(BLARKOV_RAID, "tick time=${"%.1f".format(time)} drawn=$drawn steps=$stepped paused=${session.paused} covered=${session.covered}")
+            drawn = 0; stepped = 0
+        }
 
         private fun rebuild() { renderer?.close(); renderer = null; egl?.release(); egl = null }
 
@@ -232,6 +250,8 @@ class RaidView(
 
     private companion object {
         const val TAG = "RaidView"
+        const val BLARKOV_RAID = "BlarkovRaid"
+        const val TALLY_NANOS = 2_000_000_000L
         const val STEP_SEC = 1f / 60f
         const val STEP_NANOS = 1_000_000_000L / 60
         const val FRAME_RATE = 60f
