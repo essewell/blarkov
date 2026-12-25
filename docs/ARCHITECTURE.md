@@ -41,15 +41,64 @@ Threading does not change: one game thread owns `World`, steps it at a fixed 60 
 
 - `px, py` is the pivot in sprite pixels (top-left origin). `ppt` is pixels per tile. Anchors are in tiles from the pivot, +x right, +y down, for a sprite facing east.
 - Albedo is straight alpha, lossless WebP. Surface is R = normal x, G = normal y (128 is zero, z is rebuilt), B = gloss, A = emissive, lossless WebP. **Surface alpha is data**: load it without premultiplying.
+- An anchor may have a third number, degrees clockwise.
 - Pages are at most 2048 x 2048, 2 px padding with edge bleed.
 
-Names: `legs/*`, `torso/<faction>/<anim>#NN`, `gear/<itemId>`, `wpn/<itemId>`, `prop/*`, `box/<ContainerKind>` (`_open` when searched), `door/*`, `canopy/*`, `fx/*`, `decal/*`, `death/*`. Item ids are the catalog ids.
+Names: people and guns as below, `prop/*`, `box/<ContainerKind>` (`_open` when searched), `door/*`, `canopy/*`, `fx/*`, `decal/*`. Item ids are the catalog ids.
 
 Item icons for Compose: `assets/icons/<itemId>.webp`, 128 px per grid cell, unrotated.
 
 **Sources.** Blender writes `art/sprites/<name>.a.png` (albedo), `<name>.s.png` (surface) and `<name>.json`, and `art/icons/<itemId>.png`. They are committed. The sidecar holds `name, w, h, px, py, ppt, height, anchors`, plus `fps` and `loop` on animation frames. `tools/pack-sprites.py` builds the atlas from them and its output depends on nothing else: never edit the atlas, and after a merge conflict in it run the packer again. Commands: `art/README.md`.
 
 Sprites that stand on the ground carry a soft dark skirt, up to 0.045 tiles wide, as partly transparent dark pixels outside their outline. The renderer adds only the cast shadow. In the skirt gloss and emissive are scaled down with the sprite's share of the pixel, and the normal is flat. Blend the surface target with the **albedo's** alpha.
+
+### People
+
+A person is a stack of sprites. An animation is drawn once per **family** (its arms), and says through its anchors where the rigid parts go, so every look and every piece of gear follows every animation. `art/characters/sheet.py` `stack()` is the reference implementation: when the game and that preview differ, one of them is wrong.
+
+| Sprite | What |
+|---|---|
+| `legs/<family>/idle, walk, sprint, crouch, crouch_idle` | 1, 16, 12, 16, 1 frames. Walking frames are chosen by distance: 1.6, 2.3 and 1.1 **metres of the figure** per loop, so times 1.45 in tiles |
+| `arms/<family>/<anim>` | sleeves and shoulder pads, plus the hands when no gun is held |
+| `hands/<family>/<anim>` | hands, over the gun. Same frames as the arms. Missing when no gun is held |
+| `torso/<look>/<view>`, `gear/<itemId>/<view>`, `over/<look>/<view>`, `head/<look>/<view>` | rigid parts. `over` is worn over the arms: `over/lockkeeper` (cape) and `over/player` (the painted bar, drawn for the player only, who has the look `runner`) |
+| `wpn/<itemId>`, `wpn/<itemId>_empty`, `mag/<itemId>` | gun, gun without its magazine, and the magazine or one shell. `_empty` and `mag` may be missing |
+
+Views: `up`; `lean` for the anims `breathless`, `heal` and `loot`; `back#00..08`, `front#..`, `side#..` for deaths, where stage = death frame / 2.
+
+| Look | Arms, hands | Legs | Head under a helmet |
+|---|---|---|---|
+| `runner`, `runner_b` | `runner` | `runner` | `runner_bare` |
+| `wader`, `wader_b`, `wader_c` | `wader` | `wader` | `wader_bare` |
+| `keeper` | `keeper` | `wader` | `wader_bare` |
+| `lockkeeper`, drawn at 1.08 times the size of others | `keeper` | `keeper` (coat to the ground) | `wader_bare` |
+
+| Anims of `arms` | Frames | Use |
+|---|---|---|
+| `ready`, `aim`, `raise`, `sprint`, `hit` | 8, 1, 6, 12, 6 | long guns. `raise` runs from the sprint hold to `ready` after a sprint; run it backwards to start one |
+| `reload`, `reload_shell` | 24, 14 | stretched over the reload time. One `reload_shell` per shell |
+| `pistol_ready`, `pistol_aim`, `pistol_raise`, `pistol_sprint`, `pistol_hit`, `reload_pistol` | 8, 1, 6, 12, 6, 18 | the same for pistols |
+| `empty`, `empty_sprint` | 8, 12 | no weapon |
+| `breathless` | 16 at 12 fps | stagger when out of stamina, standing or walking, for all guns |
+| `heal`, `loot`, `surrender` | 20, 16, 8 | loops |
+| `bell` | 16 | `keeper` family only: the Lockkeeper rings the handbell, 3 loops |
+| `back`, `front`, `side` | 18, once | deaths, with `legs/<family>/back` and so on. The last frame is the body that stays |
+
+Sprint arms use the frame number of the sprint legs, so arms and feet swing together.
+
+**Anchors** on `arms` frames are `[x, y, degrees]`: tiles from the middle of the person, +y down, degrees clockwise added to the aim. `chest` places torso, body gear and `over`. `head` places head or helmet. `grip` places the gun, whose pivot is its rear hand. `support` is the front hand. `mag` places `mag/<itemId>`: from the first to the last frame of the anim that has it, draw `wpn/<itemId>_empty`. Without `grip` the hands are busy: a long gun hangs on the back at (-0.12, -0.13), 104 degrees, from `chest`; a pistol is holstered and not drawn. `torso/lockkeeper` has the anchor `lamp`: his lantern, a small warm light.
+
+**Order**, from the ground up:
+
+1. legs, turned with movement. In a death they turn with the body
+2. torso, backpack, armor, rig. Lying on the back: backpack, torso, armor, rig. Lying face down (`front`): torso, armor, rig, backpack
+3. a long gun hung on the back, when there is no `grip`
+4. arms, then `over`
+5. gun, then magazine
+6. hands
+7. head. With a helmet: the bare head, then `gear/<helmet>/<view>` on the same anchor
+
+Everything but the legs turns with the aim plus its anchor's degrees; rotate the normals by the same total. All of it is drawn at 1.45 times life size. Recoil, sway and lowering the gun near walls move the gun, hands and arms together; the head may lead the aim by up to 15 degrees when a person looks round.
 
 ## Map bake format
 

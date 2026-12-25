@@ -1,4 +1,5 @@
-"""The seven guns, as outlines you can tell apart at icon size (art bible section 8). Original designs."""
+"""Side-view icons of the guns that have no art/weapons/<id>.py yet. That file draws the icon from the gun's own model, as
+w_vk74.py does, so take a gun out of here once it has one."""
 from parts import *  # noqa: F401,F403
 
 
@@ -69,30 +70,6 @@ def rook():
     _trigger_guard(-0.14, -0.08, -0.026, 0.028, gm)
 
 
-def harrier():
-    gm, pl, wd = GM(seed=1), POLY(), WOOD()
-    poly([(-0.33, 0.018), (-0.15, 0.03), (-0.15, -0.032), (-0.22, -0.05), (-0.31, -0.082), (-0.34, -0.074)], pl, 0.0, 0.046, 0.005)   # stock
-    bar(-0.348, -0.082, -0.334, 0.018, mats.rubber(wear=0.2, edge=0.004), 0.0, 0.046, 0.003)
-    poly([(-0.15, -0.032), (0.17, -0.032), (0.17, 0.03), (-0.15, 0.03)], gm, 0.0, 0.056, 0.005)    # receiver
-    bar(-0.1, 0.03, 0.12, 0.04, gm, 0.012, 0.05, 0.002)                                            # top cover
-    bar(-0.02, 0.0, 0.05, 0.018, pl, 0.054, 0.059, 0.0007)                                         # ejection port
-    cyl(0.011, 0.01, gm, (-0.03, 0.0, 0.052), 'z', bevel=0.001)                                    # charging handle knob
-    poly([(0.17, -0.026), (0.3, -0.026), (0.3, 0.024), (0.17, 0.024)], wd, 0.0, 0.05, 0.007)       # short handguard
-    cyl(0.0075, 0.2, gm, (0.25, 0.034, 0.02), 'x', bevel=0.001, segments=20)                       # gas tube
-    cyl(0.0085, 0.145, gm, (0.3, -0.002, 0.024), 'x', bevel=0.001)                                 # short barrel
-    bar(0.435, -0.0135, 0.455, 0.0095, gm, 0.012, 0.04, 0.002)                                     # muzzle brake
-    bar(0.395, 0.0, 0.405, 0.042, gm, 0.012, 0.034, 0.001)                                         # front sight post
-    bar(-0.12, 0.04, -0.09, 0.052, gm, 0.012, 0.04, 0.001)                                         # rear sight
-    # the curved magazine: the Harrier's signature
-    mag = band(bez((0.0, -0.03), (0.035, -0.12), (0.115, -0.2), 16), 0.05, 0.056)
-    poly(mag, pl, 0.0, 0.058, 0.004)
-    for i in range(1, 5):
-        c = bez((0.0, -0.03), (0.035, -0.12), (0.115, -0.2), 16)[int(i * 3.2)]
-        bar(c[0] - 0.03, c[1] - 0.003, c[0] + 0.033, c[1] + 0.002, gm, 0.056, 0.061, 0.0008)
-    _grip([(-0.1, -0.032), (-0.055, -0.032), (-0.075, -0.125), (-0.12, -0.12)], pl, 0.056)
-    _trigger_guard(-0.048, 0.0, -0.032, 0.04, gm, 0.03)
-
-
 def kestrel():
     gm, pl = GM(seed=3, wear=0.4), POLY()
     poly([(-0.34, 0.03), (-0.14, 0.032), (-0.14, -0.034), (-0.34, -0.05)], pl, 0.0, 0.05, 0.005)    # straight light stock
@@ -160,6 +137,6 @@ def heron():
 
 
 GUNS = {
-    'w_p9': (tern, (2, 1)), 'w_kord': (adder, (3, 2)), 'w_rook': (rook, (4, 1)), 'w_vk74': (harrier, (4, 2)),
-    'w_kestrel': (kestrel, (4, 2)), 'w_boar': (boar, (4, 2)), 'w_strelok': (heron, (5, 2)),
+    'w_p9': (tern, (2, 1)), 'w_kord': (adder, (3, 2)), 'w_rook': (rook, (4, 1)), 'w_kestrel': (kestrel, (4, 2)),
+    'w_boar': (boar, (4, 2)), 'w_strelok': (heron, (5, 2)),
 }
