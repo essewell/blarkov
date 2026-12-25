@@ -72,3 +72,7 @@ The first bark arrives well before the first hit: the player is always told. The
 - **First raid.** Survival 83% in 100 raids, mean length 6.6 min, mean loot 70k mk. It reads high against a 100-raid sample; the first raid stays forgiving on purpose (4 Waders, no Runners for 6 minutes), and the gear comes back once after dying in it.
 - **Stuck raids.** The harness calls a raid stuck when the player has barely moved for 80 seconds and is doing nothing (not fighting, not at a box or body, no loot taken). A player working a small room used to trip it; looting now counts as work. No stuck raids in any of the last runs (several thousand raids).
 - **Noise.** The autopilot is random; 150 raids is +-4 points of survival. Do not tune on fewer than 300.
+
+## After the review fixes
+
+Rerun after the bot fixes (bots leave combat when they lose the player, noises reach bots, flankers go by what they last saw), 300 raids per kit: starter 47%, middle 61%, best 71%, first raid 73% (100 raids). All kits are inside their targets. The first raid is 10 points lower than before (83%): bots now re-react when the player returns after a long gap, so a first raid is somewhat less forgiving.

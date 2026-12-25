@@ -47,6 +47,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         private set
     internal val coverIdx: Int? get() = seek.pick?.idx
     internal val flanking get() = stance == Stance.FLANK
+    internal val flankGoal get() = flankX to flankY
     internal fun fights(t: Actor) = mode == Mode.COMBAT && s.target === t
 
     private var reaction = 0f
@@ -157,7 +158,8 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
 
     private fun onSpotted(w: World, me: Actor) {
         val t = s.target ?: return
-        if (mode != Mode.COMBAT) beginFight(w, me) else dropCover(w, me, 0f)
+        val resighted = s.resighted; s.resighted = false
+        if (mode != Mode.COMBAT) beginFight(w, me) else if (!resighted) dropCover(w, me, 0f)
         reactTotal = profile.reactMin + w.rng.nextFloat() * (profile.reactMax - profile.reactMin)
         reaction = reactTotal
         exposure = 0f
@@ -175,7 +177,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
     }
 
     private fun onHeard(w: World, me: Actor) {
-        if (boss != null && s.shotNear) boss.ring(w, me)
+        if (boss != null && s.shotNear) { boss.ring(w, me); s.shotNear = false }
         val h = s.heard ?: return
         s.clearHeard()
         if (mode == Mode.COMBAT) return
@@ -240,6 +242,10 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         val t = s.target
         if (t == null || !t.alive) { targetGone(w, me); return }
         if (maybeGiveUp(w, me, t)) return
+        // Whatever he is doing (hiding, peeking, running, holding), a target gone this long is lost: go and look, then back to the route.
+        if (!s.sees && w.time - s.lastSeen > HOLD_SEC * profile.patience && (boss == null || boss.state == BossState.ADVANCE)) {
+            bark(w, me, BarkKind.LOST, null); startSearch(w, me); return
+        }
         val hp = me.health.total / me.health.maxTotal
         updateFlee(w, me, t, hp)
         val d = dist(me.x, me.y, t.x, t.y)
@@ -254,7 +260,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         if (boss != null) boss.combatMove(w, me, this, dt)
         else {
             if (stance == Stance.OPEN) decideCover(w, me, tx, ty, hp)
-            if (stance == Stance.OPEN) decideFlank(w, me, t, hp)
+            if (stance == Stance.OPEN) decideFlank(w, me, tx, ty, hp)
             when (stance) {
                 Stance.OPEN -> openFight(w, me, t, d, dt)
                 Stance.TO_COVER -> toCover(w, me, tx, ty, dt)
@@ -394,11 +400,12 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
 
     // ── going round the side ──────────────────────────────────────────────
 
-    private fun decideFlank(w: World, me: Actor, t: Actor, hp: Float) {
+    /** ([tx], [ty]) is where he believes the target is: the real spot only while he sees it. */
+    private fun decideFlank(w: World, me: Actor, tx: Float, ty: Float, hp: Float) {
         if (role != Squad.Role.FLANKER || hp < FLANK_MIN_HP || fleeing || w.time < flankCooldown || me.reloading) return
-        val a = atan2(me.y - t.y, me.x - t.x) + (if (w.rng.nextBoolean()) 1f else -1f) * (1.4f + w.rng.nextFloat() * 0.5f)
-        val r = dist(me.x, me.y, t.x, t.y).coerceIn(7f, profile.preferredRange + 3f)
-        val g = w.map.nearestWalkable(t.x + kotlin.math.cos(a) * r, t.y + kotlin.math.sin(a) * r)
+        val a = atan2(me.y - ty, me.x - tx) + (if (w.rng.nextBoolean()) 1f else -1f) * (1.4f + w.rng.nextFloat() * 0.5f)
+        val r = dist(me.x, me.y, tx, ty).coerceIn(7f, profile.preferredRange + 3f)
+        val g = w.map.nearestWalkable(tx + kotlin.math.cos(a) * r, ty + kotlin.math.sin(a) * r)
         flankX = g.first; flankY = g.second
         flankUntil = w.time + Tuning.FLANK_MAX_SEC
         stance = Stance.FLANK
@@ -416,6 +423,8 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
     private fun updateFlee(w: World, me: Actor, t: Actor, hp: Float) {
         if (boss != null) return
         if (!fleeing && hp < profile.fleeBelow && w.time - me.lastDamageTime < FLEE_RECENT_SEC) { fleeing = true; bark(w, me, BarkKind.HURT, t) }
+        // Out of sight for a while he is no longer running from anyone.
+        if (fleeing && !s.sees && w.time - s.lastSeen > FLEE_UNSEEN_SEC) fleeing = false
         // Cornered: nowhere left to run, so he fights.
         if (fleeing && dist(me.x, me.y, t.x, t.y) < CORNERED_TILES && s.sees && stance == Stance.OPEN) fleeing = false
     }
@@ -603,6 +612,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         const val FLEE_RECOVER_SHARE = 0.25f
         const val FLEE_RECENT_SEC = 4f
         const val FLEE_STEP_TILES = 8f
+        const val FLEE_UNSEEN_SEC = 5f
         const val CORNERED_TILES = 4f
         const val PEEK_MIN_SEC = 1.0f
         const val PEEK_VAR_SEC = 0.9f

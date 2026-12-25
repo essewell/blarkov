@@ -21,6 +21,8 @@ internal class Senses(private val profile: BrainProfile) {
     var lastSeen = -100f
     /** [look] picked a target it was not fighting a moment ago. */
     var spotted = false
+    /** [spotted] is the same target coming back into view after a long gap, not a new one: he is surprised, but stays where he is. */
+    var resighted = false
 
     var heard: Heard? = null
     var heardX = 0f
@@ -48,8 +50,9 @@ internal class Senses(private val profile: BrainProfile) {
         sees = best != null
         clearShot = best != null && w.map.raycast(me.x, me.y, best.x, best.y, w.bulletBlock) == null
         if (best == null) return
-        if (best !== target || !fighting) spotted = true
         val gap = w.time - lastSeen
+        if (best !== target || !fighting) spotted = true
+        else if (gap > RESIGHT_SEC) { spotted = true; resighted = true }
         if (best === target && gap > 0.01f && gap < 0.6f) {
             lastVx = lastVx * 0.5f + (best.x - lastX) / gap * 0.5f
             lastVy = lastVy * 0.5f + (best.y - lastY) / gap * 0.5f
@@ -90,6 +93,11 @@ internal class Senses(private val profile: BrainProfile) {
         val have = heard
         // A shot beats a step, and the bell beats both.
         if (have == null || kind == Heard.BELL || (kind == Heard.SHOT && have != Heard.BELL)) { heard = kind; heardX = x; heardY = y }
+    }
+
+    private companion object {
+        /** Out of sight for longer than a hide-and-peek cycle takes: seeing him again counts as seeing him for the first time. */
+        const val RESIGHT_SEC = 6f
     }
 
     fun clearHeard() { heard = null; shotNear = false }

@@ -45,13 +45,22 @@ object ProfileCodec {
      */
     fun encodeLostRaid(p: Profile, secure: List<Placed>): String {
         secure.forEach { p.loadout.secure.placeAt(it.stack, it.x, it.y) }
-        val raids = p.raids; val deaths = p.deaths; val forecast = p.forecast; val meal = p.meal
+        // Losing the first raid gives the kit back once, so a killed app must find it in the save, not only the in-memory copy.
+        val rescue = p.firstRaidRescue(secure.map { it.stack })
+        val slotsAdded = ArrayList<Slot>(); val pocketsAdded = ArrayList<ItemStack>()
+        rescue?.let { r ->
+            for ((slot, s) in r.slots) if (p.loadout.slots[slot] == null) { p.loadout.slots[slot] = s; slotsAdded += slot }
+            for (pl in r.pockets.items) if (p.loadout.pockets.placeAt(pl.stack, pl.x, pl.y)) pocketsAdded += pl.stack
+        }
+        val raids = p.raids; val deaths = p.deaths; val forecast = p.forecast; val meal = p.meal; val filled = p.taskLog.filledOrders.toList()
         p.raids++; p.deaths++
-        // The raid is under way: its forecast and meal are spent, and what it counts waits until it ends.
-        p.forecast = null; p.meal = 0
+        // The raid is under way: its forecast, meal and filled orders are spent, and what it counts waits until it ends.
+        p.forecast = null; p.meal = 0; p.taskLog.filledOrders.clear()
         return try { encode(p) } finally {
-            p.raids = raids; p.deaths = deaths; p.forecast = forecast; p.meal = meal
+            p.raids = raids; p.deaths = deaths; p.forecast = forecast; p.meal = meal; p.taskLog.filledOrders.addAll(filled)
             p.loadout.secure.clear()
+            slotsAdded.forEach { p.loadout.slots.remove(it) }
+            pocketsAdded.forEach { p.loadout.pockets.remove(it) }
         }
     }
 
