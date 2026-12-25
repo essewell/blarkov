@@ -1,99 +1,73 @@
-"""Starter gear sprites: ar_soft, h_cap, rig_chest, bag_sling.
+"""What worn gear shares. The pieces are in gear_*.py, for example gear_starter.py. One model gives the sprites and the icon.
 
-    art/blender.sh art/characters/gear.py [ar_soft] [h_cap] [rig_chest] [bag_sling] [icons]
+Gear is rigid and rides on the wearer's chest or head anchor, so a piece is one function that returns its objects:
 
-Worn gear is rigid and baked at the torso yaw. Body pieces have their pivot at the torso origin; the cap's is at the head
-anchor. Icons are lit from the top left at 128 px per grid cell.
+    armor, rigs and packs    in chest space: the origin is the middle of the chest, 1.25 m up, +x front, +y left
+    helmets and caps         in head space: the origin is the middle of the head. A bare head is drawn under them
+
+It has to fit everybody, so build on BODY, which is as wide as the widest coat. What the player sees is the top of the
+shoulders, the pouches in front of the chest and the pack behind; arms, gun and head are drawn over it.
 """
+import math
 import sys
 from pathlib import Path
 
+import bpy
+import numpy as np
+from mathutils import Matrix
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import figure as F  # noqa: E402,F401  (registers the extra palette colours)
+import figure as F  # noqa: E402
+import outfits as O  # noqa: E402
+import people as P  # noqa: E402
 from lib import mats, model, render  # noqa: E402
 
-YAW = -28.0
-LOOK = F.wader_look()
+BODY = O.WADER_RINGS                            # the shape to dress. F.grown(BODY, 0.02) is 2 cm further out
 
 
-def at_yaw(objs, shift=(0, 0, 0)):
-    return model.group(objs, at=shift, rot=YAW)
+def garment(by, z0, z1, mat, seed=1, folds=0.01):
+    """A shell over the body between two heights, `by` metres out from it."""
+    zs = [q[0] for q in BODY]
+    at = lambda z, k: float(np.interp(z, zs, [q[k] for q in BODY]))
+    rings = [(z, at(z, 1) + by, at(z, 2) + by, at(z, 3) + by, at(z, 4)) for z in sorted({z0, z1, *(z for z in zs if z0 < z < z1)})]
+    return F.cloth(F.shell(rings, mat), folds, seed), rings
 
 
-def ar_soft():
-    """Soft vest: a snug shell over the coat with shoulder straps and side bands."""
-    cloth = mats.canvas(color='vest_blue', wear=0.45, grime=0.4, seed=4)
-    web = mats.webbing(color='canvas_dark', wear=0.4)
-    sx, sy = 1.0, 1.0
-    prof = [(0, 1.0), (0.215, 1.0), (0.245, 1.05), (0.25, 1.2), (0.24, 1.33), (0.2, 1.4), (0.12, 1.42), (0, 1.42)]
-    shell = model.lathe(prof, cloth, segments=40)
-    model.deform(shell, lambda v: (v.__setitem__((slice(None), 0), v[:, 0] * 0.66), v)[1])
-    ob = [shell]
-    for side in (1, -1):
-        ob.append(model.box((0.07, 0.05, 0.14), cloth, at=(-0.02, side * 0.2, 1.31), rot=(0, 0, 0), bevel=0.012))
-        ob.append(model.box((0.19, 0.012, 0.012), web, at=(0.0, side * 0.2, 1.1), bevel=0.002))
-    ob.append(model.box((0.05, 0.19, 0.016), web, at=(-0.03, 0, 1.425), bevel=0.003))
-    return at_yaw(ob)
+def neck(mat, r=0.02):
+    """Collar and the dark gap round the neck. Everything that closes round the neck needs it, or the head melts in."""
+    return [F.loop(0.104, 0.114, 0.182, r, mat, 12, tilt=0.008), O.neck_gap(0.178)]
 
 
-def h_cap():
-    """Ballistic cap sitting on the head, pivot at the head centre."""
-    shell = mats.canvas(color='cap_green', wear=0.5, grime=0.5, seed=9)
-    band = mats.webbing(color='canvas_dark', wear=0.5)
-    prof = [(0, 0.0), (0.108, 0.0), (0.115, 0.012), (0.11, 0.045), (0.09, 0.085), (0.05, 0.108), (0, 0.115)]
-    cap = model.lathe(prof, shell, segments=40)
-    ob = [cap, model.cylinder(0.112, 0.012, band, at=(0, 0, 0.004), bevel=0.003)]
-    ob.append(model.box((0.07, 0.11, 0.012), shell, at=(0.1, 0, 0.0), rot=(0, 12, 0), bevel=0.004))   # short peak
-    return model.group(ob, at=(0.0, 0.0, 0.03), rot=(0, -8, 0))
+def pouch(at, size, mat, flap=None, turn=0.0, web=None, pop=None):
+    """A pouch standing out from the chest. `at` is the middle of its base; it faces `turn` degrees from the front.
+    From above you see its lid, so the lid has the detail: an edge, a pull strap and a brass popper."""
+    d, w, h = size
+    ob = [model.box((d, w, h), mat, bevel=0.012, segments=3), model.box((d * 1.12, w * 1.08, 0.022), flap or mat, at=(0.004, 0, h - 0.012), bevel=0.008, segments=3),
+          model.box((d * 1.16, w * 0.3, 0.008), web or mats.webbing(color='strap_dark'), at=(0.005, 0, h + 0.008), bevel=0.002)]
+    ob.append(model.cylinder(0.009, 0.006, pop or mats.brass(edge=0.004), at=(d * 0.36, 0, h + 0.014), bevel=0.002, segments=14))
+    return model.group(ob, at=at, rot=(0, 0, turn))
 
 
-def rig_chest():
-    """Chest rig: three mag pouches across the front and a shoulder strap."""
-    cloth = mats.canvas(color='canvas_dark', wear=0.5, grime=0.45, seed=6)
-    web = mats.webbing(color='webbing', wear=0.45)
-    ob = [model.box((0.07, 0.34, 0.15), cloth, at=(0.19, 0, 1.12), bevel=0.012)]
-    for i in (-1, 0, 1):
-        ob.append(model.box((0.05, 0.09, 0.13), cloth, at=(0.235, i * 0.105, 1.14), bevel=0.012))
-        ob.append(model.box((0.052, 0.07, 0.012), web, at=(0.236, i * 0.105, 1.26), bevel=0.003))
-    for side in (1, -1):
-        ob.append(model.box((0.3, 0.03, 0.02), web, at=(0.05, side * 0.14, 1.255), bevel=0.004))   # strap over the shoulder
-    return at_yaw(ob)
+def icon(item, build, cells):
+    """The piece as it lies in the inventory: three quarters from the front, a pack from behind, a hat from above."""
+    look = {'h': (0, 42, 38), 'b': (0, -14, 152)}.get(item[0], (0, 16, 24))
+    stand = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]]) @ F.turn(*look)            # front to the camera, up is up
+    model.group([model.group(build())], rot=[math.degrees(a) for a in Matrix(stand.tolist()).to_euler()])
+    bpy.context.view_layer.update()                                                # render.icon reads matrix_world
+    render.icon(item, cells, exposure=0.6)
 
 
-def bag_sling():
-    """Sling bag on the back with a diagonal strap."""
-    cloth = mats.canvas(color='rope_tan', wear=0.5, grime=0.5, seed=12)
-    web = mats.webbing(color='canvas_dark', wear=0.45)
-    ob = [model.box((0.16, 0.34, 0.3), cloth, at=(-0.27, 0.02, 1.0), bevel=0.04, segments=3),
-          model.box((0.17, 0.3, 0.07), cloth, at=(-0.27, 0.02, 1.28), bevel=0.02),
-          model.box((0.5, 0.045, 0.02), web, at=(-0.1, 0.0, 1.33), bevel=0.004)]      # strap across the shoulder
-    return at_yaw(ob)
-
-
-BUILD = {'ar_soft': (ar_soft, (3, 3)), 'h_cap': (h_cap, (2, 2)), 'rig_chest': (rig_chest, (2, 2)),
-         'bag_sling': (bag_sling, (2, 2))}
-
-
-def main(which):
-    for item, (build, cells) in BUILD.items():
-        if item not in which and 'all' not in which:
-            continue
-        render.reset()
-        build()
-        render.sprite(f'gear/{item}', ppt=128, height=1.7 if item != 'h_cap' else 1.8, contact=0, edge=0.2)
-        render.clear()
-    if 'icons' in which or 'all' in which:
-        render.reset(samples=16)
-        for item, (build, cells) in BUILD.items():
-            render.clear()
-            if item == 'h_cap':
-                model.place(build(), (0, 0, 0), 0)
-            else:
-                build()
-            render.icon(item, cells, tilt=25)
-
-
-if __name__ == '__main__':
+def main(pieces, cells):
+    """pieces: {item id: builder}, cells: {item id: (columns, rows) of the icon}. Ids starting with h_ are helmets.
+    Command line: item ids, or all of them; and `sprite` or `icon` for only one of the two."""
     args = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    main(args or ['all'])
+    only = {'sprite', 'icon'} & set(args) or {'sprite', 'icon'}
+    for item in [a for a in args if a not in ('sprite', 'icon')] or pieces:
+        if 'sprite' in only:
+            render.reset()
+            hat = item.startswith('h_')
+            P.views(f'gear/{item}', pieces[item], head=hat, contact=0.35 if hat else 0.25, height=1.8 if hat else P.SPRITE_H)
+        if 'icon' in only:
+            render.reset(samples=16)
+            icon(item, pieces[item], cells[item])

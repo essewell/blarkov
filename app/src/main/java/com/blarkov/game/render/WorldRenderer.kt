@@ -360,13 +360,13 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             val v = scene.actors.of(world.player)
             addLight(v.x + cos(v.aim) * 0.35f, v.y + sin(v.aim) * 0.35f, 0.9f, 11f, 0.80f, 0.90f, 1f, 1.5f, cos(v.aim), sin(v.aim), TORCH_COS)
         }
-        // The Lockkeeper walks with a lantern: a warm, swaying light that is on at any hour, so you see him come before you see him.
+        // The Lockkeeper walks with a lantern, drawn where his torso picture says (`lamp`): a warm, swaying light that is on at any hour, so you see him come before you see him.
         for (i in 0 until world.actors.size) {
             val a = world.actors[i]
             if (a.faction != Faction.KEEPER || !a.alive) continue
             val v = scene.actors.of(a)
             val sway = 1f + 0.12f * sin(time * 5.3f + a.id) * sin(time * 3.1f)
-            addLight(v.x, v.y, 0.7f, 8.5f, 1f, 0.68f, 0.30f, 1.4f * sway)
+            addLight(v.lampX, v.lampY, 0.7f, 8.5f, 1f, 0.68f, 0.30f, 1.4f * sway)
         }
         // shortcut: lamps are taken in map order up to the limit. Sort by distance if a view ever holds more than 12.
         val lamps = scene.lamps(world.mood)

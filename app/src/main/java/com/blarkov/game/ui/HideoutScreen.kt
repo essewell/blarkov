@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,13 +69,15 @@ fun HideoutScreen(game: GameState, sheet: Station?, go: (Dest) -> Unit, onDeploy
             }
         }
         if (sheet == null) SafeFrame {
-            Row(Modifier.align(Alignment.TopStart).arrives(0)) { MarksBadge(p) }
+            Row(Modifier.align(Alignment.TopStart).arrives(0)) { MarksBadge(game) }
             Box(Modifier.align(Alignment.TopEnd).arrives(1)) { IconKey("settings", "Settings", { go(Dest.Settings) }) }
             Row(Modifier.align(Alignment.BottomStart).arrives(2), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PlateKey("Stash", { go(Dest.Stash) }, Modifier.size(120.dp, 56.dp), glyph = "bag")
+                PlateKey("Stash", { go(Dest.Stash) }, Modifier.widthIn(min = 120.dp), glyph = "bag")
                 val ready = tasksReady(p)
-                PlateKey("Traders", { go(Dest.Trader("gravik")) }, Modifier.size(120.dp, 56.dp), glyph = "task", texture = Tex.Timber, badge = ready.takeIf { it > 0 }?.toString())
-                PlateKey("Chart", { go(Dest.Chart) }, Modifier.size(96.dp, 56.dp), glyph = "chart")
+                // The key opens whoever has a task ready, on the Tasks tab, so the count and the place agree.
+                val waiting = Tasks.active(p).firstOrNull { Tasks.isMet(p, it) }?.traderId
+                PlateKey("Traders", { go(if (waiting != null) Dest.Trader(waiting, TraderTab.TASKS) else Dest.Trader("gravik")) }, Modifier.widthIn(min = 120.dp), glyph = "task", texture = Tex.Timber, badge = ready.takeIf { it > 0 }?.toString())
+                PlateKey("Chart", { go(Dest.Chart) }, Modifier.widthIn(min = 96.dp), glyph = "chart")
             }
             Box(Modifier.align(Alignment.BottomEnd).arrives(3)) {
                 EnamelButton("Go to Brackwater", onDeploy, Modifier.size(208.dp, 56.dp), primary = true)

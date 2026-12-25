@@ -49,10 +49,13 @@ fun PausePlate(hud: HudState, onGo: () -> Unit, onSettings: () -> Unit, onLeave:
             ) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Paused", style = Type.Heading)
-                    Text(hud.area, style = Type.Small)
+                    Text(hud.area, style = Type.Note)
                     Spacer(Modifier.height(8.dp))
-                    EnamelButton("Go on", onGo, Modifier.fillMaxWidth().height(56.dp), primary = true, glyph = "pause")
-                    EnamelButton("Settings", onSettings, Modifier.fillMaxWidth().height(56.dp), texture = Tex.Steel, glyph = "settings")
+                    // Asked to leave, the plate has one yellow key: "Stay". "Go on" and "Settings" would be a second way to say the same.
+                    if (!asking) {
+                        EnamelButton("Go on", onGo, Modifier.fillMaxWidth().height(56.dp), primary = true)
+                        EnamelButton("Settings", onSettings, Modifier.fillMaxWidth().height(56.dp), texture = Tex.Steel, glyph = "settings")
+                    }
                     Spacer(Modifier.height(16.dp))
                     if (!asking) EnamelButton("Leave the raid", { asking = true }, Modifier.fillMaxWidth().height(56.dp), texture = Tex.Oxide, glyph = "exit")
                     else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

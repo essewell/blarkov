@@ -181,18 +181,26 @@ def toolbox(open_):
 def file_cabinet(open_):
     steel = _steel('steel', 0.5, 0.7, 0.55, 0.6, 9)
     dark = _lining('soot')
-    paper = mats.custom('papers', lambda g: Surf(g.mix(shade(PAL['chalk'], 0.5), shade(PAL['silt'], 1.1), g.noise(g.p, 25, 4)),
-                                                0.0, 0.15), grime=0.4, space='object')
+    man = mats.canvas(color='oilskin', wear=0.4, grime=0.5, seed=3, space='object')
+    paper = mats.canvas(color='chalk', wear=0.4, grime=0.5, space='object')
     w, d, h = 0.6, 0.46, 1.3
     parts = [model.box((w, d, h), steel, (0, 0, 0), bevel=0.02)]
+    parts.append(model.box((w - 0.08, d - 0.08, 0.012), _steel('steel', 0.6, 0.8, 0.7, 0.7, 4), (0, 0, h - 0.002), bevel=0.004))   # pressed top panel
     for z in (0.1, 0.4, 0.7, 1.0):
         parts.append(model.box((0.18, 0.02, 0.025), mats.galvanised(rust=0.4), (0, d / 2 + 0.01, z + 0.1), bevel=0.005))
     if open_:
-        parts.append(model.box((w - 0.06, 0.38, 0.22), steel, (0, d / 2 + 0.17, 0.55), bevel=0.012))
-        parts.append(model.box((w - 0.12, 0.32, 0.005), paper, (0, d / 2 + 0.17, 0.78), bevel=0.001))
-        for i in range(4):
-            parts.append(model.box((0.2, 0.28, 0.003), paper, (-0.13 + i * 0.09, d / 2 + 0.12, 0.775 + 0.003 * i), 8 * i - 12, 0.0008))
-    return parts, 1.3, 0.8
+        dz = 0.55
+        parts.append(model.box((w - 0.04, 0.44, 0.02), steel, (0, d / 2 + 0.2, dz), bevel=0.006))                       # drawer tray pulled out
+        parts.append(model.box((w - 0.04, 0.44, 0.15), dark, (0, d / 2 + 0.2, dz), bevel=0.006))
+        parts.append(model.box((w - 0.1, 0.38, 0.01), dark, (0, d / 2 + 0.2, dz + 0.15), bevel=0.002))
+        for i in range(9):
+            parts.append(model.box((w - 0.12, 0.004, 0.24 - 0.006 * (i % 3)), man, (0, d / 2 + 0.04 + i * 0.042, dz + 0.03), 0.0, 0.0006))
+            parts.append(model.box((0.12, 0.004, 0.012), paper, (-0.15 + 0.1 * (i % 3), d / 2 + 0.04 + i * 0.042, dz + 0.27 - 0.006 * (i % 3)), 0.0, 0.0004))
+    else:
+        mug = mats.enamel(color='chalk', wear=0.5, grime=0.6, space='object')
+        parts.append(model.cylinder(0.045, 0.1, mug, (-0.15, 0.06, h + 0.01), 0, 0.004, 24))
+        parts.append(model.box((0.24, 0.32, 0.04), mats.canvas(color='oxide', wear=0.6, grime=0.7, seed=2, space='object'), (0.12, -0.04, h + 0.01), 8, 0.004))
+    return parts, 1.3 if not open_ else 1.3, 0.8
 
 
 @box_sprite
@@ -231,6 +239,11 @@ def safe(open_):
     else:
         parts.append(model.cylinder(0.07, 0.015, brass, (0.0, d / 2, 0.45), 0, 0.004, 24))
         parts.append(model.box((0.18, 0.025, 0.03), brass, (0.0, d / 2 + 0.005, 0.28), bevel=0.006))
+        parts.append(model.box((w - 0.1, d - 0.1, 0.02), _steel('gunmetal', 0.4, 0.7, 0.7, 0.7, 6), (0, 0, h - 0.005), bevel=0.006))
+        parts.append(model.box((0.3, 0.1, 0.012), brass, (0.0, 0.1, h + 0.012), bevel=0.003))               # maker's plate
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                parts.append(model.cylinder(0.02, 0.016, brass, (sx * (w / 2 - 0.06), sy * (d / 2 - 0.06), h + 0.01), 0, 0.004, 12))
     return parts, 0.7, 0.8
 
 
@@ -256,6 +269,40 @@ def loose(open_):
     return parts, 0.12, 0.9
 
 
+@box_sprite
+def ground(open_):
+    """A bundle someone dropped: a tarp gathered up and knotted, a strap round it. Open: the cloth laid out with what was in it."""
+    rng = np.random.default_rng(31)
+    cloth = mats.oilskin(color='eel', wear=0.75, grime=0.8, seed=5, space='object')
+    strap = mats.webbing(wear=0.5, grime=0.5, space='object')
+    tin = _steel('steel', 0.5, 0.85, 0.6, 0.6, 14)
+    paper = mats.custom('scrap2', lambda g: Surf(shade(PAL['chalk'], 0.45), 0.0, 0.15), grime=0.5, space='object')
+    if not open_:
+        def body(x, y):
+            r = np.hypot(x / 0.3, y / 0.26)
+            return np.maximum(0, 1 - r ** 2) ** 0.55 * 0.2 + model.crumple(x, y, 7, 0.025, 4) * np.clip(1 - r, 0, 1)
+        parts = [model.grid((0.66, 0.58), body, cloth, 56, (0, 0, 0.0), smooth=80,
+                            inside=lambda x, y: (x / 0.32) ** 2 + (y / 0.28) ** 2 < 1.0 - 0.15 * model.crumple(x, y, 3, 1.0, 8))]
+        parts.append(model.tube([(0.0, -0.2, 0.05), (0.02, -0.1, 0.19), (0.0, 0.02, 0.215), (-0.02, 0.12, 0.19), (0.0, 0.2, 0.05)], 0.014, strap, per=6, sides=6))
+        for dx, dz, a in ((0.24, 0.1, 0.0), (0.285, 0.07, 0.4), (0.26, 0.15, -0.5)):                          # gathered corners, the knot
+            p = model.smooth_path([(dx - 0.08, 0.0, dz), (dx, 0.02, dz + 0.03), (dx + 0.06, 0.04 * math.sin(a * 5), dz - 0.02)], 5)
+            parts.append(model.loft(p, np.linspace(0.04, 0.018, len(p)), cloth, 8))
+        return parts, 0.22, 0.7
+    k = 1.55
+    parts = [model.grid((0.62 * k, 0.5 * k), lambda x, y: model.crumple(x, y, 5, 0.012, 3) + np.maximum(0, 1 - (x / (0.4 * k)) ** 2 - (y / (0.3 * k)) ** 2) * 0.02,
+                        cloth, 50, (0.0, 0.0, 0.0), 10, smooth=80,
+                        inside=lambda x, y: (x / (0.31 * k)) ** 2 + (y / (0.25 * k)) ** 2 < 1.0 - 0.2 * model.crumple(x, y, 3, 1.0, 9))]
+    for i in range(3):
+        t = model.cylinder(0.04, 0.09, tin, (rng.uniform(-0.25, 0.25), rng.uniform(-0.15, 0.15), 0.012), rng.uniform(0, 360), 0.004, 12)
+        t.rotation_euler = (math.radians(90), 0, rng.uniform(0, 6.28))
+        t.location.z = 0.05
+        parts.append(t)
+    for i in range(3):
+        parts.append(model.box((0.15, 0.2, 0.004), paper, (rng.uniform(-0.3, 0.3), rng.uniform(-0.2, 0.2), 0.012), rng.uniform(0, 360), 0.001))
+    parts.append(model.tube([(-0.35, 0.18, 0.012), (-0.2, 0.26, 0.012), (0.0, 0.2, 0.012), (0.2, 0.28, 0.012)], 0.012, strap, per=6, sides=6))
+    return parts, 0.1, 0.9
+
+
 def render_box(kind, open_):
     render.reset()
     parts, height, span = BOX[kind](open_)
@@ -277,6 +324,25 @@ def _door(kind, state):
         for z in (0.25, 1.65):
             parts.append(model.box((0.88, 0.075, 0.12), brace, (0.46, 0.0, z), bevel=0.008))
         parts.append(model.box((0.1, 0.07, 1.98), brace, (0.05, 0, 0), bevel=0.006))
+    elif kind == 'bottle':                                       # the Authority's own doors: bottle green enamel, a stencilled plate, a wired window
+        leaf = mats.painted_steel(color='bottle', rust=0.12, fade=0.4, wear=0.45, grime=0.5, seed=7, space='object')
+        parts = [model.box((0.92, 0.06, 1.98), leaf, (0.46, 0, 0.0), bevel=0.01)]
+        parts.append(model.box((0.88, 0.07, 0.1), leaf, (0.46, 0.0, 0.9), bevel=0.006))                                  # rail
+        parts.append(model.box((0.5, 0.075, 0.3), mats.galvanised(rust=0.3), (0.5, 0.0, 1.4), bevel=0.01))                # window frame
+        parts.append(model.box((0.42, 0.08, 0.22), mats.glass(dirt=0.6), (0.5, 0.0, 1.44), bevel=0.004))
+        parts.append(model.box((0.16, 0.074, 0.07), mats.canvas(color='chalk', wear=0.5, grime=0.5, space='object'), (0.5, 0.0, 0.6), bevel=0.003))
+    elif kind == 'strong':                                       # strongroom door: slab of dark steel, a wheel, riveted bands
+        leaf = _steel('gunmetal', 0.35, 0.6, 0.55, 0.6, 8)
+        parts = [model.box((0.92, 0.1, 1.98), leaf, (0.46, 0, 0.0), bevel=0.015)]
+        for z in (0.2, 0.9, 1.7):
+            parts.append(model.box((0.9, 0.115, 0.07), _steel('steel', 0.5, 0.7, 0.6, 0.6, 9), (0.46, 0.0, z), bevel=0.008))
+            for x in np.arange(0.12, 0.85, 0.12):
+                parts.append(model.cylinder(0.014, 0.125, mats.galvanised(rust=0.5), (x, 0.0, z + 0.02), segments=8))
+        brass = mats.brass(wear=0.6, grime=0.5)
+        parts.append(model.cylinder(0.14, 0.03, _steel('gunmetal', 0.3, 0.5, 0.6, 0.6, 3), (0.5, 0.06, 1.05), 0, 0.006, 32))
+        parts.append(model.tube([(0.5 + 0.17 * math.cos(a), 0.085, 1.15 + 0.17 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 28)], 0.014, brass, per=0, sides=8))
+        for a in range(0, 360, 60):
+            parts.append(model.tube([(0.5, 0.085, 1.15), (0.5 + 0.17 * math.cos(math.radians(a)), 0.085, 1.15 + 0.17 * math.sin(math.radians(a)))], 0.008, brass, per=0, sides=6))
     else:
         leaf = _steel('steel', 0.45, 0.7, 0.6, 0.6, 5)
         parts = [model.box((0.92, 0.06, 1.98), leaf, (0.46, 0, 0.0), bevel=0.01)]
@@ -348,6 +414,69 @@ def _prop(kind):
     render.sprite(f'prop/{kind}', ppt=128, height=height, contact=0.3 if kind != 'lamp_post' else 0.0, anchors={'center': (0.0, 0.0)})
 
 
+# -- props of the Lockkeeper's world -------------------------------------------------------------------------------------------------
+
+
+def _sluice_wheel_scene():
+    """A cast iron post with a gearbox, and the big hand wheel on top. Returns the wheel, so it can be turned."""
+    iron = mats.painted_steel(color='soot', rust=0.35, fade=0.3, wear=0.55, grime=0.6, seed=21, space='object')
+    red = mats.painted_steel(color='oxide', rust=0.4, fade=0.5, wear=0.6, grime=0.6, seed=22, space='object')
+    brass = mats.brass(wear=0.6, grime=0.5)
+    model.box((0.44, 0.44, 0.08), iron, (0, 0, 0), bevel=0.02)
+    model.cylinder(0.11, 0.72, iron, (0, 0, 0.08), 0, 0.012, 24)
+    model.cylinder(0.15, 0.05, iron, (0, 0, 0.1), 0, 0.01, 24)
+    model.box((0.3, 0.22, 0.22), red, (0.0, 0.0, 0.8), bevel=0.02)                                              # gearbox
+    model.cylinder(0.035, 0.1, iron, (0.0, 0.0, 1.02), 0, 0.006, 14)                                             # spindle
+    R, tube = 0.36, 0.02
+    parts = [model.tube([(R * math.cos(a), R * math.sin(a), 0.0) for a in np.linspace(0, 2 * math.pi, 49)], tube, iron, per=0, sides=10)]
+    for k in range(6):
+        a = math.radians(k * 60 + 10)
+        parts.append(model.tube([(0.0, 0.0, -0.01), (R * math.cos(a), R * math.sin(a), 0.0)], 0.014, iron, per=0, sides=8))
+    parts.append(model.cylinder(0.065, 0.07, iron, (0, 0, -0.04), 0, 0.01, 20))
+    parts.append(model.cylinder(0.022, 0.04, brass, (0, 0, 0.03), 0, 0.005, 12))
+    parts.append(model.cylinder(0.026, 0.12, red, (R * math.cos(0.2), R * math.sin(0.2), -0.02), 0, 0.006, 12))      # the handle you grab
+    return model.group(parts, (0, 0, 1.1), 0)
+
+
+def _sluice_wheel(frames=12):
+    render.reset()
+    wheel = _sluice_wheel_scene()
+    render.floor(0.0)
+
+    def pose(i, t):
+        wheel.rotation_euler = (0, 0, -math.radians(360 * t))
+    kw = dict(ppt=128, height=1.25, contact=0.3, anchors={'center': (0.0, 0.0)})
+    pose(0, 0)
+    render.sprite('prop/sluice_wheel', **kw)
+    render.anim('prop/sluice_wheel', frames, pose, fps=10, loop=True, **kw)
+
+
+def _handbell():
+    render.reset()
+    brass = mats.brass(wear=0.35, grime=0.4, seed=6)
+    wood = mats.worn_wood(color='plank', wear=0.5, grime=0.5, seed=3, space='object')
+    model.lathe([(0.0, 0.0), (0.09, 0.0), (0.092, 0.006), (0.085, 0.02), (0.068, 0.07), (0.05, 0.11), (0.03, 0.14), (0.0, 0.15)], brass, segments=40)
+    model.lathe([(0.0, 0.12), (0.016, 0.125), (0.014, 0.15), (0.009, 0.18), (0.009, 0.2), (0.015, 0.22), (0.016, 0.24), (0.0, 0.25)], wood, segments=18)
+    render.floor(0.0)
+    render.sprite('prop/handbell', ppt=128, height=0.26, contact=0.3, anchors={'center': (0.0, 0.0)})
+
+
+def _lantern():
+    render.reset()
+    steel = mats.galvanised(rust=0.5, wear=0.5)
+    font = mats.painted_steel(color='oxide', rust=0.3, fade=0.5, wear=0.5, grime=0.5, seed=5, space='object')
+    brass = mats.brass(wear=0.5, grime=0.5)
+    glow = mats.custom('lamp_glass', lambda g: Surf(shade(PAL['lamp'], 0.9), 0.0, 0.9, emit=1.0), space='object')
+    model.lathe([(0, 0), (0.07, 0), (0.073, 0.01), (0.073, 0.05), (0.06, 0.075), (0.04, 0.085), (0.0, 0.085)], font, segments=32)
+    model.lathe([(0.0, 0.08), (0.03, 0.082), (0.03, 0.24), (0.0, 0.24)], glow, segments=24)                      # the flame in its glass
+    for a in np.linspace(0, 2 * math.pi, 4, endpoint=False) + 0.4:
+        model.tube([(0.065 * math.cos(a), 0.065 * math.sin(a), 0.07), (0.045 * math.cos(a), 0.045 * math.sin(a), 0.25)], 0.0045, steel, per=0, sides=6)
+    model.lathe([(0.0, 0.24), (0.06, 0.238), (0.065, 0.25), (0.05, 0.275), (0.02, 0.29), (0.0, 0.29)], brass, segments=28)
+    model.tube([(-0.075, 0.0, 0.2), (-0.07, 0.0, 0.3), (0.0, 0.0, 0.36), (0.07, 0.0, 0.3), (0.075, 0.0, 0.2)], 0.005, steel, per=8)
+    render.floor(0.0)
+    render.sprite('prop/lantern', ppt=128, height=0.36, contact=0.3, reserved=True, anchors={'center': (0.0, 0.0), 'lamp': (0.0, 0.0)})
+
+
 def main():
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     want = set(argv) or {'box', 'door', 'canopy', 'prop'}
@@ -357,7 +486,7 @@ def main():
                 if 'box' in want or f'box/{kind}' + ('_open' if o else '') in want:
                     render_box(kind, o)
     if 'door' in want:
-        for kind in ('wood', 'steel'):
+        for kind in ('wood', 'steel', 'bottle', 'strong'):
             for state in ('closed', 'open', 'locked'):
                 _door(kind, state)
     for kind, names in (('tree', TREES), ('bush', BUSHES), ('reed', REEDS)):
@@ -367,6 +496,9 @@ def main():
     for kind in PROP_SPRITES:
         if 'prop' in want or f'prop/{kind}' in want:
             _prop(kind)
+    for name, fn in (('sluice_wheel', _sluice_wheel), ('handbell', _handbell), ('lantern', _lantern)):
+        if 'prop' in want or f'prop/{name}' in want:
+            fn()
 
 
 main()

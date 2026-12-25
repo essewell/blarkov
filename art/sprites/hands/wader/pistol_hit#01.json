@@ -1,0 +1,12 @@
+{
+ "name": "hands/wader/pistol_hit#01",
+ "w": 30,
+ "h": 35,
+ "px": -18.0,
+ "py": 19.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

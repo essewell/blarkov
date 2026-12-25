@@ -80,20 +80,18 @@ class Scene:
             self.albedo[:] = lin([0.42, 0.42, 0.40]) * (1 + np.clip(k, -.4, .4))[..., None]
             self.surf[..., 2] = 0.25
 
-    def add(self, name, x, y, deg=0.0):
+    def add(self, name, x, y, deg=0.0, scale=1.0):
         a, s, side = load(name)
         if side is None:
             raise SystemExit(f'{name} has no .json sidecar, so it is not a sprite')
+        side = {**side, 'ppt': side['ppt'] / scale, 'height': side['height'] * scale}
         t = math.radians(deg)
         c, si = math.cos(t), math.sin(t)
-        H, W = self.albedo.shape[:2]
-        r = math.hypot(max(side['px'], a.shape[1] - side['px']), max(side['py'], a.shape[0] - side['py'])) / side['ppt'] + 2 / self.ppt
-        x0, x1 = max(0, int((x - r) * self.ppt)), min(W, int((x + r) * self.ppt) + 2)      # only the window the sprite can reach
-        y0, y1 = max(0, int((y - r) * self.ppt)), min(H, int((y + r) * self.ppt) + 2)
-        if x0 >= x1 or y0 >= y1:
-            return
-        win = (slice(y0, y1), slice(x0, x1))
-        yy, xx = np.mgrid[y0:y1, x0:x1]
+        far = max(math.hypot(px, py) for px in (side['px'], side['w'] - side['px']) for py in (side['py'], side['h'] - side['py'])) / side['ppt'] + 0.05
+        n, m = self.height.shape
+        box = (slice(max(0, int((y - far) * self.ppt)), min(n, int((y + far) * self.ppt) + 1)),
+               slice(max(0, int((x - far) * self.ppt)), min(m, int((x + far) * self.ppt) + 1)))
+        yy, xx = np.mgrid[box]
         dx, dy = (xx + 0.5) / self.ppt - x, (yy + 0.5) / self.ppt - y
         u = (c * dx + si * dy) * side['ppt'] + side['px'] - 0.5       # +y is down, so positive turns clockwise
         v = (-si * dx + c * dy) * side['ppt'] + side['py'] - 0.5
@@ -105,10 +103,10 @@ class Scene:
         rgb = np.stack([take(lin(a[..., i]) * al) / div for i in range(3)], -1)
         nx, ny = (take((s[..., i] * 255 - 128) / 127 * al) / div for i in (0, 1))
         k = cover[..., None]
-        self.albedo[win] = self.albedo[win] * (1 - k) + rgb * k
+        self.albedo[box] = self.albedo[box] * (1 - k) + rgb * k
         new = np.stack([c * nx - si * ny, si * nx + c * ny, take(s[..., 2] * al) / div, take(s[..., 3] * al) / div], -1)
-        self.surf[win] = self.surf[win] * (1 - k) + new * k
-        self.height[win] = np.where(cover > 0.6, np.maximum(self.height[win], side['height']), self.height[win])
+        self.surf[box] = self.surf[box] * (1 - k) + new * k
+        self.height[box] = np.where(cover > 0.6, np.maximum(self.height[box], side['height']), self.height[box])
 
     def _shadow(self, to_light, slope, soft):
         """1 where the light arrives. March toward the light over the height map. slope is rise per tile."""

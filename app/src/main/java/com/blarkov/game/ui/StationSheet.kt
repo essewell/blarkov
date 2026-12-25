@@ -79,10 +79,10 @@ fun StationSheet(game: GameState, s: Station, plateOnRight: Boolean, onClose: ()
                                 Text(s.title, style = Type.Heading, modifier = Modifier.weight(1f))
                                 com.blarkov.game.ui.theme.StampedTag(if (level == 0) "Not built" else "Level $level of ${Hideout.MAX_LEVEL}")
                             }
-                            Text(s.blurb, style = Type.Body.copy(color = Ink.Pewter))
+                            Text(s.blurb, style = Type.Body.copy(color = Ink.PewterLight))
                             LineRow("Now", Stations.now(s, level))
                             Stations.next(s, level)?.let { LineRow("Next", it) }
-                            if (level < Hideout.MAX_LEVEL) CostTray(p, s)
+                            if (level < Hideout.MAX_LEVEL) CostTray(game, s)
                             when (s) {
                                 Station.BENCH -> if (level > 0) BenchRows(game)
                                 Station.STOVE -> if (level > 0) StoveRow(game)
@@ -93,7 +93,7 @@ fun StationSheet(game: GameState, s: Station, plateOnRight: Boolean, onClose: ()
                         Column(Modifier.padding(top = 8.dp)) {
                             if (building) TideGauge(1f, Modifier.fillMaxWidth().height(14.dp).padding(bottom = 2.dp), still = reduce)
                             when {
-                                level >= Hideout.MAX_LEVEL -> Text("As good as it gets.", style = Type.Label.copy(color = Ink.Pewter), modifier = Modifier.padding(vertical = 14.dp))
+                                level >= Hideout.MAX_LEVEL -> Text("As good as it gets.", style = Type.Label.copy(color = Ink.PewterLight), modifier = Modifier.padding(vertical = 14.dp))
                                 Stations.canBuild(p, s) -> EnamelButton(Stations.buildLabel(p, s), { if (!building) building = true }, Modifier.fillMaxWidth().height(56.dp), primary = true, enabled = !building)
                                 else -> EnamelButton(Stations.missing(p, s) ?: "Not yet", {}, Modifier.fillMaxWidth().height(56.dp), texture = Tex.Steel, enabled = false)
                             }
@@ -108,23 +108,24 @@ fun StationSheet(game: GameState, s: Station, plateOnRight: Boolean, onClose: ()
 @Composable
 private fun LineRow(label: String, text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(label, style = Type.Label.copy(color = Ink.Pewter), modifier = Modifier.width(40.dp))
+        Text(label, style = Type.Label.copy(color = Ink.PewterLight), modifier = Modifier.width(40.dp))
         Text(text, style = Type.Body, modifier = Modifier.weight(1f))
     }
 }
 
 /** What the next level takes, with what you hold: "2 of 4". The ones you are short of say so in Oxide, with a glyph. */
 @Composable
-private fun CostTray(p: Profile, s: Station) {
+private fun CostTray(game: GameState, s: Station) {
+    val p = game.profile
     Plate(Modifier.fillMaxWidth(), texture = Tex.Steel, fixings = false, contentPadding = PaddingValues(10.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("It takes", style = Type.Small.copy(color = Ink.Pewter))
+            Text("It takes", style = Type.Note.copy(color = Ink.PewterLight))
             for (r in Stations.costRows(p, s)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (r.short) Glyph("warning", size = 18.dp, tint = Ink.Chalk, description = "Short") else Glyph("done", size = 18.dp, tint = Ink.Pewter)
                 Text(r.label, style = Type.Body, modifier = Modifier.weight(1f))
                 Text(
                     if (r.marks) "${marksText(r.have)} of ${marksText(r.need)}" else r.text,
-                    style = Type.Label.copy(color = if (r.short) Ink.Chalk else Ink.Pewter),
+                    style = Type.Label.copy(color = if (r.short) Ink.Chalk else Ink.PewterLight),
                     modifier = if (r.short) Modifier.padding(horizontal = 6.dp) else Modifier,
                 )
             }
@@ -140,7 +141,7 @@ private fun BenchRows(game: GameState) {
     val fb = LocalFeedback.current
     val mendable = (p.loadout.allStacks() + p.stash.items.map { it.stack }).filter { it.def.armor != null && (Bench.repairCost(p, it) ?: 0) > 0 }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Mending", style = Type.Label.copy(color = Ink.Pewter))
+        Text("Mending", style = Type.Label.copy(color = Ink.PewterLight))
         if (mendable.isEmpty()) Text("Nothing here needs mending.", style = Type.Body)
         for (s in mendable) {
             val cost = Bench.repairCost(p, s) ?: continue
@@ -148,7 +149,7 @@ private fun BenchRows(game: GameState) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(s.def.name, style = Type.Body, maxLines = 1)
-                    Text("${(s.durability / max * 100).toInt()}% left", style = Type.Small.copy(color = Ink.Pewter))
+                    Text("${(s.durability / max * 100).toInt()}% left", style = Type.Note.copy(color = Ink.PewterLight))
                 }
                 EnamelButton("Mend, ${Words.marks(cost)}", {
                     val err = Bench.repair(p, s)
@@ -157,7 +158,7 @@ private fun BenchRows(game: GameState) {
             }
         }
         if (p.hideout.canPackRounds) {
-            Text("Packing", style = Type.Label.copy(color = Ink.Pewter), modifier = Modifier.padding(top = 6.dp))
+            Text("Packing", style = Type.Label.copy(color = Ink.PewterLight), modifier = Modifier.padding(top = 6.dp))
             for (o in Bench.packOptions()) {
                 val can = p.stash.count(o.from) >= Bench.PACK_FROM && p.roubles >= o.marks
                 EnamelButton("Pack ${Bench.PACK_FROM} ${o.from.short} into ${Bench.PACK_TO} ${o.to.short}, ${Words.marks(o.marks)}", {
@@ -176,7 +177,7 @@ private fun StoveRow(game: GameState) {
     val p = game.profile
     val notices = LocalNotices.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Cooking", style = Type.Label.copy(color = Ink.Pewter))
+        Text("Cooking", style = Type.Label.copy(color = Ink.PewterLight))
         if (p.meal > 0) Text("You have eaten. +${p.meal} stamina next raid.", style = Type.Body)
         else EnamelButton("Cook a meal", {
             val err = Stove.eat(p)
@@ -191,7 +192,7 @@ private fun RadioSlip(game: GameState) {
     val p = game.profile
     val f = p.nextForecast(game.map)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("The next raid", style = Type.Label.copy(color = Ink.Pewter))
+        Text("The next raid", style = Type.Label.copy(color = Ink.PewterLight))
         com.blarkov.game.ui.theme.PaperPlate(Modifier.fillMaxWidth(), turn = 0.4f) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 for (r in DeployInfo.tideRows(p, game.map, f)) TideRowView(r, dark = false)

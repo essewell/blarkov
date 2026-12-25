@@ -22,9 +22,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -102,9 +104,10 @@ fun PlateKey(
     ) {
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (glyph != null) Glyph(glyph, size = 24.dp, tint = if (enabled) Ink.Chalk else Ink.Pewter)
-            Text(label, style = Type.Label.copy(color = if (enabled) Ink.Chalk else Ink.Pewter), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (badge != null) Box(Modifier.size(24.dp).background(Ink.Signal, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-                Text(badge, style = Type.Tag.copy(color = Ink.Soot))
+            // The label gives way first and the tag never shrinks: squeezed, the count became a yellow sliver.
+            Text(label, Modifier.weight(1f, fill = false), style = Type.Label.copy(color = if (enabled) Ink.Chalk else Ink.PewterLight), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (badge != null) Plate(Modifier.requiredSize(24.dp), texture = Tex.Brass, fixings = false, contentPadding = PaddingValues(0.dp)) {
+                Text(badge, Modifier.align(Alignment.Center), style = Type.Tag.copy(color = Ink.Soot), maxLines = 1)
             }
         }
     }
@@ -112,7 +115,8 @@ fun PlateKey(
 
 /** Marks and level, upper left of the cottage: an enamel plate 48 high, with the way to the next level as a tide line. */
 @Composable
-fun MarksBadge(p: Profile, modifier: Modifier = Modifier) {
+fun MarksBadge(game: GameState, modifier: Modifier = Modifier) {
+    val p = game.profile
     val shown = countedMarks(p.roubles.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
     val level = p.level
     val next = Leveling.xpForNext(level)
@@ -144,10 +148,10 @@ fun Backdrop(image: ImageBitmap?, modifier: Modifier = Modifier, dim: Float = 0.
     }
 }
 
-/** Everything a menu screen shares: the refusal strip at the foot, above the picture and the plates. */
+/** Everything a menu screen shares: the refusal strip, lifted 72 dp so it never lands on the keys at the foot, above the picture and the plates. */
 @Composable
 fun BoxScope.NoticeFoot() {
-    NoticeStrip(LocalNotices.current, Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
+    NoticeStrip(LocalNotices.current, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp))
 }
 
 /** Fades the whole screen in from black over [ms]: the picture arrives, then the controls (see [arrivesAfter]). */
@@ -183,10 +187,21 @@ fun PaperSheet(onDismiss: () -> Unit, width: Dp = 280.dp, modifier: Modifier = M
     }
 }
 
+/** The body of a slip: only the facts scroll; the keys stay in a foot, two to a row, so no action ever slides out of reach. */
+@Composable
+fun SlipBody(facts: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit, keys: List<@Composable (Modifier) -> Unit>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp), content = facts)
+        for (row in keys.chunked(2)) Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (k in row) k(if (row.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
+
 /** Dim line of a blurb or a hint: [color] defaults to Pewter on dark plates. */
 @Composable
-fun Hint(text: String, modifier: Modifier = Modifier, color: Color = Ink.Pewter) {
-    Text(text, modifier, style = Type.Small.copy(color = color), maxLines = 3, overflow = TextOverflow.Ellipsis)
+fun Hint(text: String, modifier: Modifier = Modifier, color: Color = Ink.PewterLight) {
+    Text(text, modifier, style = Type.Note.copy(color = color), maxLines = 3, overflow = TextOverflow.Ellipsis)
 }
 
 /** The width of the column a plate would take at most, so nothing covers more than 45% of the screen. */

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.blarkov.game.core.ItemStack
 import com.blarkov.game.core.Slot
+import com.blarkov.game.core.Station
 import com.blarkov.game.core.Traders
 import com.blarkov.game.core.Words
 import com.blarkov.game.ui.theme.BrassTab
@@ -54,6 +55,7 @@ import androidx.compose.runtime.withFrameNanos
 
 private const val STASH_KEY = "g:Stash"
 private val LOADOUT_MIN = 219.dp
+private val SLOTS_BESIDE = 292.dp
 private const val EDGE_SCROLL_BAND = 56f
 private const val EDGE_SCROLL_PX = 18f
 
@@ -103,10 +105,12 @@ fun StashScreen(game: GameState, onBack: () -> Unit, onGo: () -> Unit) {
         }
     }
 
+    val room = rememberHideoutBake(Station.values().associateWith { p.hideout.level(it) }, game.windowMood())
     Box(Modifier.fillMaxSize()) {
+        Backdrop(room?.scene)
         SafeFrame {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TopBar(game, onBack)
+                TopBar(game, onBack, if (host.drag == null) onGo else null)
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val stashW = p.stash.w
                     val spare = maxWidth - LOADOUT_MIN - 12.dp
@@ -125,7 +129,7 @@ fun StashScreen(game: GameState, onBack: () -> Unit, onGo: () -> Unit) {
                                 for (f in StashOps.Filter.values()) BrassTab(f.word, f == filter, { filter = f })
                             }
                             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(stashScroll)) {
-                                if (p.stash.items.isEmpty()) Text("Nothing on the shelves yet.", style = Type.Body.copy(color = Ink.Pewter), modifier = Modifier.padding(8.dp))
+                                if (p.stash.items.isEmpty()) Text("Nothing on the shelves yet.", style = Type.Body.copy(color = Ink.PewterLight), modifier = Modifier.padding(8.dp))
                                 TrayView(
                                     host, STASH_KEY, TrayGrid("Stash", p.stash.w, p.stash.h, p.stash.items.map { GridItem(it.stack, it.x, it.y) }),
                                     cell, tap, hold, dim = { !filter.matches(it) },
@@ -135,9 +139,6 @@ fun StashScreen(game: GameState, onBack: () -> Unit, onGo: () -> Unit) {
                         }
                     }
                 }
-            }
-            if (host.drag == null) Box(Modifier.align(Alignment.BottomEnd)) {
-                EnamelButton("Go to Brackwater", onGo, Modifier.size(176.dp, 56.dp), primary = true)
             }
             if (host.drag != null) Box(Modifier.align(Alignment.BottomCenter)) {
                 Plate(Modifier.size(72.dp, 56.dp), texture = Tex.Steel, fixings = false, contentPadding = PaddingValues(0.dp)) {
@@ -155,7 +156,7 @@ fun StashScreen(game: GameState, onBack: () -> Unit, onGo: () -> Unit) {
 }
 
 @Composable
-private fun TopBar(game: GameState, onBack: () -> Unit) {
+private fun TopBar(game: GameState, onBack: () -> Unit, onGo: (() -> Unit)?) {
     val p = game.profile
     val kg = p.loadout.totalWeight()
     val load = StashOps.load(kg)
@@ -163,9 +164,8 @@ private fun TopBar(game: GameState, onBack: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         IconKey("back", "Back", onBack)
         Text("Stash", style = Type.Heading)
-        MarksBadge(p)
-        Box(Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        MarksBadge(game)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
             if (load != StashOps.Load.FREE) Glyph("warning", size = 18.dp)
             Text(
                 if (load == StashOps.Load.FREE) DeployInfo.kgText(kg) else "${DeployInfo.kgText(kg)}, ${load.word}",
@@ -175,6 +175,8 @@ private fun TopBar(game: GameState, onBack: () -> Unit) {
         PlateKey("Sort", {
             if (StashOps.sort(p)) game.changed() else notices.say(StashOps.NO_ROOM)
         }, Modifier.width(96.dp), height = 48.dp, glyph = "swap")
+        // The way out lives up here: at the foot it lay over the lower right stash cells.
+        if (onGo != null) EnamelButton("Go to Brackwater", onGo, Modifier.size(168.dp, 48.dp), primary = true)
     }
 }
 
@@ -183,21 +185,25 @@ private fun TopBar(game: GameState, onBack: () -> Unit) {
 private fun LoadoutColumn(game: GameState, host: TrayHost, cell: Dp, tap: (ItemStack) -> Unit, hold: (ItemStack) -> Unit, modifier: Modifier, filter: StashOps.Filter) {
     val e = game.profile.loadout
     Plate(modifier, texture = Tex.Cloth, contentPadding = PaddingValues(12.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        // The guns and the four small slots side by side need 292 dp; below that the small ones go in a row under the guns.
+        val narrow = maxWidth < SLOTS_BESIDE
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            @Composable fun slot(s: Slot, w: Dp, h: Dp) = SlotTarget(host, "slot:${s.name}", s, s.label(), e[s], w, h, tap, hold, dim = e[s]?.let { !filter.matches(it) } ?: false)
+            if (narrow) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { for (s in listOf(Slot.PRIMARY, Slot.HOLSTER)) slot(s, 144.dp, 56.dp) }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (s in listOf(Slot.ARMOR, Slot.HELMET, Slot.RIG, Slot.BACKPACK)) slot(s, 56.dp, 56.dp) }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { for (s in listOf(Slot.PRIMARY, Slot.HOLSTER)) slot(s, 144.dp, 56.dp) }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (s in listOf(Slot.PRIMARY, Slot.HOLSTER)) SlotTarget(host, "slot:${s.name}", s, s.label(), e[s], 144.dp, 56.dp, tap, hold, dim = e[s]?.let { !filter.matches(it) } ?: false)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (pair in listOf(listOf(Slot.ARMOR, Slot.HELMET), listOf(Slot.RIG, Slot.BACKPACK))) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (s in pair) SlotTarget(host, "slot:${s.name}", s, s.label(), e[s], 68.dp, 68.dp, tap, hold, dim = e[s]?.let { !filter.matches(it) } ?: false)
-                    }
+                    for (pair in listOf(listOf(Slot.ARMOR, Slot.HELMET), listOf(Slot.RIG, Slot.BACKPACK))) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (s in pair) slot(s, 68.dp, 68.dp) }
                 }
             }
             for ((name, g) in e.namedGrids()) {
-                Text(gridTitle(name), style = Type.Small.copy(color = Ink.Pewter))
+                Text(gridTitle(name), style = Type.Note.copy(color = Ink.PewterLight))
                 TrayView(host, "g:$name", TrayGrid(name, g.w, g.h, g.items.map { GridItem(it.stack, it.x, it.y) }), cell, tap, hold, dim = { !filter.matches(it) })
             }
+        }
         }
     }
 }
@@ -215,7 +221,7 @@ private fun ItemSlip(game: GameState, s: ItemStack, onClose: () -> Unit) {
     // Best price among the traders who would take it.
     val best = Traders.ALL.map { it to it.sellPrice(s) }.filter { it.second > 0 && inStash && s.grid?.isEmpty() != false }.maxByOrNull { it.second }
     PaperSheet(onClose) {
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SlipBody(facts = {
             Text(s.def.name, style = Paper.Title, maxLines = 2)
             Text(itemKind(s.def) + if (s.foundInRaid) ", found in raid" else "", style = Paper.Small)
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -232,20 +238,27 @@ private fun ItemSlip(game: GameState, s: ItemStack, onClose: () -> Unit) {
                     Text(l.verdict.mark, style = Paper.Label, modifier = Modifier.width(44.dp))
                 }
             }
-            EnamelButton(if (inStash) "Move to you" else "Move to the stash", {
-                val err = StashOps.autoMove(p, s)
-                if (err != null) notices.say(err) else { fb.rustle(); game.changed() }
-                onClose()
-            }, Modifier.fillMaxWidth().height(48.dp), texture = Tex.Steel)
-            if (best != null) EnamelButton("Sell ${if (s.count > 1) "${s.count} " else ""}for ${Words.marks(best.second)}", {
-                val err = Traders.sell(p, best.first, s)
-                if (err != null) notices.say(err) else { fb.coin(); game.changed() }
-                onClose()
-            }, Modifier.fillMaxWidth().height(48.dp), texture = Tex.Brass)
-            EnamelButton(if (sure) "Sure? Throw it away" else "Throw away", {
-                if (!sure) sure = true else { StashOps.throwAway(p, s); game.changed(); onClose() }
-            }, Modifier.fillMaxWidth().height(48.dp), texture = Tex.Oxide, glyph = "close")
-            EnamelButton("Close", onClose, Modifier.fillMaxWidth().height(48.dp), texture = Tex.Steel)
-        }
+        }, keys = buildList {
+            add { m ->
+                EnamelButton(if (inStash) "Move to you" else "Move to the stash", {
+                    val err = StashOps.autoMove(p, s)
+                    if (err != null) notices.say(err) else { fb.rustle(); game.changed() }
+                    onClose()
+                }, m, texture = Tex.Steel)
+            }
+            if (best != null) add { m ->
+                EnamelButton("Sell ${if (s.count > 1) "${s.count} " else ""}for ${Words.marks(best.second)}", {
+                    val err = Traders.sell(p, best.first, s)
+                    if (err != null) notices.say(err) else { fb.coin(); game.changed() }
+                    onClose()
+                }, m, texture = Tex.Brass)
+            }
+            add { m ->
+                EnamelButton(if (sure) "Sure? Throw it away" else "Throw away", {
+                    if (!sure) sure = true else { StashOps.throwAway(p, s); game.changed(); onClose() }
+                }, m, texture = Tex.Oxide, glyph = "close")
+            }
+            add { m -> EnamelButton("Close", onClose, m, texture = Tex.Steel) }
+        })
     }
 }

@@ -109,14 +109,17 @@ fun TraderScreen(game: GameState, traderId: String, tab: TraderTab, setTab: (Tra
                         Plate(Modifier.fillMaxWidth().arrives(0), fixings = false, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                             Column {
                                 Text(t.name, style = Type.Title)
-                                Text(t.blurb, style = Type.Small.copy(color = Ink.Pewter), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(t.blurb, style = Type.Note.copy(color = Ink.PewterLight), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         PaperPlate(Modifier.fillMaxWidth().arrives(1), turn = -0.4f, contentPadding = PaddingValues(10.dp)) {
                             Text(speech, style = Paper.Body.copy(), maxLines = 6, overflow = TextOverflow.Ellipsis)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (other in Traders.ALL.filter { it.id != t.id }) PlateKey(other.name, { switchTo(other.id) }, Modifier.weight(1f), height = 48.dp)
+                            for (other in Traders.ALL.filter { it.id != t.id }) {
+                                val waiting = Tasks.active(p).count { it.traderId == other.id && Tasks.isMet(p, it) }
+                                PlateKey(other.name, { switchTo(other.id) }, Modifier.weight(1f), height = 48.dp, badge = waiting.takeIf { it > 0 }?.toString())
+                            }
                         }
                     }
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -126,7 +129,7 @@ fun TraderScreen(game: GameState, traderId: String, tab: TraderTab, setTab: (Tra
                             BrassTab("Sell", tab == TraderTab.SELL, { setTab(TraderTab.SELL) })
                             BrassTab("Tasks", tab == TraderTab.TASKS, { setTab(TraderTab.TASKS) }, count = ready)
                             Box(Modifier.weight(1f))
-                            MarksBadge(p)
+                            MarksBadge(game)
                         }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             when (tab) {
@@ -181,7 +184,7 @@ private fun GoodsTab(game: GameState, t: Trader, say: (String) -> Unit) {
                     ItemTile(ItemStack(o.def), "", Modifier.size(56.dp))
                     Column(Modifier.weight(1f)) {
                         Text(o.def.name, style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(offerLine(o), style = Type.Small.copy(color = Ink.Pewter), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(offerLine(o), style = Type.Note.copy(color = Ink.PewterLight), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (o.count > 1) Text("x ${o.count}", style = Type.Label)
                     when (state) {
@@ -251,7 +254,7 @@ private fun SellTab(game: GameState, t: Trader, say: (String) -> Unit) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Plate(Modifier.weight(1f).width(cell * p.stash.w + 32.dp), texture = Tex.Steel, contentPadding = PaddingValues(12.dp)) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    if (p.stash.items.isEmpty()) Text("Nothing on the shelves yet.", style = Type.Body.copy(color = Ink.Pewter))
+                    if (p.stash.items.isEmpty()) Text("Nothing on the shelves yet.", style = Type.Body.copy(color = Ink.PewterLight))
                     TrayView(
                         host, "sell", TrayGrid("Stash", p.stash.w, p.stash.h, p.stash.items.map { GridItem(it.stack, it.x, it.y) }), cell,
                         onTap = { s ->
@@ -302,7 +305,7 @@ private fun TasksTab(game: GameState, t: Trader, say: (String) -> Unit) {
         if (rows.isEmpty()) Plate(Modifier.fillMaxWidth(), texture = Tex.Steel, fixings = false) { Text(TraderLines.noTasks(t), style = Type.Body) }
         for ((i, r) in rows.withIndex()) Box(Modifier.arrives(minOf(i, 2))) {
             when (r) {
-                is Docket.Task -> TaskDocket(p, r.def) { open = r }
+                is Docket.Task -> TaskDocket(game, r.def) { open = r }
                 Docket.Order -> OrderDocket(order) { open = r }
             }
         }
@@ -315,7 +318,8 @@ private fun TasksTab(game: GameState, t: Trader, say: (String) -> Unit) {
 }
 
 @Composable
-private fun TaskDocket(p: Profile, def: TaskDef, onClick: () -> Unit) {
+private fun TaskDocket(game: GameState, def: TaskDef, onClick: () -> Unit) {
+    val p = game.profile
     val st = p.taskLog.state(def.id)
     val isDone = st?.status == com.blarkov.game.core.TaskStatus.DONE
     val progressed = st != null

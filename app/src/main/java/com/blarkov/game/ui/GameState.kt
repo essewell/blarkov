@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.blarkov.game.core.Forecast
 import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Mood
 import com.blarkov.game.core.Profile
@@ -24,8 +25,10 @@ class GameState(
     private val prefs: SharedPreferences,
     private val saveProfile: (Profile) -> Unit,
 ) {
-    var profile: Profile = profile
-        private set
+    private var current = profile
+
+    /** Reading it subscribes the reader to [rev], so a child handed `game` redraws after an action even though the Profile instance is the same. */
+    val profile: Profile get() { rev; return current }
 
     var rev by mutableIntStateOf(0)
         private set
@@ -44,22 +47,38 @@ class GameState(
     val notices = Notices()
 
     /** Call after every change to [profile]. */
-    fun changed() { rev++; saveProfile(profile) }
+    fun changed() { rev++; saveProfile(current) }
 
     fun update(s: Settings) {
         settings = s
         if (persist) prefs.edit().putString(KEY_SETTINGS, s.encode()).apply()
     }
 
+    /** The hints switch lives in the save, because the first raid's Coach reads [Profile.hints]. */
+    fun setHints(on: Boolean) {
+        if (current.hints == on) return
+        current.hints = on
+        changed()
+    }
+
     /** What the window shows now. */
     fun windowMood(): Mood = if (profile.hideout.level(com.blarkov.game.core.Station.RADIO) >= 1) profile.nextForecast(map).mood else lastMood
 
-    fun raidStarted(mood: Mood) {
+    /** What the radio said of the raid that is on. The chart in a raid reads it, so that opening it rolls nothing and leaves the profile alone. */
+    var raidForecast: Forecast? = null
+        private set
+
+    fun raidStarted(forecast: Forecast) {
+        val mood = forecast.mood
+        raidForecast = forecast
         lastMood = mood
         if (persist) prefs.edit().putString(KEY_MOOD, mood.id).putBoolean(KEY_CUT_SHORT, true).apply()
     }
 
-    fun raidEnded() { if (persist) prefs.edit().putBoolean(KEY_CUT_SHORT, false).apply() }
+    fun raidEnded() {
+        raidForecast = null
+        if (persist) prefs.edit().putBoolean(KEY_CUT_SHORT, false).apply()
+    }
 
     fun cutShortSeen() {
         cutShort = false
@@ -68,7 +87,7 @@ class GameState(
 
     /** Wipes the save: the cottage, the stash and every mark. */
     fun startOver() {
-        profile = Profile.fresh()
+        current = Profile.fresh()
         lastMood = Mood.LOW_TIDE
         if (persist) prefs.edit().putString(KEY_MOOD, Mood.LOW_TIDE.id).apply()
         changed()

@@ -1,0 +1,13 @@
+{
+ "name": "legs/keeper/crouch#09",
+ "w": 130,
+ "h": 109,
+ "px": 59.0,
+ "py": 56.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {},
+ "fps": 30,
+ "loop": true,
+ "cycle_dist": 1.1
+}

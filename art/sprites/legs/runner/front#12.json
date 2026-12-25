@@ -1,0 +1,12 @@
+{
+ "name": "legs/runner/front#12",
+ "w": 128,
+ "h": 150,
+ "px": 92.0,
+ "py": 73.0,
+ "ppt": 128,
+ "height": 0.2,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

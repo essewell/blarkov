@@ -1,0 +1,12 @@
+{
+ "name": "torso/keeper/side#02",
+ "w": 69,
+ "h": 99,
+ "px": 40.0,
+ "py": 59.0,
+ "ppt": 128,
+ "height": 1.2,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

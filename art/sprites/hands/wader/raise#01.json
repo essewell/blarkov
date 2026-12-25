@@ -1,0 +1,12 @@
+{
+ "name": "hands/wader/raise#01",
+ "w": 50,
+ "h": 55,
+ "px": -11.0,
+ "py": 19.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

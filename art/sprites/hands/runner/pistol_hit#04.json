@@ -1,0 +1,12 @@
+{
+ "name": "hands/runner/pistol_hit#04",
+ "w": 31,
+ "h": 35,
+ "px": -25.0,
+ "py": 14.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

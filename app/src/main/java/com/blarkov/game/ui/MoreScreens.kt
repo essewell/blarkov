@@ -78,19 +78,21 @@ fun IntroScreen(onGo: () -> Unit) {
     ) {
         Column(Modifier.graphicsLayer { alpha = a.value }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Go in, come out. That is all I want to see.", style = Type.Heading)
-            Text(Mood.LOW_TIDE.title, style = Type.Body.copy(color = Ink.Pewter))
+            Text(Mood.LOW_TIDE.title, style = Type.Body.copy(color = Ink.PewterLight))
         }
     }
 }
 
 /** What the chart says of one exit, from the radio and the map. Pure so it can be tested. */
 data class ExitMark(val id: String, val name: String, val state: State, val note: String?) {
-    enum class State { OPEN, UNKNOWN, CLOSED }
+    /** [CONDITION] is open only at a price or after a task (marks, the wheel): it must not wear the free exits' ring. */
+    enum class State { OPEN, UNKNOWN, CLOSED, CONDITION }
 }
 
 fun exitMarks(game: GameState): List<ExitMark> {
     val p = game.profile
-    val radio = p.hideout.radio(p.nextForecast(game.map))
+    // In a raid the radio's word is about that raid; asking for a new forecast there would roll one nobody will use.
+    val radio = p.hideout.radio(game.raidForecast ?: p.nextForecast(game.map))
     return game.map.extracts.map { e ->
         when (e.kind) {
             ExtractKind.ALWAYS -> ExitMark(e.id, e.name, ExitMark.State.OPEN, null)
@@ -99,8 +101,8 @@ fun exitMarks(game: GameState): List<ExitMark> {
                 e.id in radio.openChanceExits -> ExitMark(e.id, e.name, ExitMark.State.OPEN, null)
                 else -> ExitMark(e.id, e.name, ExitMark.State.CLOSED, "Closed")
             }
-            ExtractKind.PAID -> ExitMark(e.id, e.name, ExitMark.State.OPEN, marksText(e.cost.toLong()))
-            ExtractKind.POWER -> ExitMark(e.id, e.name, ExitMark.State.OPEN, "Wheel in the Pump House")
+            ExtractKind.PAID -> ExitMark(e.id, e.name, ExitMark.State.CONDITION, marksText(e.cost.toLong()))
+            ExtractKind.POWER -> ExitMark(e.id, e.name, ExitMark.State.CONDITION, "Wheel in the Pump House")
         }
     }
 }
@@ -193,6 +195,7 @@ private fun ExitStamp(m: ExitMark, flip: Boolean, modifier: Modifier) {
             when (m.state) {
                 ExitMark.State.OPEN -> Glyph("exit", size = 18.dp, tint = Ink.Soot, description = "${m.name}, open")
                 ExitMark.State.CLOSED -> Glyph("shut", size = 18.dp, tint = Ink.Soot, description = "${m.name}, closed")
+                ExitMark.State.CONDITION -> Glyph(if (m.note?.contains("Wheel") == true) "wheel" else "marks", size = 18.dp, tint = Ink.Soot, description = "${m.name}, ${m.note}")
                 ExitMark.State.UNKNOWN -> Text("?", style = Type.Label.copy(color = Ink.Soot))
             }
         }

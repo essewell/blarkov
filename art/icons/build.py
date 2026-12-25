@@ -8,11 +8,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import bpy  # noqa: E402
 from parts import render  # noqa: E402
-from guns import GUNS  # noqa: E402
 
-ITEMS = {}                    # item id -> (builder, cells, tilt, turn)
-for k, (fn, cells) in GUNS.items():
-    ITEMS[k] = (fn, cells, 0, 0)
+ITEMS = {}                    # item id -> (builder, cells, tilt, turn). Guns draw their own icons: art/weapons/<id>.py
 try:
     from gear import GEAR
     ITEMS.update(GEAR)

@@ -29,6 +29,13 @@ object Outfits {
     /** Keepers walk in Waders' legs; the Lockkeeper's coat has its own. */
     fun legsOf(look: String): String = if (look == "keeper") "wader" else familyOf(look)
 
+    /** The head drawn under a helmet: a runner's own, or the plain wader head for everyone else. */
+    fun bareOf(look: String): String = if (familyOf(look) == "runner") "runner_bare" else "wader_bare"
+
+    /** How large a look is drawn compared with the others: the Lockkeeper is the boss and stands over them. */
+    fun sizeOf(look: String): Float = if (look == "lockkeeper") LOCKKEEPER_SIZE else 1f
+    const val LOCKKEEPER_SIZE = 1.08f
+
     /** What to try, in order, when the art for [look] is not drawn yet. */
     fun candidates(look: String): List<String> = buildList {
         add(look)
@@ -81,6 +88,11 @@ class Wardrobe(private val atlas: Atlas, requested: String) {
     val torso = ViewSet(atlas, "torso/$look")
     val head = ViewSet(atlas, "head/$look")
     val over = ViewSet(atlas, "over/$requested")
+    /** The head under a helmet, which may differ from [head] (a cap, a hood). */
+    val bare = ViewSet(atlas, "head/${Outfits.bareOf(requested)}")
+    val size = Outfits.sizeOf(requested)
+    /** The Lockkeeper's lantern: x and y in tiles from the torso picture's pivot. */
+    val lamp: FloatArray? = torso.up?.anchor("lamp")
     /** True when arms carry the pose and torso and head are rigid, as drawn by people.py. */
     val rigid: Boolean = torso.up != null && atlas.findAnim("torso/$look/ready") == null && atlas.find("torso/$look/ready") == null
 

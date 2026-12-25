@@ -95,6 +95,22 @@ class PeopleTest {
         assertFalse("no layered death in the older art", w.layeredDeath)
     }
 
+    @Test fun helmetsSitOnTheBareHeadOfTheirFamilyAndTheLockkeeperIsBiggerWithALamp() {
+        assertEquals("runner_bare", Outfits.bareOf("player")); assertEquals("runner_bare", Outfits.bareOf("runner_b"))
+        assertEquals("wader_bare", Outfits.bareOf("wader_c")); assertEquals("wader_bare", Outfits.bareOf("keeper")); assertEquals("wader_bare", Outfits.bareOf("lockkeeper"))
+        assertEquals(1.08f, Outfits.sizeOf("lockkeeper"), 0f); assertEquals(1f, Outfits.sizeOf("keeper"), 0f)
+        val a = atlas("torso/lockkeeper/up", "head/lockkeeper/up", "head/wader_bare/up", "head/runner_bare/up", "legs/keeper/idle")
+        val w = Wardrobe(a, "lockkeeper")
+        assertNotNull(w.bare.up); assertEquals("head/wader_bare/up", w.bare.up!!.name)
+        assertEquals(1.08f, w.size, 0f)
+        assertNull("no lamp anchor drawn on this torso", w.lamp)
+    }
+
+    @Test fun onlyTheBentOverPosesUseTheLeanView() {
+        assertTrue(Pose.leans(Pose.BREATHLESS)); assertTrue(Pose.leans(Pose.HEAL)); assertTrue(Pose.leans(Pose.LOOT))
+        assertFalse("a sprint stays upright", Pose.leans(Pose.SPRINT)); assertFalse(Pose.leans(Pose.EMPTY_SPRINT)); assertFalse(Pose.leans(Pose.READY))
+    }
+
     @Test fun poseFollowsWhatThePersonIsDoing() {
         val i = PoseInput()
         assertEquals(Pose.READY, Pose.choose(i))

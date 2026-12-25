@@ -83,7 +83,8 @@ fun SettingsPlate(game: GameState, onClose: () -> Unit, onStartOver: () -> Unit,
                         SlideRow("Vibration", s.vibration) { game.update(s.copy(vibration = it)) }
                         SlideRow("Shake", s.shake) { game.update(s.copy(shake = it)) }
                         SwitchRow("Left-handed layout", s.leftHanded) { game.update(s.copy(leftHanded = it)) }
-                        SwitchRow("Hints", s.hints) { game.update(s.copy(hints = it)) }
+                        // Not in a raid: the Coach reads it when the raid starts, and saving the profile while the gear is out of it would write an empty lockbox.
+                        if (allowStartOver) SwitchRow("Hints", game.profile.hints) { game.setHints(it) }
                         ChoiceRow("HUD size", Settings.HUD_WORDS, s.hudSize) { game.update(s.copy(hudSize = it)) }
                         if (allowStartOver) Box(Modifier.padding(top = 24.dp)) {
                             if (!asking) HoldRow("Start over", "Hold to start over", { asking = true }, onConfirm = null)
@@ -116,7 +117,7 @@ fun SlideRow(label: String, value: Int, onChange: (Int) -> Unit) {
     val density = LocalDensity.current
     RowShell(label) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)], style = Type.Small.copy(color = Ink.Pewter), modifier = Modifier.width(36.dp))
+            Text(Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)], style = Type.Note.copy(color = Ink.PewterLight), modifier = Modifier.width(36.dp))
             Box(
                 Modifier.size(160.dp, 48.dp)
                     .semantics { contentDescription = label; stateDescription = Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)]; role = Role.Button }

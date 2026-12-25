@@ -300,7 +300,7 @@ class EconomyTest {
         assertEquals("Gravik doesn't buy that", Traders.sell(p, Traders.GRAVIK, watch))
         val before = p.roubles
         assertEquals(null, Traders.sell(p, Traders.BROKER, watch))
-        assertEquals(before + (Catalog.WATCH.price * 0.45f).toInt(), p.roubles)
+        assertEquals(before + Words.roundPrice((Catalog.WATCH.price * 0.45f).toInt()), p.roubles)
         assertFalse(p.stash.contains(watch))
     }
 

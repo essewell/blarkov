@@ -1,0 +1,12 @@
+{
+ "name": "gear/rig_chest/back#01",
+ "w": 77,
+ "h": 86,
+ "px": 33.0,
+ "py": 43.0,
+ "ppt": 128,
+ "height": 1.4,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}
