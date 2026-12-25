@@ -45,7 +45,7 @@ class FriendlyFireTest {
     @Test fun rarelyHitByTheirOwn() {
         val map = Brackwater.build()
         var friend = 0; var player = 0; var onTop = 0f
-        for (seed in 5000 until 5012) {
+        for (seed in 5000 until 5036) {
             val seen = HashMap<Int, Float>()
             RaidSim.play(map, Kit.MIDDLE, seed, 3, forceKeeper = seed % 4 == 0, probe = { w, _ ->
                 for (o in w.actors) {
