@@ -135,6 +135,7 @@ fun CreditsSheet(onClose: () -> Unit) {
 /** Paper in the middle of the screen with the room dimmed behind it. */
 @Composable
 fun PaperSheetCentre(onDismiss: () -> Unit, width: androidx.compose.ui.unit.Dp, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    androidx.activity.compose.BackHandler(onBack = onDismiss)
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),

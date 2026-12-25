@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -93,12 +94,12 @@ private fun StationBox(game: GameState, s: Station, modifier: Modifier, enabled:
     val brass = level > 0 || canBuild
     val fb = com.blarkov.game.ui.theme.LocalFeedback.current
     Box(
-        modifier.size(96.dp)
+        modifier.size(96.dp, 128.dp)
             .semantics { contentDescription = "$tag. ${if (level == 0) "Not built." else "Level $level of 3."}"; role = Role.Button }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = enabled) { fb.thunk(); onClick() },
     ) {
         Plate(
-            Modifier.align(Alignment.BottomCenter).offset(y = 30.dp).height(28.dp),
+            Modifier.align(Alignment.BottomCenter).wrapContentWidth(unbounded = true).height(28.dp),
             texture = if (brass) Tex.Brass else Tex.Steel, fixings = false,
             contentPadding = PaddingValues(horizontal = 10.dp),
         ) {

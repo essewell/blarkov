@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.blarkov.game.core.ExtractKind
@@ -145,23 +146,32 @@ fun ChartScreen(game: GameState, onClose: () -> Unit) {
                     }
                 },
             ) {
-                if (chart != null) Image(
-                    chart, "Chart of Brackwater", Modifier.size(with(androidx.compose.ui.platform.LocalDensity.current) { (cw * fit).toDp() }, with(androidx.compose.ui.platform.LocalDensity.current) { (ch * fit).toDp() })
-                        .graphicsLayer { transformOrigin = TransformOrigin(0f, 0f); scaleX = scale; scaleY = scale; translationX = pan.x; translationY = pan.y },
-                    contentScale = ContentScale.FillBounds,
-                )
+                // Drawn by hand: a sized Image would be squeezed to the screen's height by its parent's constraints.
+                if (chart != null) androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                    drawImage(
+                        chart, dstOffset = IntOffset(pan.x.roundToInt(), pan.y.roundToInt()),
+                        dstSize = androidx.compose.ui.unit.IntSize((cw * fit * scale).roundToInt(), (ch * fit * scale).roundToInt()),
+                        filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
+                    )
+                }
                 // Exits keep their size while the chart zooms.
                 for (m in marks) {
                     val at = meta?.getJSONObject("exits")?.optJSONArray(m.id) ?: continue
                     val sx = pan.x + at.getDouble(0).toFloat() * fit * scale
                     val sy = pan.y + at.getDouble(1).toFloat() * fit * scale
-                    ExitStamp(m, Modifier.offset { IntOffset((sx - 14 * density).roundToInt(), (sy - 14 * density).roundToInt()) })
+                    // Near the right edge the label hangs to the left of the ring so it is never cut off.
+                    val flip = sx > wPx - 220 * density
+                    ExitStamp(m, flip, Modifier.layout { measurable, c ->
+                        val pl = measurable.measure(c.copy(minWidth = 0, minHeight = 0))
+                        val x = if (flip) sx + 14 * density - pl.width else sx - 14 * density
+                        layout(pl.width, pl.height) { pl.place(x.roundToInt(), (sy - 14 * density).roundToInt()) }
+                    })
                 }
             }
         }
         SafeFrame {
             IconKey("back", "Close the chart", onClose, Modifier.align(Alignment.TopStart))
-            Plate(Modifier.align(Alignment.BottomCenter), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+            Plate(Modifier.align(Alignment.TopCenter), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                 Text("You are not on it. Look for the river.", style = Paper.Small)
             }
         }
@@ -169,8 +179,8 @@ fun ChartScreen(game: GameState, onClose: () -> Unit) {
 }
 
 @Composable
-private fun ExitStamp(m: ExitMark, modifier: Modifier) {
-    Column(modifier, horizontalAlignment = Alignment.Start) {
+private fun ExitStamp(m: ExitMark, flip: Boolean, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = if (flip) Alignment.End else Alignment.Start) {
         Box(
             Modifier.size(28.dp).drawBehind {
                 val ring = if (m.state == ExitMark.State.OPEN) Ink.Signal else Ink.Soot

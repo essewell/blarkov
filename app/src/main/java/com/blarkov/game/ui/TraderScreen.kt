@@ -116,9 +116,7 @@ fun TraderScreen(game: GameState, traderId: String, tab: TraderTab, setTab: (Tra
                             Text(speech, style = Paper.Body.copy(), maxLines = 6, overflow = TextOverflow.Ellipsis)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val i = Traders.ALL.indexOf(t)
-                            IconKey("back", "Previous trader", { switchTo(Traders.ALL[(i + Traders.ALL.size - 1) % Traders.ALL.size].id) })
-                            IconKey("back", "Next trader", { switchTo(Traders.ALL[(i + 1) % Traders.ALL.size].id) }, turn = 180f)
+                            for (other in Traders.ALL.filter { it.id != t.id }) PlateKey(other.name, { switchTo(other.id) }, Modifier.weight(1f), height = 48.dp)
                         }
                     }
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -194,7 +192,7 @@ private fun GoodsTab(game: GameState, t: Trader, say: (String) -> Unit) {
                         OfferState.CAN -> EnamelButton(marksText(o.price.toLong()), {
                             val err = Traders.buy(p, o)
                             if (err != null) notices.say(buyRefusal(p, t, o, err)) else { fb.coin(); say(TraderLines.bought(t, o.def.name)); game.changed() }
-                        }, Modifier.size(112.dp, 48.dp), texture = Tex.Brass)
+                        }, Modifier.size(152.dp, 48.dp), texture = Tex.Brass)
                     }
                 }
             }
