@@ -8,4 +8,6 @@ object RenderConfig {
     @Volatile var shake = 1f
     /** Writes pass timings to logcat tag `BlarkovPerf`. */
     @Volatile var perf = false
+    /** Debug: ground chunks that were never baked are drawn as plain silt instead of a checkerboard, so weather and water can be judged anywhere. */
+    @Volatile var fillMissing = false
 }

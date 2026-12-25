@@ -2,6 +2,8 @@ package com.blarkov.game.render
 
 import com.blarkov.game.core.Caliber
 import com.blarkov.game.core.Fx
+import com.blarkov.game.core.GameMap
+import com.blarkov.game.core.Gait
 import com.blarkov.game.core.Surface
 import com.blarkov.game.core.Weather
 import com.blarkov.game.core.World
@@ -64,14 +66,54 @@ class Effects(private val grid: RayGrid) {
             is Fx.Blood -> blood(f)
             is Fx.Eject -> eject(f, actors)
             is Fx.Footstep -> { actors.byId(f.actorId)?.footstep(f.leftFoot); step(f, w) }
-            is Fx.BodyFall -> { dust(f.x, f.y, f.surface, 9, 0.9f); if (f.actorId == w.player.id) camera.addTrauma(0.6f) }
+            is Fx.BodyFall -> { if (f.surface == Surface.SHALLOW_WATER) splash(f.x, f.y, 1.0f) else dust(f.x, f.y, f.surface, 9, 0.9f); if (f.actorId == w.player.id) camera.addTrauma(0.6f) }
             is Fx.DoorEvent -> dust(f.x + 0.5f, f.y + 0.5f, Surface.TIMBER, 3, 0.4f)
             is Fx.HitMarker -> { hitMarker = HIT_SEC; hitKill = f.kill; hitArmor = f.armor }
             is Fx.PlayerHurt -> { hurt = minOf(1f, hurt + 0.35f + f.amount / 60f); hurtAngle = f.fromAngle; camera.addTrauma(0.3f + f.amount / 120f) }
             is Fx.NearMiss -> camera.addTrauma(0.12f)
             else -> {}
         }
+        if (w.mood.weather == Weather.RAIN) drips(camera, dt)
         step(dt)
+    }
+
+    /** Where rain collects on a roof edge and falls: x, y of the ground just outside, four floats a point. */
+    private var eaves = FloatArray(0)
+
+    fun setEaves(map: GameMap) {
+        val out = ArrayList<Float>()
+        for (r in map.roofs) {
+            for (i in 0 until r.w) { out += r.x + i + 0.5f; out += r.y - EAVE_OUT; out += r.x + i + 0.5f; out += r.y + r.h + EAVE_OUT }
+            for (j in 0 until r.h) { out += r.x - EAVE_OUT; out += r.y + j + 0.5f; out += r.x + r.w + EAVE_OUT; out += r.y + j + 0.5f }
+        }
+        eaves = FloatArray(out.size) { out[it] }
+    }
+
+    /** Each frame picks a few eaves at random; those near the camera drip. Always the same cost however many roofs there are. */
+    private fun drips(camera: Camera, dt: Float) {
+        val n = eaves.size / 2
+        if (n == 0) return
+        val tries = dt * DRIP_TRIES_PER_SEC + dripCarry
+        dripCarry = tries - tries.toInt()
+        repeat(tries.toInt()) {
+            val k = rng.nextInt(n) * 2
+            val x = eaves[k]; val y = eaves[k + 1]
+            if (hypotF(x - camera.x, y - camera.y) < DRIP_RANGE) {
+                put(RIPPLE, x, y, 0f, 0f, 0f, 0f, r(0.35f, 0.6f), r(0.1f, 0.3f), 0f, 0.62f, 0.68f, 0.7f, 0.45f)
+                repeat(2) { val a = r(0f, 6.28f); val v = r(0.3f, 0.9f); puff(x, y, 0.05f, cos(a) * v, sin(a) * v, 0.1f, r(0.15f, 0.3f), r(0.018f, 0.032f), 0.3f, 0.62f, 0.68f, 0.7f, 0.5f) }
+            }
+        }
+    }
+    private var dripCarry = 0f
+
+    /** A body or a heavy foot in the river: a ring that opens, a second behind it, and spray. */
+    private fun splash(x: Float, y: Float, strength: Float) {
+        ripple(x, y, 0.55f * strength + 0.25f)
+        put(RIPPLE, x, y, 0f, 0f, 0f, 0f, 0.95f, 0.9f * strength + 0.3f, 0f, 0.6f, 0.66f, 0.68f, 0.3f)
+        repeat((6 * strength).toInt() + 2) {
+            val a = r(0f, 6.28f); val v = r(0.6f, 2.4f) * strength
+            puff(x, y, 0.2f, cos(a) * v, sin(a) * v, 0.1f, r(0.25f, 0.55f), r(0.03f, 0.07f), 0.5f, 0.7f, 0.76f, 0.78f, 0.55f)
+        }
     }
 
     private fun shot(f: Fx.Shot, w: World, actors: ActorViews, camera: Camera) {
@@ -159,7 +201,8 @@ class Effects(private val grid: RayGrid) {
             d[i] = MARK_FOOT; d[i + 1] = f.x - sin(angle) * side; d[i + 2] = f.y + cos(angle) * side; d[i + 3] = angle; d[i + 4] = 0.19f; d[i + 5] = 0.07f
             d[i + 6] = 0.035f; d[i + 7] = 0.030f; d[i + 8] = 0.022f; d[i + 9] = rng.nextFloat() * 50f; d[i + 10] = if (f.surface == Surface.MUD) 0.55f else 0.3f
         }
-        if (f.surface == Surface.SHALLOW_WATER || wet) ripple(f.x, f.y, if (wet) 0.22f else 0.5f) else dust(f.x, f.y, f.surface, 1, 0.25f)
+        if (f.surface == Surface.SHALLOW_WATER) splash(f.x, f.y, if (f.gait == Gait.SPRINT) 0.7f else if (f.gait == Gait.CREEP) 0.2f else 0.4f)
+        else if (wet) ripple(f.x, f.y, 0.22f) else dust(f.x, f.y, f.surface, 1, 0.25f)
         if (!f.byPlayer && !grid.sees(w.player.x, w.player.y, f.x, f.y) && hypotF(f.x - w.player.x, f.y - w.player.y) < STEP_HEARD) ping(f.x, f.y, 0.45f)
     }
 
@@ -245,6 +288,9 @@ class Effects(private val grid: RayGrid) {
         private const val CASE_REST_SEC = 2.5f
         private const val FOOT_SIDE = 0.12f
         private const val STEP_HEARD = 9f
+        private const val EAVE_OUT = 0.18f
+        private const val DRIP_TRIES_PER_SEC = 520f
+        private const val DRIP_RANGE = 15f
     }
 }
 

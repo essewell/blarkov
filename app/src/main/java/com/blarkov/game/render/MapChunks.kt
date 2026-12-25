@@ -52,6 +52,7 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
 
     /** True once the sprites and everything asked for so far is on the GPU. */
     val settled get() = pagesLeft == 0 && pending == 0
+    val status get() = "pages left $pagesLeft, chunks pending $pending, resident $resident, queued ${requests.size}, loader ${if (worker.isAlive) "alive" else "DEAD"}"
 
     private fun touches(c: Chunk, x: Int, y: Int, w: Int, h: Int) =
         x < (c.cx + 1) * TILES && x + w > c.cx * TILES && y < (c.cy + 1) * TILES && y + h > c.cy * TILES

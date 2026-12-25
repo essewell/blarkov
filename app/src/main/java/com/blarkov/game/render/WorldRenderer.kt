@@ -58,6 +58,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     private val light = Target(max(1, w / 2), max(1, h / 2), GL_RGB10_A2, GL_RGBA8)
 
     private val mapTexture = newTexture()
+    private val waterTexture = newTexture()
+    private val swayTexture = newTexture()
     private val noise = newTexture(GL_LINEAR, GL_REPEAT, GL_REPEAT)
     private val sightTexture = newTexture(GL_LINEAR, GL_REPEAT, GL_CLAMP_TO_EDGE)
     private val lampTexture = newTexture(GL_LINEAR, GL_REPEAT, GL_CLAMP_TO_EDGE)
@@ -89,6 +91,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     private var viewH = 1f
     private var time = 0f
     private var shownFor = 0f
+    private var frameDt = 0f
+    private var waited = 0
     private val sky = FloatArray(3)
     private val key = FloatArray(3)
     private val mist = FloatArray(3)
@@ -104,6 +108,11 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         val f = scene.field
         glBindTexture(GL_TEXTURE_2D, mapTexture)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, f.texW, f.texH, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes(f.texture))
+        val wf = scene.water
+        glBindTexture(GL_TEXTURE_2D, waterTexture)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, wf.texW, wf.texH, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes(wf.water))
+        glBindTexture(GL_TEXTURE_2D, swayTexture)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, wf.texW, wf.texH, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes(wf.sway))
         glBindTexture(GL_TEXTURE_2D, noise)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, NOISE, NOISE, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes(noisePixels(NOISE)))
         glBindTexture(GL_TEXTURE_2D, sightTexture)
@@ -140,7 +149,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
 
     /** Draws one frame to the current window surface. */
     fun draw(world: World, aiming: Boolean, dt: Float) {
-        time += dt
+        time += dt; frameDt = dt
         val cam = scene.camera
         viewH = cam.tiles; viewW = cam.tiles * w / h
         left = cam.x - viewW / 2f; top = cam.y - viewH / 2f
@@ -150,6 +159,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         chunks.update(left, top, viewW, viewH, sprites, dt)
         if (!ready) {
             ready = chunks.settled
+            if (ready) Log.i(GL_TAG, "ready after $waited frames")
+            if (!ready && ++waited % 120 == 0) Log.w(GL_TAG, "still loading: ${chunks.status}")
             timer.end()
             glBindFramebuffer(GL_FRAMEBUFFER, 0)
             glClearColor(BLACK_R, BLACK_G, BLACK_B, 1f); glClear(GL_COLOR_BUFFER_BIT)
@@ -180,6 +191,12 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         // Mist takes the color of the sky with a little of the sun in it.
         for (i in 0..2) mist[i] = sky[i] * 0.34f + key[i] * 0.05f
     }
+
+    /** How much of the sun the passing clouds take away, on days that have one. */
+    private fun cloudShade(m: Mood) = when (m.weather) { Weather.HAZE -> 0.4f; Weather.DUSK -> 0.25f; else -> 0f }
+
+    /** Sun and moon glitter on water: the faint moon needs help to show at all. */
+    private fun glint(m: Mood) = when (m.weather) { Weather.NIGHT -> 4.5f; Weather.DUSK -> 1.5f; else -> 1f }
 
     private fun linear(c: Int, gain: Float, out: FloatArray) { for (i in 0..2) out[i] = channel(c, 16 - 8 * i) * gain }
     private fun channel(c: Int, shift: Int) = srgbToLinear((c shr shift and 255) / 255f)
@@ -223,12 +240,14 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             addLight(v.x + cos(v.aim) * 0.35f, v.y + sin(v.aim) * 0.35f, 0.9f, 11f, 0.80f, 0.90f, 1f, 1.5f, cos(v.aim), sin(v.aim), TORCH_COS)
         }
         // shortcut: lamps are taken in map order up to the limit. Sort by distance if a view ever holds more than 12.
+        val lamps = scene.lamps(world.mood)
         for (i in 0 until map.lights.size) {
             val l = map.lights[i]
-            if (!lampOn(l, world)) continue
+            val level = lamps.update(i, lampOn(l, world) && !scene.blackouts.isOut(l.x, l.y), frameDt)
+            if (level <= 0.003f) continue
             val dip = if (sin(time * 2.1f + i * 9f) > 0.985f) 0.8f else 0f
             val wobble = 1f - l.flicker * (0.5f + 0.5f * sin(time * 11f + i * 5f) * sin(time * 7.3f + i * 2f) + dip)
-            addLight(l.x, l.y, LAMP_HEIGHT, l.radius, channel(l.color, 16), channel(l.color, 8), channel(l.color, 0), l.intensity * wobble)
+            addLight(l.x, l.y, LAMP_HEIGHT, l.radius, channel(l.color, 16), channel(l.color, 8), channel(l.color, 0), l.intensity * wobble * level)
         }
     }
 
@@ -260,6 +279,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         chunkShader.use(); view(chunkShader); mapSize(chunkShader)
         chunkShader.set("uTime", time); chunkShader.set("uRain", rain); chunkShader.set("uCam", scene.camera.x, scene.camera.y)
         chunkShader.texture("uMap", 2, mapTexture); chunkShader.texture("uNoise", 3, noise)
+        chunkShader.texture("uWater", 4, waterTexture); chunkShader.texture("uSway", 5, swayTexture)
+        chunkShader.set("uWind", Wind.strength(world.mood), Wind.DIR_X, Wind.DIR_Y, Wind.gust(time))
         val t = MapChunks.TILES
         for (cy in floor(top / t).toInt()..floor((top + viewH) / t).toInt()) for (cx in floor(left / t).toInt()..floor((left + viewW) / t).toInt()) {
             val c = chunks.ground(cx, cy) ?: continue
@@ -309,8 +330,9 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
 
     private fun piece(c: MapChunks.Chunk, x0: Float, y0: Float, x1: Float, y1: Float, opacity: Float, isRoof: Boolean) {
         if (c.state != MapChunks.State.READY && c.state != MapChunks.State.MISSING) return
+        if (c.state == MapChunks.State.MISSING && isRoof && RenderConfig.fillMissing) return
         val t = MapChunks.TILES.toFloat(); val ox = c.cx * t; val oy = c.cy * t
-        chunkShader.set("uMissing", if (c.state == MapChunks.State.MISSING) 1f else 0f)
+        chunkShader.set("uMissing", if (c.state != MapChunks.State.MISSING) 0f else if (RenderConfig.fillMissing && !isRoof) 2f else 1f)
         chunkShader.texture("uAlbedo", 0, c.albedo); chunkShader.texture("uSurface", 1, c.surface)
         one.add(
             x0, y0, x1 - x0, y1 - y0, (x0 - ox) / t, (y0 - oy) / t, (x1 - ox) / t, (y1 - oy) / t,
@@ -529,6 +551,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         c.set("uHurt", cos(e.hurtAngle), sin(e.hurtAngle), e.hurt, pulse)
         val v = scene.actors.of(p)
         c.set("uEye", v.x, v.y, 0f)
+        c.set("uCloud", cloudShade(m)); c.set("uGlint", glint(m)); c.set("uWindDir", Wind.DIR_X, Wind.DIR_Y)
         c.set("uTime", time); c.set("uInvScale", LIGHT_RANGE); c.set("uCold", 0.8f)
         c.set("uSoft", if (m.weather == Weather.RAIN) 0.20f else 0.055f); c.set("uFade", min(1f, shownFor / FADE_IN_SEC))
         full()

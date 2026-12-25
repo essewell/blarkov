@@ -12,11 +12,17 @@ import kotlin.math.abs
 class RaidScene(val map: GameMap) {
     val field = MapField(map)
     val grid = RayGrid(map)
+    val water = WaterField(map)
     val camera = Camera()
     val actors = ActorViews()
-    val effects = Effects(grid)
+    val effects = Effects(grid).also { it.setEaves(map) }
     val doors = map.doors.values.map { DoorView(it) }.toTypedArray()
     val roofShown = FloatArray(map.roofs.size) { 1f }
+    val blackouts = Blackouts()
+    private var lampState: LampState? = null
+
+    /** Created on first use, because only then is the mood known. It lives here so a lost GL context does not turn the lamps off and on again. */
+    fun lamps(mood: Mood): LampState = lampState ?: LampState(map.lights.size, mood.lampsOn).also { lampState = it }
 
     /** A door leaf turning on its hinge. The art is one tile long, hinge at the pivot, leaf toward +x. */
     inner class DoorView(val door: Door) {
@@ -55,6 +61,7 @@ class RaidScene(val map: GameMap) {
     /** Call after every simulation step and before the events are cleared. */
     fun afterStep(w: World, dt: Float) {
         grid.refresh()
+        blackouts.advance(dt)
         val far = sightRange(w.mood)
         for (i in 0 until w.actors.size) actors.of(w.actors[i]).step(w, grid, effects, far, dt)
         effects.consume(w, actors, camera, dt)
