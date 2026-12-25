@@ -32,13 +32,15 @@ object StashOps {
     const val NO_ROOM_ON_YOU = "No room on you."
     const val WRONG_PLACE = "That does not go there."
     const val LOCKBOX_LOOSE = "The lockbox takes loose things only."
+    /** A rig or pack with things in it goes nowhere but on you: nothing nests (core/Inventory.kt). */
+    const val EMPTY_IT_FIRST = "Empty it first."
 
     fun gridOf(p: Profile, name: String): Grid? = if (name == STASH) p.stash else p.loadout.gridNamed(name)
 
     /** Tap: an item goes to where it belongs: stash to loadout, anything on you to the stash. */
     fun autoMove(p: Profile, s: ItemStack): String? = when {
         p.stash.contains(s) -> if (p.stashToLoadout(s)) null else NO_ROOM_ON_YOU
-        p.loadout.allStacks().any { it === s } -> if (p.loadoutToStash(s)) null else STASH_FULL
+        p.loadout.allStacks().any { it === s } -> if (p.loadoutToStash(s)) null else if (s.grid?.isEmpty() == false) EMPTY_IT_FIRST else STASH_FULL
         else -> "That is not yours to move."
     }
 
@@ -70,6 +72,7 @@ object StashOps {
             val g = gridOf(p, to.grid)
             when {
                 g == null -> WRONG_PLACE
+                s.grid?.isEmpty() == false -> EMPTY_IT_FIRST
                 to.grid == "Secure" && s.grid != null -> LOCKBOX_LOOSE
                 else -> {
                     s.rotated = rotated
@@ -100,7 +103,7 @@ object StashOps {
             // Swap: the old one takes the freed place if that was in the stash or another slot, else the stash.
             if (!p.stash.tryAdd(old)) {
                 p.loadout.slots.remove(slot); p.loadout.slots[slot] = old
-                return STASH_FULL
+                return if (old.grid?.isEmpty() == false) EMPTY_IT_FIRST else STASH_FULL
             }
         }
         return null
