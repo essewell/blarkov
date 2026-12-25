@@ -116,7 +116,10 @@ fun TraderScreen(game: GameState, traderId: String, tab: TraderTab, setTab: (Tra
                             Text(speech, style = Paper.Body.copy(), maxLines = 6, overflow = TextOverflow.Ellipsis)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (other in Traders.ALL.filter { it.id != t.id }) PlateKey(other.name, { switchTo(other.id) }, Modifier.weight(1f), height = 48.dp)
+                            for (other in Traders.ALL.filter { it.id != t.id }) {
+                                val waiting = Tasks.active(p).count { it.traderId == other.id && Tasks.isMet(p, it) }
+                                PlateKey(other.name, { switchTo(other.id) }, Modifier.weight(1f), height = 48.dp, badge = waiting.takeIf { it > 0 }?.toString())
+                            }
                         }
                     }
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {

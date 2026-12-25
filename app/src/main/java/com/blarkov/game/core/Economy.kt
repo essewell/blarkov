@@ -218,11 +218,11 @@ class Trader(val id: String, val name: String, val blurb: String, val buys: Set<
     fun canBuyFromPlayer(s: ItemStack) = s.def.category in buys && s.def.category != Category.MONEY
 
     /** What this trader pays for an item (0 if it won't take it). */
-    fun sellPrice(s: ItemStack): Int = if (!canBuyFromPlayer(s)) 0 else (s.totalValue() * buyRate).toInt().coerceAtLeast(1)
+    fun sellPrice(s: ItemStack): Int = if (!canBuyFromPlayer(s)) 0 else Words.roundPrice((s.totalValue() * buyRate).toInt().coerceAtLeast(1))
 }
 
 object Traders {
-    private fun o(d: ItemDef, mult: Float = 1.3f, count: Int = 1, lvl: Int = 1) = Offer(d, (d.price * mult * count).toInt(), count, lvl)
+    private fun o(d: ItemDef, mult: Float = 1.3f, count: Int = 1, lvl: Int = 1) = Offer(d, Words.roundPrice((d.price * mult * count).toInt()), count, lvl)
 
     val GRAVIK = Trader(
         "gravik", "Gravik", "Ex-army quartermaster. Guns and ammo.",

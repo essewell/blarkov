@@ -9,6 +9,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -66,7 +67,8 @@ class MainActivity : ComponentActivity() {
     /** False for debug launches: they run on a throwaway profile and never touch the real save. */
     private var persist = true
     private var debugScene: DebugScene? = null
-    private var titlePlayed = false
+    /** Counts returns from the background; the menu music is started again on each. */
+    private var resumed by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,10 +92,11 @@ class MainActivity : ComponentActivity() {
             val audio = remember { AudioEngine.get(applicationContext) }
             val ui = remember { UiSounds(audio, audio.cues) }
             val shown = screen
-            // the title theme once per launch, the hideout theme every time the menu comes back
-            LaunchedEffect(shown is Screen.Menu) {
-                if (shown is Screen.Menu) audio.cues.find(if (titlePlayed) "music.hideout" else "music.title")?.let { audio.playMusic(it, true, 1.5f) }
-                if (shown is Screen.Menu) titlePlayed = true
+            // The title theme on the title, the hideout theme everywhere else in the menus. Coming back from the background the
+            // engine has stopped the track, so a new `resumed` count starts it again.
+            val track = if (shown is Screen.Menu) (if (router.base == Dest.Title) "music.title" else "music.hideout") else null
+            LaunchedEffect(track, resumed) {
+                track?.let { name -> audio.cues.find(name)?.let { audio.playMusic(it, true, 1.5f) } }
             }
             // The settings screen is the one place these are set; the audio engine and the renderer keep their own copies.
             val settings = game.settings
@@ -115,6 +118,11 @@ class MainActivity : ComponentActivity() {
               }
             }
         }
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        resumed++
     }
 
     private fun prefs() = getSharedPreferences("blarkov", MODE_PRIVATE)

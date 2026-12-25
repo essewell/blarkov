@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -103,9 +104,10 @@ fun PlateKey(
     ) {
         Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (glyph != null) Glyph(glyph, size = 24.dp, tint = if (enabled) Ink.Chalk else Ink.Pewter)
-            Text(label, style = Type.Label.copy(color = if (enabled) Ink.Chalk else Ink.PewterLight), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (badge != null) Box(Modifier.size(24.dp).background(Ink.Signal, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
-                Text(badge, style = Type.Tag.copy(color = Ink.Soot))
+            // The label gives way first and the tag never shrinks: squeezed, the count became a yellow sliver.
+            Text(label, Modifier.weight(1f, fill = false), style = Type.Label.copy(color = if (enabled) Ink.Chalk else Ink.PewterLight), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (badge != null) Plate(Modifier.requiredSize(24.dp), texture = Tex.Brass, fixings = false, contentPadding = PaddingValues(0.dp)) {
+                Text(badge, Modifier.align(Alignment.Center), style = Type.Tag.copy(color = Ink.Soot), maxLines = 1)
             }
         }
     }
@@ -146,10 +148,10 @@ fun Backdrop(image: ImageBitmap?, modifier: Modifier = Modifier, dim: Float = 0.
     }
 }
 
-/** Everything a menu screen shares: the refusal strip at the foot, above the picture and the plates. */
+/** Everything a menu screen shares: the refusal strip, lifted 72 dp so it never lands on the keys at the foot, above the picture and the plates. */
 @Composable
 fun BoxScope.NoticeFoot() {
-    NoticeStrip(LocalNotices.current, Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
+    NoticeStrip(LocalNotices.current, Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp))
 }
 
 /** Fades the whole screen in from black over [ms]: the picture arrives, then the controls (see [arrivesAfter]). */

@@ -109,6 +109,20 @@ enum class Mood(
 /** Display words from the art bible, section 11. Ids and save text never use these. */
 object Words {
     fun marks(n: Int): String = "%,d mk".format(java.util.Locale.ROOT, n)
+
+    /** A trader's price for the shelf: 58,499 and 7,019 read as an error, so big sums go to the nearest 50 and middling ones to 10. Small ones stay exact. */
+    fun roundPrice(n: Int): Int = when {
+        n < 200 -> n
+        n < 1000 -> (n + 5) / 10 * 10
+        else -> (n + 25) / 50 * 50
+    }
+
+    /** "3 bandages", "60 rounds of 5.45 FMJ", "the Tide book": what a count of [def] is called in a sentence. */
+    fun counted(def: ItemDef, n: Int): String = when {
+        n <= 1 -> def.name
+        def.category == Category.AMMO -> "$n rounds of ${def.name}"
+        else -> "$n ${def.name.replaceFirstChar { c -> if (def.name.getOrNull(1)?.isLowerCase() == true) c.lowercaseChar() else c }}${if (def.name.endsWith("s")) "" else "s"}"
+    }
     /** Shown on the result screen when the first raid was lost and the gear came back. */
     const val GEAR_RETURNED = "Gravik fished your things out. He won't again."
     fun marksShort(n: Int): String = if (n >= 1000) "${n / 1000}k mk" else "$n mk"

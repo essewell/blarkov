@@ -53,6 +53,13 @@ class GameState(
         if (persist) prefs.edit().putString(KEY_SETTINGS, s.encode()).apply()
     }
 
+    /** The hints switch lives in the save, because the first raid's Coach reads [Profile.hints]. */
+    fun setHints(on: Boolean) {
+        if (current.hints == on) return
+        current.hints = on
+        changed()
+    }
+
     /** What the window shows now. */
     fun windowMood(): Mood = if (profile.hideout.level(com.blarkov.game.core.Station.RADIO) >= 1) profile.nextForecast(map).mood else lastMood
 

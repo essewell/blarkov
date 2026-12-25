@@ -85,7 +85,8 @@ fun IntroScreen(onGo: () -> Unit) {
 
 /** What the chart says of one exit, from the radio and the map. Pure so it can be tested. */
 data class ExitMark(val id: String, val name: String, val state: State, val note: String?) {
-    enum class State { OPEN, UNKNOWN, CLOSED }
+    /** [CONDITION] is open only at a price or after a task (marks, the wheel): it must not wear the free exits' ring. */
+    enum class State { OPEN, UNKNOWN, CLOSED, CONDITION }
 }
 
 fun exitMarks(game: GameState): List<ExitMark> {
@@ -99,8 +100,8 @@ fun exitMarks(game: GameState): List<ExitMark> {
                 e.id in radio.openChanceExits -> ExitMark(e.id, e.name, ExitMark.State.OPEN, null)
                 else -> ExitMark(e.id, e.name, ExitMark.State.CLOSED, "Closed")
             }
-            ExtractKind.PAID -> ExitMark(e.id, e.name, ExitMark.State.OPEN, marksText(e.cost.toLong()))
-            ExtractKind.POWER -> ExitMark(e.id, e.name, ExitMark.State.OPEN, "Wheel in the Pump House")
+            ExtractKind.PAID -> ExitMark(e.id, e.name, ExitMark.State.CONDITION, marksText(e.cost.toLong()))
+            ExtractKind.POWER -> ExitMark(e.id, e.name, ExitMark.State.CONDITION, "Wheel in the Pump House")
         }
     }
 }
@@ -193,6 +194,7 @@ private fun ExitStamp(m: ExitMark, flip: Boolean, modifier: Modifier) {
             when (m.state) {
                 ExitMark.State.OPEN -> Glyph("exit", size = 18.dp, tint = Ink.Soot, description = "${m.name}, open")
                 ExitMark.State.CLOSED -> Glyph("shut", size = 18.dp, tint = Ink.Soot, description = "${m.name}, closed")
+                ExitMark.State.CONDITION -> Glyph(if (m.note?.contains("Wheel") == true) "wheel" else "marks", size = 18.dp, tint = Ink.Soot, description = "${m.name}, ${m.note}")
                 ExitMark.State.UNKNOWN -> Text("?", style = Type.Label.copy(color = Ink.Soot))
             }
         }

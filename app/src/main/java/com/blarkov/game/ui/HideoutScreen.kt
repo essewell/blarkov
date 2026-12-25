@@ -73,7 +73,9 @@ fun HideoutScreen(game: GameState, sheet: Station?, go: (Dest) -> Unit, onDeploy
             Row(Modifier.align(Alignment.BottomStart).arrives(2), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PlateKey("Stash", { go(Dest.Stash) }, Modifier.size(120.dp, 56.dp), glyph = "bag")
                 val ready = tasksReady(p)
-                PlateKey("Traders", { go(Dest.Trader("gravik")) }, Modifier.size(120.dp, 56.dp), glyph = "task", texture = Tex.Timber, badge = ready.takeIf { it > 0 }?.toString())
+                // The key opens whoever has a task ready, on the Tasks tab, so the count and the place agree.
+                val waiting = Tasks.active(p).firstOrNull { Tasks.isMet(p, it) }?.traderId
+                PlateKey("Traders", { go(if (waiting != null) Dest.Trader(waiting, TraderTab.TASKS) else Dest.Trader("gravik")) }, Modifier.size(120.dp, 56.dp), glyph = "task", texture = Tex.Timber, badge = ready.takeIf { it > 0 }?.toString())
                 PlateKey("Chart", { go(Dest.Chart) }, Modifier.size(96.dp, 56.dp), glyph = "chart")
             }
             Box(Modifier.align(Alignment.BottomEnd).arrives(3)) {
