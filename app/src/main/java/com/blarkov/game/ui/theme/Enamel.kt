@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Path
@@ -177,6 +178,7 @@ fun EnamelButton(
     LaunchedEffect(pressed) { if (pressed) fb.tick() }
     val face = tile(texture)
     val enamelFace = tile(Tex.Enamel)
+    val grain = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
     // Chalk on brass is 2.3 to 1; Soot is 6 to 1. Brass and paper keys, like the primary one, are lettered dark.
     val ink = if (primary || texture == Tex.Brass || texture == Tex.Paper) Ink.Soot else Ink.Chalk
     val dy = if (pressed) 2.dp else 0.dp
@@ -193,8 +195,9 @@ fun EnamelButton(
                     if (primary) {
                         // The shared drop shadow, then the enamel itself at full strength dyed Signal, so it has the plate's grain and not a flat fill.
                         if (!pressed) drawRoundRect(Color.Black.copy(alpha = 0.4f), topLeft = Offset(0f, 2.dp.toPx()), size = size, cornerRadius = r)
-                        drawRoundRect(enamelFace, cornerRadius = r)
-                        drawRoundRect(Ink.Signal, cornerRadius = r, blendMode = BlendMode.Modulate)
+                        // The tile's own grain, taken as light and dark only, laid over Signal: yellow enamel, not green enamel dyed yellow.
+                        drawRoundRect(Ink.Signal, cornerRadius = r)
+                        drawRoundRect(enamelFace, cornerRadius = r, alpha = 0.9f, colorFilter = grain, blendMode = BlendMode.Overlay)
                         val e = 1.5.dp.toPx()
                         drawRoundRect(Color.White.copy(alpha = 0.45f), topLeft = Offset(r.x, 1.dp.toPx()), size = Size(size.width - 2 * r.x, e), cornerRadius = CornerRadius(e / 2))
                         drawRoundRect(Color.Black.copy(alpha = 0.38f), topLeft = Offset(r.x, size.height - 1.dp.toPx() - e), size = Size(size.width - 2 * r.x, e), cornerRadius = CornerRadius(e / 2))

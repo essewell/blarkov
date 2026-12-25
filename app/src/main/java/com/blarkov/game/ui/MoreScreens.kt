@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -188,18 +189,21 @@ fun ChartScreen(game: GameState, onClose: () -> Unit) {
                     val sy = pan.y + at.getDouble(1).toFloat() * fit * scale
                     // Near the right edge the label hangs to the left of the ring so it is never cut off.
                     val flip = sx > wPx - 220 * density
-                    ExitStamp(m, flip, Modifier.layout { measurable, c ->
+                    // Near the foot the label stands above the ring instead, so it is never cut off.
+                    val above = sy > hPx - 80 * density
+                    ExitStamp(m, flip, above, Modifier.layout { measurable, c ->
                         val pl = measurable.measure(c.copy(minWidth = 0, minHeight = 0))
                         val x = if (flip) sx + 14 * density - pl.width else sx - 14 * density
-                        layout(pl.width, pl.height) { pl.place(x.roundToInt(), (sy - 14 * density).roundToInt()) }
+                        val y = if (above) sy + 14 * density - pl.height else sy - 14 * density
+                        layout(pl.width, pl.height) { pl.place(x.roundToInt(), y.roundToInt()) }
                     })
                 }
             }
         }
         SafeFrame {
             IconKey("back", "Close the chart", onClose, Modifier.align(Alignment.TopStart))
-            // Its own margin, clear of the back key and of the notches.
-            Plate(Modifier.align(Alignment.TopCenter).padding(horizontal = 64.dp, vertical = 4.dp), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+            // Its own corner, off the chart's own title block.
+            Plate(Modifier.align(Alignment.BottomStart).widthIn(max = 176.dp), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                 Text("You are not on it. Look for the river.", style = Paper.Small)
             }
         }
@@ -207,8 +211,9 @@ fun ChartScreen(game: GameState, onClose: () -> Unit) {
 }
 
 @Composable
-private fun ExitStamp(m: ExitMark, flip: Boolean, modifier: Modifier) {
+private fun ExitStamp(m: ExitMark, flip: Boolean, above: Boolean, modifier: Modifier) {
     Column(modifier, horizontalAlignment = if (flip) Alignment.End else Alignment.Start) {
+        if (above) ExitLabel(m)
         Box(
             Modifier.size(28.dp).drawBehind {
                 val ring = if (m.state == ExitMark.State.OPEN) Ink.Signal else Ink.Soot
@@ -225,11 +230,16 @@ private fun ExitStamp(m: ExitMark, flip: Boolean, modifier: Modifier) {
                 ExitMark.State.UNKNOWN -> Text("?", style = Type.Label.copy(color = Ink.Soot))
             }
         }
-        Plate(Modifier.padding(top = 2.dp), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
-            Column {
-                Text(m.name, style = Paper.Label)
-                m.note?.let { Text(it, style = Paper.Small) }
-            }
+        if (!above) ExitLabel(m)
+    }
+}
+
+@Composable
+private fun ExitLabel(m: ExitMark) {
+    Plate(Modifier.padding(vertical = 2.dp), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+        Column {
+            Text(m.name, style = Paper.Label)
+            m.note?.let { Text(it, style = Paper.Small) }
         }
     }
 }

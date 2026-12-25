@@ -208,8 +208,8 @@ private fun GoodsCard(game: GameState, t: Trader, o: Offer, modifier: Modifier, 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 ItemTile(ItemStack(o.def), "", Modifier.size(ART_W, ART_H))
                 Column(Modifier.weight(1f)) {
-                    Text(o.def.name, style = Type.Label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(offerLine(o) + if (o.count > 1) ", x ${o.count}" else "", style = Type.Note.copy(color = Ink.PewterLight), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(o.def.name + if (o.count > 1) " x ${o.count}" else "", style = Type.Label, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(offerLine(o), style = Type.Note.copy(color = Ink.PewterLight), maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
             when (state) {

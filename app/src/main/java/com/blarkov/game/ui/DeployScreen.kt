@@ -63,7 +63,8 @@ import kotlinx.coroutines.delay
 
 private val FOOT_H = 56.dp
 private val NARROW_BELOW = 800.dp
-private val PAPER_W = 460.dp
+private val CLOTH_W = 320.dp
+private val PAPER_W = 340.dp
 private const val LAMP_OUT_MS = 500
 private const val BLACK_HOLD_MS = 700L
 
@@ -110,18 +111,24 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
         )
         BoxWithConstraints(Modifier.fillMaxSize()) {
         val narrow = maxWidth < NARROW_BELOW
+        val tasks: @Composable () -> Unit = {
+            val active = Tasks.active(p)
+            Text("Open tasks", style = Paper.Title, modifier = Modifier.padding(top = if (narrow) 10.dp else 0.dp))
+            if (active.isEmpty()) Text("None.", style = Paper.Small, modifier = Modifier.padding(top = 6.dp))
+            for (t in active) TaskLine(game, t)
+        }
         val meal: @Composable () -> Unit = {
             if (p.hideout.level(Station.STOVE) > 0 && p.meal == 0) {
                 EnamelButton("Eat first, +${p.hideout.mealStamina} stamina", {
                     val err = Stove.eat(p)
                     if (err != null) notices.say(err) else game.changed()
-                }, Modifier.heightIn(min = 56.dp).widthIn(min = 200.dp), glyph = "stove", texture = Tex.Steel)
+                }, Modifier.fillMaxWidth().heightIn(min = 56.dp), glyph = "stove", texture = Tex.Steel)
             } else if (p.meal > 0) Text("You have eaten. +${p.meal} stamina.", style = Type.Body.copy(shadow = Shadow(Color.Black, Offset(0f, 2f), 6f)))
         }
         SafeFrame {
             Row(Modifier.fillMaxSize().padding(bottom = FOOT_H + 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // ── What you bring ────────────────────────────────────────
-                Plate(Modifier.width(340.dp).fillMaxHeight().arrives(0), texture = Tex.Cloth, contentPadding = PaddingValues(14.dp)) {
+                Plate(Modifier.width(CLOTH_W).fillMaxHeight().arrives(0), texture = Tex.Cloth, contentPadding = PaddingValues(14.dp)) {
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("What you bring", style = Type.Heading)
                         // The number that matters is said first and large, at the head of the cloth.
@@ -151,15 +158,14 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
                     Column(Modifier.fillMaxSize().edgeFade(paperScroll).verticalScroll(paperScroll)) {
                         Text("Tide table", style = Paper.Title)
                         for (r in DeployInfo.tideRows(p, game.map, forecast)) TideRowView(r)
-                        val active = Tasks.active(p)
-                        Text("Open tasks", style = Paper.Title, modifier = Modifier.padding(top = 10.dp))
-                        if (active.isEmpty()) Text("None.", style = Paper.Small, modifier = Modifier.padding(top = 6.dp))
-                        for (t in active) TaskLine(game, t)
+                        if (narrow) tasks()
                     }
                 }
                 if (!narrow) Column(Modifier.weight(1f).fillMaxHeight().arrives(2), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(DeployInfo.lockboxLine(p), style = Type.Body.copy(shadow = Shadow(Color.Black, Offset(0f, 2f), 6f)))
                     meal()
+                    // A second slip on the free timber, so neither has to scroll for the other.
+                    PaperPlate(Modifier.fillMaxWidth().weight(1f, fill = false), turn = -0.4f, contentPadding = PaddingValues(14.dp)) { Column(Modifier.verticalScroll(rememberScrollState())) { tasks() } }
                 }
             }
             // The foot, one row: back, the meal, the warning, and the way in. The warning sits left of "Go in", where it cannot lie on the table.
