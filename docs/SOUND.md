@@ -102,31 +102,31 @@ The source of truth for this table is `art/audio/groups.py`; `cues.json` carries
 Generated from `art/audio/plan.py` and `assets/audio/cues.json` by `python art/audio/build.py --docs`, so the Built column cannot lie. Fx events that do not exist in `core/World.kt` yet are marked "planned": `Fx.Bark(actorId, x, y, kind)` (kinds SPOTTED, HEARD, LOST, RELOADING, HURT, ALLY_DOWN, SEARCHING, GIVE_UP, BREATHLESS), `Fx.Bell`, `Fx.SluiceOpen`.
 
 <!-- cue-table:start -->
-328 cue names planned in 9 sections; 58 built.
+329 cue names planned in 9 sections; 315 built.
 
 ### Guns
 
 | Cue | Group | Trigger | Var. | Versions | Built | Notes |
 |---|---|---|---|---|---|---|
 | `gun.{tern,adder,rook,harrier,kestrel,boar,heron}.shot.{near,far,indoor}` | gun.shot | Fx.Shot (near/far/indoor by listener rule below) | 4 | near, far, indoor | yes | Four layers per shot (mechanism, crack, body, tail), all baked into one file. Peak-normalised alike; the engine applies distance gain from ref_m. |
-| `gun.{tern,adder,harrier,kestrel,boar,heron}.reload.{mag_out,mag_in,charge}` | gun.mech | Fx.ReloadBeat step MAG_OUT / MAG_IN / CHARGE | 3 | near, far (low-passed) | no | Beat times come from the weapon's reload animation; one file per beat. |
-| `gun.rook.reload.{shell_in,pump}` | gun.mech | Fx.ReloadBeat step SHELL_IN / PUMP | 3 | near, far | no | Shell in repeats per shell; pump doubles as the cycling sound after a shot. |
-| `gun.{tern,adder,rook,harrier,kestrel,boar,heron}.dry` | gun.dry | Fx.DryFire | 2 | near, far | no | Hammer or striker on an empty chamber, no crack. |
-| `gun.{tern,adder,rook,harrier,kestrel,boar,heron}.select` | gun.mech | weapon swap, safety | 2 | near | no | Strap, grip and a small metal click. |
-| `case.{c9,c12,c545,c556,c762,c762r}.{concrete,metal,timber,gravel,soft}` | case | Fx.Eject after delaySec (surface under the case) | 3 | near | no | Brass or plastic bounce, two to three hops; shotgun hulls roll. |
+| `gun.{tern,adder,harrier,kestrel,boar,heron}.reload.{mag_out,mag_in,charge}` | gun.mech | Fx.ReloadBeat step MAG_OUT / MAG_IN / CHARGE | 3 | near only (the engine low-passes it for far) | yes | Beat times come from the weapon's reload animation; one file per beat. Each gun has its own mechanism (see Character below). |
+| `gun.rook.reload.{shell_in,pump}` | gun.mech | Fx.ReloadBeat step SHELL_IN / PUMP | 3 | near, far | yes | Shell in repeats per shell; pump doubles as the cycling sound after a shot. |
+| `gun.{tern,adder,rook,harrier,kestrel,boar,heron}.dry` | gun.dry | Fx.DryFire | 2 | near, far | yes | Hammer or striker on an empty chamber, no crack. |
+| `gun.{tern,adder,rook,harrier,kestrel,boar,heron}.select` | gun.mech | weapon swap, safety | 2 | near | yes | Strap, grip and a small metal click. |
+| `case.{c9,c12,c545,c556,c762,c762r}.{concrete,metal,timber,gravel,soft}` | case | Fx.Eject after delaySec (surface under the case) | 3 | near | yes | Brass or plastic bounce, two to three hops; shotgun hulls roll. `soft` covers mud and grass; water has no case sound. |
 
 ### Hits, misses, bodies
 
 | Cue | Group | Trigger | Var. | Versions | Built | Notes |
 |---|---|---|---|---|---|---|
-| `impact.{mud,grass,gravel,concrete,timber,metal,shallow_water}` | impact | Fx.Impact by surface | 4 | near, far | no | Hard surfaces also get a ricochet tail. |
-| `impact.{concrete,metal,gravel}.rico` | impact | Fx.Impact on hard surface, glancing | 3 | near | no | Rising whine of a ricochet, kept short. |
-| `miss.whiz.{pistol,rifle,shell}` | miss | Fx.NearMiss by weapon class | 3 | near | no | Passes by in 150 ms; pitch drops after the closest point. |
-| `body.hit.{head,thorax,stomach,limb}` | body.hit | Fx.Blood by Part (not blocked) | 4 | near, far | no | Wet impact; head is a sharper crack. |
-| `body.armor` | body.hit | Fx.Blood with blocked = true | 4 | near, far | no | Plate or soft armor stopping a round. |
-| `body.player.hurt` | voice.player | Fx.PlayerHurt | 3 | near | no | Wordless grunt and breath cut; direction from fromAngle. |
-| `body.fall.{back,front,side}.{soft,hard,wet}` | body.fall | Fx.BodyFall by fall and surface | 3 | near, far | no | Soft = mud/grass, hard = concrete/timber/metal/gravel, wet = shallow water. |
-| `body.gear.{light,heavy}` | body.gear | Fx.BodyFall load | 3 | near | no | Rig and pack settling after the body. |
+| `impact.{mud,grass,gravel,concrete,timber,metal,shallow_water}` | impact | Fx.Impact by surface | 4 | near, far | yes | Hard surfaces also get a ricochet tail. No far version: the engine low-passes the near file. |
+| `impact.{concrete,metal,gravel}.rico` | impact | Fx.Impact on hard surface, glancing | 3 | near | yes | Whine of a ricochet that falls in pitch as it leaves (a Doppler dive), kept short. |
+| `miss.whiz.{pistol,rifle,shell}` | miss | Fx.NearMiss by weapon class | 3 | near | yes | Passes by in 150 ms; pitch drops after the closest point. |
+| `body.hit.{head,thorax,stomach,limb}` | body.hit | Fx.Blood by Part (not blocked) | 4 | near, far | yes | Wet impact; head is a sharper crack. |
+| `body.armor` | body.hit | Fx.Blood with blocked = true | 4 | near, far | yes | Plate or soft armor stopping a round. |
+| `body.player.hurt` | voice.player | Fx.PlayerHurt | 3 | near | yes | Wordless grunt and breath cut; direction from fromAngle. |
+| `body.fall.{back,front,side}.{soft,hard,wet}` | body.fall | Fx.BodyFall by fall and surface | 3 | near, far | yes | Soft = mud/grass, hard = concrete/timber/metal/gravel, wet = shallow water. |
+| `body.gear.{light,heavy}` | body.gear | Fx.BodyFall load | 3 | near | yes | Rig and pack settling after the body. |
 
 ### Footsteps and gear
 
@@ -134,61 +134,62 @@ Generated from `art/audio/plan.py` and `assets/audio/cues.json` by `python art/a
 |---|---|---|---|---|---|---|
 | `step.{mud,grass,gravel,concrete,timber,metal,shallow_water}.{creep,walk,sprint}` | step | Fx.Footstep by surface and gait | 6 | near; far and indoor made by the engine filter | yes | Round-robin with no immediate repeat; left and right come from alternating variations. |
 | `gear.step.{light,medium,heavy}.{creep,walk,sprint}` | gear | Fx.Footstep load (layered over the step) | 4 | near | yes | Straps, buckles and tin; heavier loads add metal. |
-| `gear.strap` | gear | pick up a bag or weapon | 3 | near | no |  |
-| `voice.breath.{light,winded}` | voice.player | stamina state (loop) | 1 | loop | no | Winded loop starts under 20 percent stamina. |
-| `heart.beat` | heart | health under 30 percent or blacked limb | 1 | loop | no | Rate follows health in the engine. |
+| `gear.strap` | gear | pick up a bag or weapon | 3 | near | yes |  |
+| `voice.breath.{light,winded}` | voice.player | stamina state (loop) | 1 | loop | yes | Winded loop starts under 20 percent stamina. |
+| `heart.beat` | heart | health under 30 percent or blacked limb | 1 | loop | yes | Rate follows health in the engine. |
 
 ### Voices (wordless)
 
 | Cue | Group | Trigger | Var. | Versions | Built | Notes |
 |---|---|---|---|---|---|---|
-| `voice.{wader_a,wader_b,wader_c}.{spotted,heard,lost,reloading,hurt,ally_down,searching,give_up,breathless}` | voice.bark | Fx.Bark kind (planned event) | 2 | near, far | no | Three Wader voices; wordless barks, rasps and breaths. |
-| `voice.{runner_a,runner_b}.{spotted,heard,lost,reloading,hurt,ally_down,searching,give_up,breathless}` | voice.bark | Fx.Bark kind | 2 | near, far | no | Two Runner voices, clipped and tight. |
-| `voice.keeper.{spotted,hurt,laugh,death}` | voice.bark | Fx.Bark, boss | 2 | near, far | no | The Lockkeeper, low and slow. |
-| `bell.hand` | bell | Fx.Bell (planned) | 2 | near, far | no | Hand bell; the one sound that carries across the whole map. |
+| `voice.{wader_a,wader_b,wader_c}.{spotted,heard,lost,reloading,hurt,ally_down,searching,give_up,breathless}` | voice.bark | Fx.Bark kind (planned event) | 2 | near, far | yes | Three Wader voices; wordless barks, rasps and breaths. |
+| `voice.{runner_a,runner_b}.{spotted,heard,lost,reloading,hurt,ally_down,searching,give_up,breathless}` | voice.bark | Fx.Bark kind | 2 | near, far | yes | Two Runner voices, clipped and tight. |
+| `voice.keeper.{spotted,hurt,laugh,death}` | voice.bark | Fx.Bark, boss | 2 | near, far | yes | The Lockkeeper, low and slow. |
+| `bell.hand` | bell | Fx.Bell (planned) | 2 | near, far | yes | Hand bell; the one sound that carries across the whole map. |
+| `bell.hand.far` | bell | Fx.Bell heard from across the water | 2 | far | yes | Same bell, highs gone, estuary slap. |
 
 ### Doors, containers, items
 
 | Cue | Group | Trigger | Var. | Versions | Built | Notes |
 |---|---|---|---|---|---|---|
-| `door.{open,close,unlock,rattle}.{timber,metal}` | door | Fx.DoorEvent action | 3 | near, far | no |  |
-| `box.{open,close}.{jacket,duffle,crate,weapon_box,med_case,toolbox,file_cabinet,pc,safe}` | box | container opened or closed | 2 | near | no | Closed by walking away or by the player. |
-| `search.rustle.{cloth,metal,paper,wood}` | search | search in progress (loop per tick) | 4 | near | no | One short rustle per search tick. |
-| `search.reveal.{common,uncommon,rare,key}` | search | Fx.SearchReveal by value tier | 3 | near | no | A soft tick; keys and rare items get a small chime of metal. |
-| `item.{pick,drop}.{metal,cloth,paper,plastic,glass,wood,ammo}` | item | loot taken / dropped by item class | 3 | near | no |  |
-| `med.{bandage,kit,surgery}.loop` | med | Fx.HealStart (loops until HealEnd) | 2 | near | no | Durations: 2.5 s, 4 s, 7 s. |
-| `med.{bandage,kit,surgery}.done` | med | Fx.HealEnd completed | 2 | near | no |  |
-| `med.cancel` | med | Fx.HealEnd not completed | 2 | near | no |  |
-| `sluice.wheel.{turn,done}` | sluice | sluice wheel interaction | 2 | near, far | no | Heavy iron wheel, rust squeal. |
-| `sluice.open` | sluice | Fx.SluiceOpen (planned) | 1 | near, far | no | Gate lifting then the water roar. |
-| `power.on` | sluice | Fx.PowerOn | 1 | near, far | no | Contactor, lamps and a motor ramp. |
+| `door.{open,close,unlock,rattle}.{timber,metal}` | door | Fx.DoorEvent action | 3 | near, far | yes |  |
+| `box.{open,close}.{jacket,duffle,crate,weapon_box,med_case,toolbox,file_cabinet,pc,safe}` | box | container opened or closed | 2 | near | yes | Closed by walking away or by the player. |
+| `search.rustle.{cloth,metal,paper,wood}` | search | search in progress (loop per tick) | 4 | near | yes | One short rustle per search tick. |
+| `search.reveal.{common,uncommon,rare,key}` | search | Fx.SearchReveal by value tier | 3 | near | yes | A soft tick; keys and rare items get a small chime of metal. |
+| `item.{pick,drop}.{metal,cloth,paper,plastic,glass,wood,ammo}` | item | loot taken / dropped by item class | 3 | near | yes |  |
+| `med.{bandage,kit,surgery}.loop` | med | Fx.HealStart (loops until HealEnd) | 2 | near | yes | Durations: 2.5 s, 4 s, 7 s. |
+| `med.{bandage,kit,surgery}.done` | med | Fx.HealEnd completed | 2 | near | yes |  |
+| `med.cancel` | med | Fx.HealEnd not completed | 2 | near | yes |  |
+| `sluice.wheel.{turn,done}` | sluice | sluice wheel interaction | 2 | near, far | yes | Heavy iron wheel, rust squeal. |
+| `sluice.open` | sluice | Fx.SluiceOpen (planned) | 1 | near, far | yes | Gate lifting then the water roar. |
+| `power.on` | sluice | Fx.PowerOn | 1 | near, far | yes | Contactor, lamps and a motor ramp. |
 
 ### Place sounds
 
 | Cue | Group | Trigger | Var. | Versions | Built | Notes |
 |---|---|---|---|---|---|---|
-| `bed.wind.{open,street,fret,indoor}` | bed.wind | region and mood | 1 | loop, stereo | 1/4 | Open built (24 s, seamless). Indoor is the open bed low-passed at the engine. |
-| `bed.water.{piles,lap,river_far,drain,sluice_roar}` | bed.water | near water, per region | 1 | loop, stereo | no |  |
+| `bed.wind.{open,street,fret,indoor}` | bed.wind | region and mood | 1 | loop, stereo | yes | Open built (24 s, seamless). Indoor is the open bed low-passed at the engine. |
+| `bed.water.{piles,lap,river_far,drain,sluice_roar}` | bed.water | near water, per region | 1 | loop, stereo | yes |  |
 | `bed.rain.{mud,grass,concrete,timber,water}` | bed.rain | Ebb Rain mood, by surface under the player | 1 | loop, stereo | no |  |
 | `bed.rain.roof_{tin,timber,bitumen}` | bed.rain | Ebb Rain, indoors under that roof | 1 | loop, stereo | no |  |
 | `bed.rain.drip` | bed.rain | indoor drips | 1 | loop, stereo | no |  |
 | `bed.int.{brick,tin,timber,stairwell}` | bed.int | inside a room of that kind | 1 | loop, stereo | no | Room tone; outdoor beds are filtered, not replaced. |
-| `bed.machine.{hum_power,lamp_hiss}` | bed.machine | power on / near lamps | 1 | loop, stereo | no |  |
-| `bed.far.buoy` | bed.far | estuary side of the map | 1 | loop, stereo | no | Bell buoy, irregular swell. |
-| `ani.gull.{call,cry,wings}` | ani | ambient, random | 4 | near, far | no |  |
-| `prop.rope.{creak,slap}` | prop | ambient near moorings | 3 | near, far | no |  |
-| `prop.chain.{rattle,sway}` | prop | ambient near cranes | 3 | near, far | no |  |
-| `dist.gun.{single,burst,heavy,shotgun}` | dist.gun | Fx.Shot beyond 120 tiles | 4 | far | no | Pure low rumble and crack, no mechanism. |
-| `ripple.{near,far}` | ripple | distant gunfire from the creek | 2 | far | no | Very quiet, for dread. |
+| `bed.machine.{hum_power,lamp_hiss}` | bed.machine | power on / near lamps | 1 | loop, stereo | yes |  |
+| `bed.far.buoy` | bed.far | estuary side of the map | 1 | loop, stereo | yes | Bell buoy, irregular swell. |
+| `ani.gull.{call,cry,wings}` | ani | ambient, random | 4 | near, far | yes |  |
+| `prop.rope.{creak,slap}` | prop | ambient near moorings | 3 | near, far | yes |  |
+| `prop.chain.{rattle,sway}` | prop | ambient near cranes | 3 | near, far | yes |  |
+| `dist.gun.{single,burst,heavy,shotgun}` | dist.gun | Fx.Shot beyond 120 tiles | 4 | far | yes | Pure low rumble and crack, no mechanism. |
+| `ripple.{near,far}` | ripple | distant gunfire from the creek | 2 | far | yes | Very quiet, for dread. |
 
 ### Interface
 
 | Cue | Group | Trigger | Var. | Versions | Built | Notes |
 |---|---|---|---|---|---|---|
-| `ui.{plate.arrive,plate.leave,tick,latch.on,latch.off,stamp.deploy,stamp.extract,stamp.dead,cloth.swipe,tag,buy,sell,deny}` | ui | UI events | 2 | dry | no | Enamel, latch, stamp, cloth; no tones, no beeps. |
-| `ui.hit.{normal,head,armor,kill}` | ui | Fx.HitMarker | 2 | dry | no | A short tick that you feel more than hear. |
-| `ui.loop.{progress,extract}` | ui.loop | extract hold and progress | 1 | loop | no |  |
-| `raid.extract.done` | ui | extraction complete | 1 | dry | no |  |
+| `ui.{plate.arrive,plate.leave,tick,latch.on,latch.off,stamp.deploy,stamp.extract,stamp.dead,cloth.swipe,tag,buy,sell,deny}` | ui | UI events | 2 | dry | yes | Enamel, latch, stamp, cloth; no tones, no beeps. |
+| `ui.hit.{normal,head,armor,kill}` | ui | Fx.HitMarker | 2 | dry | yes | A short tick that you feel more than hear. |
+| `ui.loop.{progress,extract}` | ui.loop | extract hold and progress | 1 | loop | yes |  |
+| `raid.extract.done` | ui | extraction complete | 1 | dry | yes |  |
 
 ### Rooms (impulse responses for the reverb bus)
 
@@ -200,7 +201,7 @@ Generated from `art/audio/plan.py` and `assets/audio/cues.json` by `python art/a
 
 | Cue | Group | Trigger | Var. | Versions | Built | Notes |
 |---|---|---|---|---|---|---|
-| `music.{title,deploy,extract,death,last3,hideout}` | music | state changes | 1 | stereo | no | Low bowed strings, harmonium, struck metal; D minor; used rarely (deploy and extract are stings under 10 s). |
+| `music.{title,deploy,extract,death,last3,hideout}` | music | state changes | 1 | stereo | 5/6 | Low bowed strings, harmonium, struck metal; D minor; used rarely (deploy and extract are stings under 10 s). |
 
 <!-- cue-table:end -->
 
@@ -213,6 +214,12 @@ Built so far is about 3 MB. Estimated at completion: guns 7 x 3 x 4 files at abo
 `art/audio/lib/` holds the tools: noise (white, pink, brown, shaped in the frequency domain so it is exactly periodic), filters, a modal bank for struck metal and wood, Karplus-Strong and a waveguide bowed string, Minnaert bubbles for water, grain clouds for gravel and rustle, a wind model, synthetic impulse responses (estuary, street, brick, tin, timber, stairwell), a seamless loop maker, a K-weighted loudness meter, a look-ahead true-peak limiter, an OGG writer and a checker. Cues are Python functions in `art/audio/cues/` registered with `@cue(name, group, variations)`. Random numbers are seeded from the cue name and variation index, so a build is repeatable and one variation changing does not change the others.
 
 How a Harrier shot is built: a mechanism layer (hammer, bolt carrier as a stiff-bar tap, small metal modes), the crack (high-passed noise with the supersonic N-wave as its first millisecond and short ring modes), the body (the blast band-passed, plus a falling-pitch thump), and a tail. The near version is convolved with an open-estuary IR (a ground bounce, far-shore slaps at random times so they do not read as a rhythm, a thin low rumble). The far version is air-absorbed (highs die first), smeared, and put in a bigger estuary. The indoor version adds a body boost at 135 Hz and a brick room. Footsteps are one contact model per surface (concrete: knock, heel click, sole and grit; mud: suck and bubbles; metal: modal ring; and so on) with gait setting spacing and weight, and a separate gear layer by load.
+
+### Character of the seven guns, and the weapon and body cues
+
+All seven shots share one engine but each adds a signature layer and different numbers, so they differ in more than pitch: **Tern** thin flat pap, over in 80 ms; **Adder** open-bolt slam plus a wire stock buzzing against its hinge; **Rook** a pellet-cloud hiss and a long gas boom, tail about 480 ms; **Harrier** gas through the slots of a brass jacket (a short comb-filtered buzz and 2.9/4.7/7.2 kHz ringing); **Kestrel** hard thin crack and a buffer spring twanging near 175 Hz; **Boar** woody low thock of timber cheeks and a heavy carrier; **Heron** the sharpest crack, scope and bipod ringing, the longest roll. `art/audio/lib/character.py` measures this (octave-balance shape, low-band share, 30 dB tail, ringing peakiness, mechanism level) and `test_guns.py` fails if any two guns come closer than 1.3 "just audible" units or if the roles above stop holding. Shot files are levelled alike inside the group but carry a `trim_db` per gun (tern -6 dB up to rook and heron 0 dB), so the engine's distance gain keeps a pistol quieter than a shotgun.
+
+Reload beats, dry fire and select are near-only (the engine low-passes them for far); each gun has its own mechanism sounds built from `lib/gunparts.py` (taps, friction scrapes with stick-slip, ratchets, loose rounds, cloth). Spent cases are modelled from six inharmonic tube modes per caliber with random excitation, bouncing on a surface-specific floor; `soft` is used for both mud and grass. The ricochet whine falls in pitch. Body hits keep most energy at 200 to 1100 Hz because phone speakers lose everything under about 150 Hz; the low thump under them is a felt cue more than a heard one. Nobody has listened to these on a speaker: they were built and judged by spectrogram, envelope and the measurements above.
 
 ## Adding a cue
 

@@ -20,15 +20,15 @@ PLAN = [
     ("Guns", [
         ("gun.{%s}.shot.{near,far,indoor}" % W, "gun.shot", "Fx.Shot (near/far/indoor by listener rule below)", 4, "near, far, indoor",
          "Four layers per shot (mechanism, crack, body, tail), all baked into one file. Peak-normalised alike; the engine applies distance gain from ref_m."),
-        ("gun.{%s}.reload.{mag_out,mag_in,charge}" % "tern,adder,harrier,kestrel,boar,heron", "gun.mech", "Fx.ReloadBeat step MAG_OUT / MAG_IN / CHARGE", 3, "near, far (low-passed)", "Beat times come from the weapon's reload animation; one file per beat."),
+        ("gun.{%s}.reload.{mag_out,mag_in,charge}" % "tern,adder,harrier,kestrel,boar,heron", "gun.mech", "Fx.ReloadBeat step MAG_OUT / MAG_IN / CHARGE", 3, "near only (the engine low-passes it for far)", "Beat times come from the weapon's reload animation; one file per beat. Each gun has its own mechanism (see Character below)."),
         ("gun.rook.reload.{shell_in,pump}", "gun.mech", "Fx.ReloadBeat step SHELL_IN / PUMP", 3, "near, far", "Shell in repeats per shell; pump doubles as the cycling sound after a shot."),
         ("gun.{%s}.dry" % W, "gun.dry", "Fx.DryFire", 2, "near, far", "Hammer or striker on an empty chamber, no crack."),
         ("gun.{%s}.select" % W, "gun.mech", "weapon swap, safety", 2, "near", "Strap, grip and a small metal click."),
-        ("case.{c9,c12,c545,c556,c762,c762r}.{concrete,metal,timber,gravel,soft}", "case", "Fx.Eject after delaySec (surface under the case)", 3, "near", "Brass or plastic bounce, two to three hops; shotgun hulls roll."),
+        ("case.{c9,c12,c545,c556,c762,c762r}.{concrete,metal,timber,gravel,soft}", "case", "Fx.Eject after delaySec (surface under the case)", 3, "near", "Brass or plastic bounce, two to three hops; shotgun hulls roll. `soft` covers mud and grass; water has no case sound."),
     ]),
     ("Hits, misses, bodies", [
-        ("impact.{mud,grass,gravel,concrete,timber,metal,shallow_water}", "impact", "Fx.Impact by surface", 4, "near, far", "Hard surfaces also get a ricochet tail."),
-        ("impact.{concrete,metal,gravel}.rico", "impact", "Fx.Impact on hard surface, glancing", 3, "near", "Rising whine of a ricochet, kept short."),
+        ("impact.{mud,grass,gravel,concrete,timber,metal,shallow_water}", "impact", "Fx.Impact by surface", 4, "near, far", "Hard surfaces also get a ricochet tail. No far version: the engine low-passes the near file."),
+        ("impact.{concrete,metal,gravel}.rico", "impact", "Fx.Impact on hard surface, glancing", 3, "near", "Whine of a ricochet that falls in pitch as it leaves (a Doppler dive), kept short."),
         ("miss.whiz.{pistol,rifle,shell}", "miss", "Fx.NearMiss by weapon class", 3, "near", "Passes by in 150 ms; pitch drops after the closest point."),
         ("body.hit.{head,thorax,stomach,limb}", "body.hit", "Fx.Blood by Part (not blocked)", 4, "near, far", "Wet impact; head is a sharper crack."),
         ("body.armor", "body.hit", "Fx.Blood with blocked = true", 4, "near, far", "Plate or soft armor stopping a round."),
@@ -48,6 +48,7 @@ PLAN = [
         ("voice.{runner_a,runner_b}.{spotted,heard,lost,reloading,hurt,ally_down,searching,give_up,breathless}", "voice.bark", "Fx.Bark kind", 2, "near, far", "Two Runner voices, clipped and tight."),
         ("voice.keeper.{spotted,hurt,laugh,death}", "voice.bark", "Fx.Bark, boss", 2, "near, far", "The Lockkeeper, low and slow."),
         ("bell.hand", "bell", "Fx.Bell (planned)", 2, "near, far", "Hand bell; the one sound that carries across the whole map."),
+        ("bell.hand.far", "bell", "Fx.Bell heard from across the water", 2, "far", "Same bell, highs gone, estuary slap."),
     ]),
     ("Doors, containers, items", [
         ("door.{open,close,unlock,rattle}.{timber,metal}", "door", "Fx.DoorEvent action", 3, "near, far", ""),
