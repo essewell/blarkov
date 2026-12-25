@@ -20,4 +20,11 @@ def cue(name, group, variations=1, **meta):
 
 def load_all():
     from . import guns, steps, beds, rooms  # noqa: F401  (importing registers the cues)
+    import importlib
+    for m in ("voices", "foley", "ui", "place", "music"):  # people, things in hand, interface; a module that does not exist yet is skipped
+        try:
+            importlib.import_module(f"{__name__}.{m}")
+        except ModuleNotFoundError as e:
+            if e.name != f"{__name__}.{m}":
+                raise
     return CUES

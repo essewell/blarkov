@@ -107,6 +107,21 @@
    "gainDb": -35.0,
    "seconds": 16.0
   },
+  "bed.rain.mud": {
+   "group": "bed.rain",
+   "files": [
+    "audio/bed/bed_rain_mud.ogg"
+   ],
+   "loop": true,
+   "channels": 2,
+   "samples": [
+    705600
+   ],
+   "peakDb": -8.7,
+   "lufs": -28.0,
+   "gainDb": -21.7,
+   "seconds": 16.0
+  },
   "bed.water.drain": {
    "group": "bed.water",
    "files": [
