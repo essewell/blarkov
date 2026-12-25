@@ -153,6 +153,20 @@ def pad_height(a, b, h, square=3.2):
     return lambda x, y: h * (1 - np.clip(np.abs(x / a) ** square + np.abs(y / b) ** square, 0, 1) ** (2.2 / square)) ** (1 / 2.2)
 
 
+def plate(mat):
+    """A shoulder plate with its fittings: a rolled rim, a leather strap across the back of it with a rivet at each end."""
+    a, b, h = PAD_SIZE
+    top = pad_height(a, b, h)
+    leather, brass = mats.leather(color='strap_dark', wear=0.6), mats.brass(edge=0.004, wear=0.6)
+    t = np.linspace(0, 2 * math.pi, 49)
+    c, s = np.cos(t), np.sin(t)
+    rim = np.column_stack([a * 0.985 * np.sign(c) * np.abs(c) ** (2 / 3.2), b * 0.985 * np.sign(s) * np.abs(s) ** (2 / 3.2), np.full(49, 0.004)])
+    ob = [pad(a, b, h, mat), model.loft(rim, [0.0085] * 49, leather, sides=8),
+          model.grid((0.026, b * 1.9), lambda x, y: top(x - 0.03, y) + 0.003, leather, 80, at=(-0.03, 0, 0))]
+    ob += [model.cylinder(0.007, 0.006, brass, at=(-0.03, y, top(-0.03, y) + 0.003), bevel=0.002, segments=12) for y in (b * 0.55, -b * 0.55)]
+    return ob
+
+
 def on_shoulder(ob, side):
     """Put something built round the origin on a shoulder pad's place, in chest space."""
     return model.place(ob, (PAD_AT[0], side * PAD_AT[1], PAD_AT[2]), (side * -16, 0, 0))
@@ -176,6 +190,7 @@ class Family:
     foot_w: float = 0.108
     pads: object = None                      # material of hard shoulder and elbow pads
     coat: object = None                      # a skirt to the ground over the legs
+    trim: object = None                      # a worn toe cap and a band round the boot top, where the boot would vanish into the trousers
 
 
 @dataclass
@@ -226,8 +241,12 @@ def build_arms(fam, pose):
         arms.append(model.loft([w - u * 0.055, w - u * 0.005], [r2 * 1.12, r2 * 1.04], fam.cuff, sides=18))
         if fam.pads is not None:
             band = model.box((PAD_SIZE[0] * 2.02, 0.014, 0.01), mats.webbing(color='strap_dark'), at=(0, side * -0.056, 0.012), bevel=0.003)
-            g = on_shoulder(model.group([pad(*PAD_SIZE, fam.pads), band]), side)
-            arms.append(model.group([g], at=tuple(pose.chest), rot=(pose.roll, pose.pitch, pose.yaw)))
+            whole = model.group([*plate(fam.pads), band])
+            if max(abs(pose.pitch), abs(pose.roll)) > 45:      # on the ground the plate rests on the sleeve, level, instead of turning with the chest into the floor
+                out = pose.matrix() @ np.array([0.0, side * 0.03, 0.0])
+                arms.append(model.place(whole, tuple(s + out + (0, 0, r0 * 0.8)), (0, 0, pose.yaw)))
+            else:
+                arms.append(model.group([on_shoulder(whole, side)], at=tuple(pose.chest), rot=(pose.roll, pose.pitch, pose.yaw)))
             cap = pad(0.05, 0.04, 0.026, fam.pads, 2.6)
             arms.append(model.place(cap, elbow + (0, 0, r1 * 1.02), (0, 0, math.degrees(math.atan2(u[1], u[0])))))
     return arms, hands
@@ -290,10 +309,13 @@ def boot(fam, ankle, rot):
     w, r = fam.foot_w, fam.leg_r[1]
     shaft = model.cylinder(r * 0.98, 0.15, fam.boot, at=(0, 0, 0.0), bevel=0.012)
     body = model.box((0.285, w, 0.085), fam.boot, at=(0.065, 0, -0.085), bevel=0.03, segments=3)
-    toe = model.box((0.08, w * 0.96, 0.056), fam.boot, at=(0.185, 0, -0.077), bevel=0.022, segments=3)
+    toe = model.box((0.08, w * 0.96, 0.056), fam.trim or fam.boot, at=(0.185, 0, -0.077), bevel=0.022, segments=3)
     sole = model.box((0.30, w + 0.014, 0.026), fam.sole, at=(0.06, 0, -0.108), bevel=0.01)
     lace = model.box((0.075, 0.03, 0.012), fam.sole, at=(0.1, 0, -0.004), rot=(0, 14, 0), bevel=0.004)
-    return model.group([shaft, body, toe, sole, lace], at=tuple(ankle), rot=rot)
+    parts = [shaft, body, toe, sole, lace]
+    if fam.trim:
+        parts.append(model.cylinder(r * 1.04, 0.03, fam.trim, at=(0, 0, 0.065), bevel=0.01))
+    return model.group(parts, at=tuple(ankle), rot=rot)
 
 
 def build_leg(fam, hip, ankle, pole, foot_rot):

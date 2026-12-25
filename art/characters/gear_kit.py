@@ -18,7 +18,7 @@ from lib.nodes import hexc  # noqa: E402
 mats.PAL.update(
     police_cloth=hexc('#2D4649'), police_band=hexc('#B5B4A4'), carrier_canvas=hexc('#5E5B3E'), carrier_plate=hexc('#76714F'),
     heavy_paint=hexc('#4C5654'), heavy_trim=hexc('#4A3626'), helm_paint=hexc('#65705A'), helm_heavy=hexc('#6F7673'),
-    rig_cloth=hexc('#59503B'), pack_green=hexc('#4D5638'), pack_oxide=hexc('#6B4C37'), pack_lid=hexc('#583C2B'), roll_wool=hexc('#6F6A5C'))
+    rig_cloth=hexc('#59503B'), pack_green=hexc('#4D5638'), pack_oxide=hexc('#5A4B3E'), pack_lid=hexc('#583C2B'), roll_wool=hexc('#6F6A5C'))
 
 
 def tilt(n):
@@ -100,14 +100,14 @@ LOOK = {'h': (0, 48, 28), 'b': (0, -14, 152)}      # how an icon is turned: a he
 def icon(item, build, cells, out=None):
     """gear.icon with a better turn for helmets, and ICON set while the model is built."""
     global ICON
-    ICON = True
+    ICON = G.O.ICON_HOLE = True
     try:
         stand = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]]) @ F.turn(*LOOK.get(item[0], (0, 16, 24)))
         model.group([model.group(build())], rot=[math.degrees(a) for a in Matrix(stand.tolist()).to_euler()])
         bpy.context.view_layer.update()
         render.icon(item, cells, exposure=0.6, **({'out': out} if out else {}))
     finally:
-        ICON = False
+        ICON = G.O.ICON_HOLE = False
 
 
 def main(pieces, cells):

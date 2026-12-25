@@ -53,7 +53,11 @@ def icon(item, build, cells):
     """The piece as it lies in the inventory: three quarters from the front, a pack from behind, a hat from above."""
     look = {'h': (0, 42, 38), 'b': (0, -14, 152)}.get(item[0], (0, 16, 24))
     stand = np.array([[0, 1, 0], [0, 0, 1], [1, 0, 0]]) @ F.turn(*look)            # front to the camera, up is up
-    model.group([model.group(build())], rot=[math.degrees(a) for a in Matrix(stand.tolist()).to_euler()])
+    O.ICON_HOLE = True
+    try:
+        model.group([model.group(build())], rot=[math.degrees(a) for a in Matrix(stand.tolist()).to_euler()])
+    finally:
+        O.ICON_HOLE = False
     bpy.context.view_layer.update()                                                # render.icon reads matrix_world
     render.icon(item, cells, exposure=0.6)
 

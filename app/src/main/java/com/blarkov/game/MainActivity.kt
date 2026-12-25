@@ -19,6 +19,7 @@ import com.blarkov.game.audio.AudioEngine
 import com.blarkov.game.audio.UiSounds
 import com.blarkov.game.ui.theme.ProvideFeedback
 import com.blarkov.game.core.Actor
+import com.blarkov.game.core.Autopilot
 import com.blarkov.game.core.Brackwater
 import com.blarkov.game.core.DebugScene
 import com.blarkov.game.core.DebugSetup
@@ -26,9 +27,10 @@ import com.blarkov.game.core.SceneName
 import com.blarkov.game.render.RenderConfig
 import com.blarkov.game.core.Faction
 import com.blarkov.game.core.GameMap
-import com.blarkov.game.core.Placed
 import com.blarkov.game.core.Profile
 import com.blarkov.game.core.ProfileCodec
+import com.blarkov.game.core.RaidCheckpoint
+import com.blarkov.game.core.RunWatch
 import com.blarkov.game.core.Spawner
 import com.blarkov.game.core.Station
 import com.blarkov.game.ui.Dest
@@ -49,6 +51,7 @@ import com.blarkov.game.core.TaskChange
 import com.blarkov.game.ui.ResultData
 import com.blarkov.game.ui.ResultScreen
 import com.blarkov.game.ui.ResultText
+import kotlin.random.Random
 
 /** Top-level screens. */
 sealed class Screen {
@@ -83,6 +86,7 @@ class MainActivity : ComponentActivity() {
             else -> SampleProfile.build(map, scene.seed)
         }
         game = GameState(start, map, persist, prefs()) { p -> if (persist) prefs().edit().putString("profile", ProfileCodec.encode(p)).apply() }
+        if (persist) tellSave("loaded")
         router = Router(Dest.Title)
         scene?.let(::openDebugScene)
         setContent {
@@ -117,11 +121,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val debuggable get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    /** What tools/play.sh reads. */
+    private fun run(line: String) { if (debuggable) Log.i("BlarkovRun", line) }
+    private fun tellSave(what: String) = run("SAVE $what: raids=${profile.raids} deaths=${profile.deaths} marks=${profile.roubles} stash ${RunWatch.tally(profile.stash.items.map { it.stack })} | on him ${RunWatch.tally(profile.loadout)}")
+
     private fun prefs() = getSharedPreferences("blarkov", MODE_PRIVATE)
 
     /** Debug launches (`--es scene raid ...`) are honoured only by debuggable builds, so a release build ignores them. */
     private fun readDebugScene(): DebugScene? {
-        if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return null
+        if (!debuggable) return null
         val extras = intent.extras ?: return null
         return try {
             DebugScene.parse(extras.keySet().associateWith { extras.get(it) })?.also { Log.i("Blarkov", "debug scene: $it") }
@@ -185,26 +194,31 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Save as if the raid were lost (gear gone, [secure] kept), in case the app is killed mid-raid.
-     * Called on the game thread during a raid; the UI thread leaves [profile] alone until the raid ends.
+     * What the save says while the raid runs (see [RaidCheckpoint]). Null outside a raid and in debug scenes.
+     * The lockbox and a death reach it on the game thread; the UI thread leaves [profile] alone until the raid ends.
      */
-    private fun saveLostRaid(secure: List<Placed>) {
-        if (!persist) return
-        prefs().edit().putString("profile", ProfileCodec.encodeLostRaid(profile, secure)).apply()
-    }
+    private var checkpoint: RaidCheckpoint? = null
+
+    override fun onStart() { super.onStart(); checkpoint?.back() }
+    override fun onStop() { checkpoint?.away(); super.onStop() }
 
     private fun deploy(scene: DebugScene? = null) {
         // A second tap on "Go in" while the first raid is starting must not start another.
         if (screen is Screen.Raid) return
         val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
+        // The raid is the one the radio described; rolled before the save is kept, so a raid the phone cut off is still that raid.
+        val forecast = profile.nextForecast(map)
+        val before = ProfileCodec.encode(profile)
         val secure = profile.loadout.secure.items.toList()
         player.equipment.moveAllFrom(profile.loadout)
         profile.rememberFirstRaidGear(player.equipment)
         player.activeSlot = if (player.equipment[Slot.PRIMARY] != null) Slot.PRIMARY else Slot.HOLSTER
-        saveLostRaid(secure)
-        // The raid is the one the radio described; the forecast and the meal are spent on it.
-        val forecast = profile.nextForecast(map)
         if (scene == null) game.raidStarted(forecast)
+        val kept = if (!persist) null else RaidCheckpoint(before, ProfileCodec.encodeLostRaid(profile, secure)) { save, kitKept ->
+            prefs().edit().putString("profile", save).putBoolean(GameState.KEY_CUT_KEPT, kitKept).apply()
+        }
+        checkpoint = kept
+        // The forecast and the meal are spent on this raid.
         profile.forecast = null
         player.staminaMax += profile.takeMeal()
         player.stamina = player.staminaMax
@@ -213,21 +227,34 @@ class MainActivity : ComponentActivity() {
             // Called on the game thread; hop to the UI thread.
             runOnUiThread { onRaidEnd(result) }
         }
-        val session = RaidSession(map, player, ::saveLostRaid, world, if (scene == null) TaskProbe.of(profile) else null, onEnd, hints = profile.hints)
+        // `--ez pilot true` on an ordinary launch: the autopilot plays the real save's raids (tools/play.sh save).
+        val pilot = debuggable && intent.getBooleanExtra("pilot", false)
+        if (pilot) world.autopilot = Autopilot(rng = Random(forecast.seed))
+        val watch = if (world.autopilot != null) RunWatch(::run) else null
+        watch?.let { run("KIT in: ${RunWatch.tally(player.equipment)}") }
+        val session = RaidSession(
+            map, player, { kept?.lockbox(ProfileCodec.encodeLostRaid(profile, it)) }, world, if (scene == null) TaskProbe.of(profile) else null, onEnd,
+            hints = profile.hints, onLost = { kept?.decided() }, watch = watch,
+        )
         screen = Screen.Raid(session)
     }
 
     private fun onRaidEnd(result: RaidResult) {
+        checkpoint?.close()
+        checkpoint = null
         // What came home is read before the profile takes it: applying the raid moves the stacks away.
         val home = ResultText.home(result.survivor.equipment)
         val lost = ResultText.items(result.lost)
         val xpBefore = profile.xp
+        run("KIT out: ${RunWatch.tally(result.survivor.equipment)}")
         val changes = profile.applyRaid(result.survivor.equipment, result.status, result.xp, result.log)
         val returned = profile.gearReturned
         profile.gearReturned = false
         game.raidEnded(lost = result.status != RaidStatus.SURVIVED && result.status != RaidStatus.RUN_THROUGH)
         game.changed()
-        val alive = result.status == RaidStatus.SURVIVED || result.status == RaidStatus.RUN_THROUGH
+        run("RESULT ${result.status} seconds=${result.seconds} exit=${result.exitName} xp=${result.xp} loot=${result.lootValue} lost=${result.lostValue} returned=$returned")
+        debugScene?.course?.let { c -> (screen as? Screen.Raid)?.session?.world?.let { w -> run("VERDICT ${c.verdict(w)?.let { "not as it should: $it" } ?: "ok"}") } }
+        tellSave("after the raid")
         screen = Screen.PostRaid(ResultData(result.copy(taskChanges = changes, gearReturned = returned), home, lost, xpBefore, profile.xp), firstLoss = returned)
     }
 }

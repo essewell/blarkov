@@ -92,5 +92,33 @@ class LootWhileSearchingTest {
         assertTrue(s.box().grid.contains(hidden))
     }
 
+    @Test
+    fun leavingOrDyingIsToldAtOnceNotWhenTheResultComesUp() {
+        val scene = DebugScene.parse(mapOf("scene" to "raid"))!!
+        fun raid(told: () -> Unit): RaidSession {
+            val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
+            return RaidSession(map, player, world = DebugSetup.raidWorld(scene, map, player), onEnd = {}, onLost = told)
+        }
+        var left = 0
+        raid { left++ }.abandon()
+        assertEquals("before the raid takes another step", 1, left)
+        var died = 0
+        val s = raid { died++ }
+        s.step(1f / 60f)
+        assertEquals(0, died)
+        s.world.player.alive = false
+        repeat(3) { s.step(1f / 60f) }
+        assertEquals(1, died)
+    }
+
+    @Test
+    fun theSameMessageTwiceIsShownOnce() {
+        val s = session(2)
+        val rifle = s.box().grid.items[0].stack
+        repeat(3) { s.run(Cmd.Take(rifle)) }
+        repeat(6) { s.step(1f / 60f) } // the HUD is brought up to date 15 times a second
+        assertEquals(listOf("No room"), s.hud.value.messages)
+    }
+
     private fun RaidSession.loot() = world.visibleItems(box()).map { it.stack }
 }

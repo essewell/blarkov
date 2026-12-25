@@ -39,7 +39,7 @@ SPRITE_H = 1.7
 FORE = 0.27                     # every long gun has its front hand this far ahead of the grip
 MAG = (0.12, 0.06)              # and its magazine well here,
 HOLD = 0.115                    # with the left hand this far from the magazine's mouth
-UP, LEAN = 4.0, 32.0            # torso pitch of the two standing views
+UP, LEAN = 4.0, 24.0            # torso pitch of the two standing views
 LOOK_DOWN = 38.0                # head pitch of the `lean` view
 FALL_FRAMES, STAGES = 18, 9
 FISTS = {'rgrip': ('fist', 0.0), 'lgrip': ('fist', 0.0)}
@@ -100,16 +100,16 @@ def pistol(gun, z=1.25, lhand=None, **kw):
 
 def ready(t=0.0):
     s = math.sin(2 * math.pi * t)
-    return rifle((0.165 + 0.004 * s, -0.150, 9.0 + 0.6 * s), 1.12, chest=(0.02 + 0.004 * s, 0.0, 1.25), yaw=-15.0 + 0.7 * s, head=(0.012, 0.0, 0.0), head_yaw=-1.0 * s)
+    return rifle((0.225 + 0.004 * s, -0.150, 9.0 + 0.6 * s), 1.12, chest=(0.02 + 0.004 * s, 0.0, 1.25), yaw=-15.0 + 0.7 * s, head=(0.012, 0.0, 0.0), head_yaw=-1.0 * s)
 
 
 def aim():
-    return rifle((0.25, -0.112, 0.0), 1.32, chest=(0.035, 0.0, 1.25), yaw=-24.0, head=(0.014, -0.035, -0.02), head_yaw=-4.0)
+    return rifle((0.27, -0.150, 0.0), 1.32, chest=(0.035, 0.0, 1.25), yaw=-24.0, head=(-0.035, 0.0, -0.02), head_yaw=-4.0)
 
 
 def sprint(t):
     s, c = math.sin(2 * math.pi * t), math.cos(2 * math.pi * t)
-    return rifle((0.165 + 0.022 * c, -0.150 + 0.012 * s, 52.0 + 5 * s), 1.16, chest=(0.085, 0.014 * s, 1.24), yaw=-6.0 + 8 * c, head=(0.03, -0.006 * s, 0.0),
+    return rifle((0.21 + 0.022 * c, -0.150 + 0.012 * s, 38.0 + 5 * s), 1.16, chest=(0.085, 0.014 * s, 1.24), yaw=-6.0 + 8 * c, head=(0.03, -0.006 * s, 0.0),
                  head_yaw=-1.5 * c)
 
 
@@ -119,7 +119,7 @@ def pistol_ready(t=0.0):
 
 
 def pistol_aim():
-    return pistol((0.475, -0.052, 0.0), 1.36, chest=(0.03, 0.0, 1.25), yaw=-7.0, head=(0.012, -0.028, -0.01), head_yaw=-2.0)
+    return pistol((0.505, -0.052, 0.0), 1.36, chest=(0.03, 0.0, 1.25), yaw=-7.0, head=(-0.02, -0.028, -0.01), head_yaw=-2.0)
 
 
 def pistol_sprint(t):
@@ -189,7 +189,7 @@ def flinch(base, i):
 def reload_long(t):
     """Old magazine out to the left and away, new one from the chest, home, slap, back to the front hand."""
     w = math.sin(math.pi * t)
-    gun = (0.17 + 0.07 * min(1, 2.5 * w), -0.150 + 0.01 * w, 9.0 + 6 * w)
+    gun = (0.225 + 0.05 * min(1, 2.5 * w), -0.150 + 0.01 * w, 9.0 + 6 * w)
     z = 1.16
     at = lambda x, y: held(gun, z, x, y)
     well, out, pouch = at(MAG[0] + 0.01, MAG[1] + HOLD), at(MAG[0] + 0.06, MAG[1] + 0.255), (0.235, 0.215, 1.05)
@@ -308,8 +308,10 @@ def fall_pose(kind, i):
     kind_ = 'open' if t > 0.22 else 'fist'
     drop = tuple(a * (1 - k) + b * k for a, b in zip(g0, f['gun']))
     low = t > 0.5
+    # the head sinks towards the chest as he goes limp, so the neck is not a stalk
+    sink = -0.045 * smooth(t * 1.3) * (F.turn(float(roll), float(pitch), float(yaw)) @ np.array([0.0, 0.0, 1.0]))
     return F.Pose(chest=chest, roll=float(roll), pitch=float(pitch), yaw=float(yaw), rhand=tuple(r), lhand=tuple(l), rgrip=(kind_, out(r, -1)), lgrip=(kind_, out(l, 1)),
-                  rpole=(-0.3, -1, 0.15 if low else -0.5), lpole=(-0.3, 1, 0.15 if low else -0.5), gun=drop, head_yaw=float(hy))
+                  rpole=(-0.3, -1, 0.15 if low else -0.5), lpole=(-0.3, 1, 0.15 if low else -0.5), gun=drop, head=tuple(sink), head_yaw=float(hy))
 
 
 def fall_legs(fam, kind, i):
@@ -417,8 +419,9 @@ def falls(fam, names):
         for i in range(FALL_FRAMES):
             pose = fall_pose(kind, i)
             tall = max(0.25, pose.chest[2] + 0.3)
-            under, over = F.build_arms(fam, pose)
-            shoot(f'arms/{fam.name}/{kind}', i, FALL_FRAMES, 30, False, height=tall, anchors=anchors_of(pose), contact=0.28)
+            if fam.name != 'guard':                                  # the guard borrows the keeper's arms and only has legs of its own
+                F.build_arms(fam, pose)
+                shoot(f'arms/{fam.name}/{kind}', i, FALL_FRAMES, 30, False, height=tall, anchors=anchors_of(pose), contact=0.28)
             fall_legs(fam, kind, i)
             render.floor()
             shoot(f'legs/{fam.name}/{kind}', i, FALL_FRAMES, 30, False, height=max(0.2, tall - 0.5), contact=0.28)
