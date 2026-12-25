@@ -400,14 +400,49 @@ The guns, hits, people and player groups ran on the build before the sample bank
 
 ## Not seen on the phone
 
-The drills do not reach these; each is covered by `SoundCoverageTest` on the JVM (the engine is asked for it and starts it), nothing more:
+Everything else in `cues.json` was seen starting on the phone at least once (312 of 325 cues across the drills, the weather drill, the natural raid and the menu probes). The rest:
 
-- Weather and room beds that need a mood or a room (`bed.rain.*`, `bed.wind.fret`, `bed.int.timber`, `bed.machine.*`), `ripple.*`, `prop.rope.*`: see the weather table below if it is there; otherwise not seen.
-- `item.pick.*`, `item.drop.*`, `gear.strap` (the loot panel, which needs a touch-driven raid).
-- `ui.buy`, `ui.sell`, `ui.deny`, `ui.tag`, `ui.plate.leave`, `ui.cloth.swipe`, `ui.loop.progress`, `ui.stamp.extract`, `ui.stamp.dead` (trader, stash, station sheet, result screen). Seen on the phone from the menus: `ui.tick`, `ui.plate.arrive`, `ui.latch.on`, `ui.latch.off`, `ui.stamp.deploy`, with their vibrations.
-- `music.title` (seen at the title screen), `music.hideout`.
-- `bed.int.stairwell`: Brackwater has no room the place classifier calls a stairwell.
+- `item.pick.*` and `item.drop.*` for metal, paper, plastic, glass, wood and ammo, and `gear.strap`: the debug `UI` broadcast asked for them 25 s after launch and the emulator had not decoded them yet (`skip ... not decoded yet`); cloth was decoded by then and played. The loot panel itself was not driven by touch.
+- `bed.machine.lamp_hiss`, `ripple.far`: seen in the first weather run, not in the second (they depend on a lamp near the player and on a random roll).
+- `bed.int.stairwell`: Brackwater has no room the place classifier calls a stairwell (the weather drill says `NOT_ON_THIS_MAP`).
 - `music.last3.base`, `music.last3.pulse`: not played; they are the sources of `music.last3`.
+
+All of these are started by the JVM drill (`SoundCoverageTest`) except the stairwell and the two layers, which are allowlisted there for the same reasons.
+
+## Menus
+
+The menu probe (`adb shell am broadcast -a com.blarkov.audio.UI`, and real taps on Settings) showed `ui.tick`, `ui.plate.arrive`, `ui.plate.leave`, `ui.cloth.swipe`, `ui.latch.on/off`, `ui.deny`, `ui.buy`, `ui.sell`, `ui.tag`, `ui.stamp.deploy/extract/dead` and `ui.loop.progress` starting on the `ui` bus with their vibrations (tick 6 ms, thunk 18 ms, scaled by the Vibration setting; a second pulse inside the first is dropped on purpose). Until this check the menus made no sound and no vibration at all: `MenuHost` had its own `ProvideFeedback` that replaced the audio one with empty hooks.
+
+## Weather and rooms
+
+`--es sounddrill weather` stands the player in every mood and every kind of room, and on rain-soaked grass, mud, water, gravel and timber. What started under each step (the bots of the live raid shoot and walk in the background, so footsteps and shots are in the lists too):
+
+| Step | Beds, ambience and props that started (a bed that is already running is not started again, so each row lists only what began there) |
+|---|---|
+| weather.begin | - |
+| weather.mood.LOW_TIDE | ani.gull.wings |
+| weather.mood.EBB_RAIN | bed.rain.concrete, ani.gull.wings |
+| weather.mood.FRET | bed.wind.fret |
+| weather.mood.LAST_LIGHT | bed.wind.open, prop.chain.sway |
+| weather.mood.DEAD_WATER | ani.gull.call |
+| weather.rooms.begin | bed.rain.concrete |
+| weather.place.ESTUARY | bed.rain.timber, ani.gull.wings |
+| weather.place.STREET | bed.wind.street, prop.chain.rattle |
+| weather.place.BRICK | bed.water.drain, bed.wind.indoor, bed.rain.roof_bitumen, bed.rain.drip, bed.int.brick |
+| weather.place.TIN | bed.rain.roof_tin, bed.int.tin |
+| weather.place.TIMBER | bed.water.piles, bed.water.lap, bed.rain.roof_timber, bed.int.timber |
+| weather.place.STAIRWELL | - |
+| weather.place.STAIRWELL.NOT_ON_THIS_MAP | - |
+| weather.rain.GRASS | bed.wind.street, bed.water.drain, bed.rain.grass, prop.chain.sway |
+| weather.rain.MUD | bed.wind.open, bed.rain.mud, ani.gull.wings |
+| weather.rain.SHALLOW_WATER | bed.water.piles, bed.water.lap, bed.rain.water, ani.gull.wings |
+| weather.rain.GRAVEL | bed.rain.concrete, prop.rope.creak |
+| weather.rain.TIMBER | bed.wind.street, bed.rain.timber, ani.gull.call |
+| weather.pumphouse.power | bed.water.piles, bed.water.lap, bed.wind.indoor, bed.rain.roof_tin, bed.rain.drip, bed.int.tin, bed.machine.hum_power |
+| weather.dead_water | bed.wind.open, bed.water.drain, ripple.near, ani.gull.wings |
+| weather.restore | prop.chain.sway |
+| last | - |
+| end | - |
 
 ## Natural raid
 
