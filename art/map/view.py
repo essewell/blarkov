@@ -41,10 +41,8 @@ def tint_water(m, sc, rect):
     preview shows the river as the game will. The tile mask is blurred like MapField does; the noise is only similar."""
     from scipy import ndimage
     H, W = sc.albedo.shape[:2]
-    ys = np.clip(np.floor(rect[1] + (np.arange(H) + 0.5) / sc.ppt).astype(int), 0, m.h - 1)
-    xs = np.clip(np.floor(rect[0] + (np.arange(W) + 0.5) / sc.ppt).astype(int), 0, m.w - 1)
-    mask = md.box_blur(m.water_tile[ys[:, None], xs[None, :]].astype(np.float32), round(5 / 16 * sc.ppt), 2)
     gx, gy = rect[0] + (np.arange(W) + 0.5) / sc.ppt, rect[1] + (np.arange(H) + 0.5) / sc.ppt
+    mask = md.water_mask(m.water_tile, gx[None, :], gy[:, None], sc.ppt)
     for p in m.props:                               # MapField.clearHulls: boats afloat are not drowned by the river tint
         if p['kind'] in ('punt', 'eel_punt'):
             dx, dy = gx[None, :] - p['x'], gy[:, None] - p['y']

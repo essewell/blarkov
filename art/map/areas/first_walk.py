@@ -652,7 +652,7 @@ def _hay_mat(seed):
     def build(g):
         flow = g.vec(g.p.x * 26.0, g.p.y * 3.0, g.p.z * 26.0)
         st = g.noise(g.warp(flow, 2.5, 0.12), 1.0, 5, 0.65)
-        c = g.mix(shade(PAL['sedge_dry'], 0.38), shade(PAL['sedge_dry'], 0.78), st)
+        c = g.mix(shade(PAL['sedge_dry'], 0.26), shade(PAL['sedge_dry'], 0.55), st)
         mould = g.step(g.noise(g.warp(g.p, 3, 0.2), 2.4, 5, 0.62), 0.58, 0.8)
         c = g.mix(c, g.mix(shade(PAL['soot'], 1.7), shade(PAL['sedge'], 0.5), g.noise(g.p, 8, 3)), mould * 0.65)
         c = g.mix(c, shade(PAL['chalk'], 0.5), g.step(g.noise(g.p, 11, 4), 0.74, 0.9) * 0.25)         # white mildew

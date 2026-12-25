@@ -102,20 +102,20 @@ def bollard(at=(0, 0), rot=0, seed=0, **_):
 
 
 def lamp_post(at=(0, 0), rot=0, seed=0, lit=False, **_):
-    """Seen from above: a pole leaning 10 to 20 degrees away from the foot and a wide hooded shade at the top, the one big
-    part, with its lamp under it. Local +y is the way the head leans."""
+    """Seen from above: a thin pole leaning a few degrees away from its concrete foot and a narrow dark shade at the top, with the
+    bulb's edge showing under it. Local +y is the way the head leans."""
     rng = np.random.default_rng(seed)
-    iron = _paint('lamp', 'bottle', 0.45, 0.6, 0.5, seed)
-    lean = math.radians(rng.uniform(10, 20))
-    top = (rng.normal(0, 0.06), 3.5 * math.sin(lean))
+    iron = _paint('lamp', 'soot', 0.5, 0.45, 0.5, seed)
+    lean = math.radians(rng.uniform(4, 8))
+    top = (rng.normal(0, 0.04), 3.5 * math.sin(lean))
     z = 3.5 * math.cos(lean)
-    pole = model.tube([(0, 0, 0.0), (top[0] * 0.3, top[1] * 0.3, z * 0.3), (top[0] * 0.65, top[1] * 0.65, z * 0.65), (*top, z)], 0.055, iron, sides=10, per=6)
-    foot = model.cylinder(0.16, 0.34, iron, (0, 0, 0), segments=16)
-    reach = (top[0], top[1] + 0.45, z + 0.1)
-    arm = model.tube([(*top, z - 0.05), (top[0], top[1] + 0.2, z + 0.12), reach], 0.035, iron, sides=8, per=6)
-    hood = model.lathe([(0.0, 0.0), (0.34, -0.09), (0.43, -0.09), (0.4, -0.05), (0.12, 0.1), (0.0, 0.1)], iron, reach, segments=24, smooth=60)
+    pole = model.tube([(0, 0, 0.0), (top[0] * 0.3, top[1] * 0.3, z * 0.3), (top[0] * 0.65, top[1] * 0.65, z * 0.65), (*top, z)], 0.05, iron, sides=10, per=6)
+    foot = model.box((0.34, 0.34, 0.3), mats.concrete(crack=0.6, grime=0.8, wear=0.7, seed=seed % 5, space='object'), (0, 0, 0), bevel=0.03)
+    reach = (top[0], top[1] + 0.3, z + 0.08)
+    arm = model.tube([(*top, z - 0.05), (top[0], top[1] + 0.12, z + 0.1), reach], 0.03, iron, sides=8, per=6)
+    hood = model.box((0.26, 0.46, 0.07), iron, reach, bevel=0.02)
     glow = mats.custom('lampglow', lambda g: Surf(shade(PAL['lamp'], 1.1 if lit else 0.9), 0.0, 0.4, emit=0.0), space='object')
-    lamp = model.cylinder(0.12, 0.06, glow, (reach[0], reach[1], reach[2] - 0.15), bevel=0.01, segments=16)
+    lamp = model.cylinder(0.1, 0.05, glow, (reach[0], reach[1] + 0.12, reach[2] - 0.06), bevel=0.01, segments=16)
     return model.group([pole, foot, arm, hood, lamp], (*at, 0), rot)
 
 

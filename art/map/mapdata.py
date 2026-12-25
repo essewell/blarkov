@@ -59,6 +59,27 @@ def box_blur(a, r, times=3):
     return a
 
 
+WARP_AMP = 0.35        # tiles. MapField.kt (WARP_AMP, warpX, warpY) uses the same numbers: the bank and the water tint must agree
+
+
+def warp(x, y):
+    """Where to look the tile mask up so water edges do not follow the tile grid: a smooth 0.35 tile shift over 4 tile waves."""
+    dx = 0.5 * (np.sin(1.1 * x + 1.0 * y + 1.7) + np.sin(-0.6 * x + 1.4 * y + 4.1))
+    dy = 0.5 * (np.sin(1.2 * x - 0.9 * y + 0.4) + np.sin(0.5 * x + 1.4 * y + 2.9))
+    return x + WARP_AMP * dx, y + WARP_AMP * dy
+
+
+def water_mask(water_tile, x, y, res):
+    """The water as the renderer paints it (MapField.kt buildTexture): the tile mask looked up through warp(), blurred, cut back to a
+    clean edge and blurred again, so stairs and right angles round off. x, y are tile coordinates of a pixel grid at `res` per tile."""
+    h, w = water_tile.shape
+    wx, wy = warp(x, y)
+    ix, iy = np.clip(np.floor(wx).astype(int), 0, w - 1), np.clip(np.floor(wy).astype(int), 0, h - 1)
+    a = box_blur(water_tile[iy, ix].astype(np.float32), round(6 / 16 * res), 2)
+    t = np.clip((a - 0.3) / 0.4, 0, 1)
+    return box_blur((t * t * (3 - 2 * t)).astype(np.float32), round(4 / 16 * res), 2)
+
+
 def distance(mask, res):
     """Distance in tiles from every pixel to the nearest True pixel of `mask` (res pixels per tile), by a chamfer sweep.
     Accurate to about 4%, which is plenty for shore bands. Pixels far from any True one get a large number."""
@@ -113,6 +134,12 @@ class Map:
         self.roofs, self.areas, self.extracts = d['roofs'], d['areas'], d['extracts']
         self.base = self._resolve_base()
         self.water_tile = np.array([[c == 'i' for c in r] for r in self.rows])
+        self.moving_tile = np.zeros_like(self.water_tile)                         # the river and its basin; ponds and ditches stand still
+        for b in self.water_bodies():
+            xs, ys = [t[0] for t in b['tiles']], [t[1] for t in b['tiles']]
+            if len(b['tiles']) >= 50 and max(max(xs) - min(xs), max(ys) - min(ys)) >= 8:
+                for x, y in b['tiles']:
+                    self.moving_tile[y, x] = True
 
     # -- tiles ------------------------------------------------------------------
     def tile(self, x, y):
