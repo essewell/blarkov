@@ -35,6 +35,16 @@ class GameStateTest {
         assertTrue(p === g.profile)
     }
 
+    @Test fun theFirstRaidStartsWithGraviksTaskOnTheBooksOnce() {
+        val g = game()
+        g.takeFirstTask()
+        val st = g.profile.taskLog.state(GameState.FIRST_TASK)
+        assertTrue(st != null && st.status == com.blarkov.game.core.TaskStatus.ACTIVE)
+        assertEquals(1, g.rev)
+        g.takeFirstTask()
+        assertEquals("a second tap changes nothing", 1, g.rev)
+    }
+
     @Test fun hintsSwitchReachesTheProfile() {
         val g = game()
         assertTrue(g.profile.hints)

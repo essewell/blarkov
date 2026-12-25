@@ -30,7 +30,7 @@ fun MenuHost(game: GameState, router: Router, onRaid: () -> Unit, onExit: () -> 
                                 onSettings = { router.push(Dest.Settings) },
                                 onCredits = { router.push(Dest.Credits) },
                             )
-                            Dest.Intro -> IntroScreen(onGo = onRaid)
+                            Dest.Intro -> IntroScreen(onGo = { game.takeFirstTask(); onRaid() })
                             Dest.Hideout -> HideoutScreen(
                                 game, (overlay as? Dest.StationSheet)?.station, go = router::push,
                                 onDeploy = { router.push(Dest.Deploy) }, closeSheet = { router.back() },
