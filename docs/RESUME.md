@@ -11,13 +11,14 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | Lane | Worktree | Done | Still to do |
 |---|---|---|---|
 | core | `core` | finished, reviewed and landed: 17 defects fixed, each with a test | nothing; balance is measured on simulated raids only |
-| map | `building` | the whole map is baked, corrected after its first review and landed: the full map is in the game | second review and its fixes, in progress |
+| map | `building` | finished, reviewed twice, baked again in full and landed | judged in previews only; see "place" |
 | people | `people` | finished, reviewed twice and landed: seven looks, seven guns, all gear and icons | nobody has judged them moving in the game yet; that is part of the joined build |
 | audio | `audio` | finished and landed: 331 cues, music, mixer, haptics | ears: nobody has heard it; items under "For integration" |
 | render | `render` | finished, reviewed and landed | the frame rate on a real phone; low health look, death pool and lamp shadows of people not seen on screen yet |
 | ui | `ui` | finished, reviewed twice and landed (36 findings) | see "loose ends" |
 | loose ends | `core`, `audio`, `ui`, `render` | started 06:00 on 25 December | real raids on the test phone and raids cut off by Android; sound events and `gainDb`; Gravik's portrait and unchecked screen sizes; `tools/capture.sh`, README, credits, release build |
-| in motion | `people` | started 06:22 on 25 December | people and combat judged in the running game, fixed, judged again |
+| in motion | `people` | first review and its fixes landed | second review in progress, then its fixes |
+| place | `building` | started 09:25 on 25 December | the map judged in the running game (light, water, weather, readability, loading), fixed, judged again |
 | then | main checkout | | merge, play on the emulator, judge, fix, repeat; README, credits, PR text |
 
 ## For integration
@@ -40,7 +41,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 ## Working on this PC
 
 - Builds and renders go through `tools/heavy.sh`. Finished work lands with `tools/land.sh`.
-- The test phone's emulator grows with use: after 14 hours it held 15 GB, filled WSL's memory and froze. Whoever coordinates restarts it about every 6 hours or when it passes 9 GB (`ps -o rss` on qemu): only between jobs, holding its lock. Last start: 07:45 on 25 December.
+- The test phone's emulator grows by 2 to 3 GB an hour; at 15 GB it filled WSL's memory and froze. Run `bash tools/emu.sh keep` in WSL as its own task instead of `boot`: it starts the phone, and starts it again between jobs when it passes 7 GB, stops answering or dies.
 - Test phone: `tools/emu.sh boot` inside Ubuntu-24.04 WSL.
 
 ## Waits for Emmett

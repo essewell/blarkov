@@ -84,6 +84,12 @@ android {
                 test.filter.includeTestsMatching("*StuckRepro*")
                 test.testLogging.showStandardStreams = true
             }
+            // -Pblarkov.soundRender=<folder> renders the raid sound scenes to WAV files there (SoundRenderTest, docs/SOUND_ENGINE.md); needs ffmpeg on the PATH.
+            project.findProperty("blarkov.soundRender")?.let {
+                test.systemProperty("blarkov.soundRender", it.toString())
+                test.outputs.upToDateWhen { false }
+                test.filter.includeTestsMatching("*SoundRenderTest*")
+            }
             test.systemProperty("blarkov.repoRoot", rootProject.projectDir.absolutePath)
         }
     }

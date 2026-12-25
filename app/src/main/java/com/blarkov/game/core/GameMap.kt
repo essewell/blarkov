@@ -516,6 +516,8 @@ object Brackwater {
             m.props += Prop("shelving", 15.5f, 6.5f, rot = 0f, w = 1f, h = 5f, height = 2.2f)
             m.props += Prop("shelving", 24.5f, 7.75f, rot = 0f, w = 1f, h = 1.5f, height = 2.0f, variant = 1)
             m.props += Prop("shelving", 29.5f, 6.5f, rot = 2 * HALF_PI, w = 1f, h = 5f, height = 2.2f)
+            // The shop counter, an L facing the front door; the back room door at 24,6 is reached round its north end.
+            put("counter", 21, 7, 3, 1, height = 1f, variant = 0); put("counter", 21, 5, 1, 2, height = 1f, turn = 1, variant = 1)
             for (c in listOf(
                 Prop("rope_coil", 16.6f, 7.5f, rot = 0.4f, w = 0.8f, h = 0.8f, height = 0.2f, solid = false),
                 Prop("net_pile", 16.7f, 5.9f, rot = -0.3f, w = 0.9f, h = 0.7f, height = 0.25f, solid = false),
@@ -683,10 +685,14 @@ object Brackwater {
 
         fun freightQuay() {
             fill(62, 38, 107, 54, Tile.CONCRETE); fill(54, 43, 61, 51, Tile.CONCRETE)
-            for (y in 38..54) for (x in 54..107) if (m[x, y] == Tile.CONCRETE && noise(x, y, 3.4f, 14) > 0.7f) m[x, y] = if (noise(x, y, 1.5f, 15) > 0.5f) Tile.GRAVEL else Tile.DIRT
+            for (y in 38..54) for (x in 54..107) {
+                // The lookup is shoved sideways by a second noise, so the worn patches have ragged, leaning outlines and no straight sides.
+                val sx = x + ((noise(x, y, 2.3f, 31) - 0.5f) * 5f).toInt(); val sy = y + ((noise(y, x, 2.3f, 32) - 0.5f) * 5f).toInt()
+                if (m[x, y] == Tile.CONCRETE && noise(sx, sy, 3.4f, 14) > 0.7f) m[x, y] = if (noise(sx, sy, 1.5f, 15) > 0.5f) Tile.GRAVEL else Tile.DIRT
+            }
             fill(84, 37, 85, 55, Tile.ROAD)
             for ((x, y) in listOf(64 to 40, 64 to 46, 71 to 41, 71 to 50, 78 to 39, 78 to 45, 90 to 40, 90 to 47, 97 to 42, 97 to 50, 104 to 40))
-                put("freight_box", x, y, 5, 2, height = Heights.FREIGHT, variant = scatter(x, y))
+                put("freight_box", x, y, 5, 2, height = Heights.FREIGHT, variant = scatter(x, y), askew = when (x to y) { 71 to 41 -> 0.24f; 78 to 45 -> -0.3f; 90 to 40 -> 0.15f; 97 to 50 -> -0.2f; else -> 0f })
             m.areas += Area("Freight Quay", 62, 37, 46, 18)
             loot(69.5f, 43.5f, ContainerKind.DUFFLE, 0.7f); loot(83.5f, 48.5f, ContainerKind.CRATE); loot(95.5f, 45.5f, ContainerKind.LOOSE, 0.6f); loot(102.5f, 52.5f, ContainerKind.JACKET)
             put("quay_crane", 57, 45, 4, 4, height = 5f)
@@ -735,7 +741,7 @@ object Brackwater {
         }
 
         fun mainRoad() {
-            put("lorry", 7, 12, 5, 2, height = 2.2f, askew = 0.04f, variant = 3)
+            put("lorry", 7, 12, 5, 2, height = 2.2f, askew = 0.04f, variant = 2)
             put("road_barrier", 33, 15, 2, 1); put("sandbags", 33, 12, 2, 1)
             put("hay_cart", 24, 14, 3, 2, height = 2f, askew = 0.03f)
             put("bell_post", 40, 16, height = 1.4f)                                                // the crossroads landmark
@@ -743,7 +749,7 @@ object Brackwater {
             put("coach", 40, 14, 7, 2, height = 2.4f, askew = -0.05f); put("hay_cart", 48, 12, 3, 2, height = 2f)
             put("lorry", 63, 12, 5, 2, height = 2.2f, askew = -0.05f, variant = 1); put("road_barrier", 60, 15, 3, 1); put("hay_cart", 59, 18, 2, 3, height = 2f, turn = 1)
             put("road_barrier", 72, 13, 3, 1); put("hay_cart", 77, 14, 3, 2, height = 2f)
-            put("lorry", 88, 12, 5, 2, height = 2.2f, askew = 0.05f, variant = 0); put("lorry", 97, 14, 5, 2, height = 2.2f, variant = 2); put("road_barrier", 103, 12, 1, 2, turn = 1); put("sandbags", 82, 12, 2, 1)
+            put("lorry", 88, 12, 5, 2, height = 2.2f, askew = 0.05f, variant = 0); put("pipe_stack", 97, 14, 5, 2, height = 1.2f, variant = 3); put("road_barrier", 103, 12, 1, 2, turn = 1); put("sandbags", 82, 12, 2, 1)
             for (x in listOf(6, 34, 58, 70, 82, 97)) put("telegraph_pole", x, 17, height = 1.2f)
             lay("tyre_pile", 13.4f, 15.6f, 0f, 0.9f, 0.9f, 0.35f); lay("spilled_load", 69f, 14f, 0f, 1.8f, 1.6f, 0.12f); lay("wire_down", 38f, 16.8f, 0.1f, 4f, 0.8f, 0.05f)
             electric(51.6f, 12.3f, 6.5f); electric(58.4f, 15.7f, 6.5f)
@@ -754,11 +760,11 @@ object Brackwater {
             put("water_tower", 43, 24, 4, 4, height = 5f)
             put("lorry", 37, 36, 2, 5, height = 2.2f, turn = 1, variant = 2); put("sandbags", 35, 45, 3, 1)
             put("hay_cart", 37, 50, 2, 3, height = 2f, turn = 1); put("road_barrier", 36, 57, 2, 1); put("crate", 38, 63, askew = 0.2f)
-            put("lorry", 36, 72, 2, 5, height = 2.2f, turn = 1, variant = 3)
+            put("lorry", 36, 72, 2, 5, height = 2.2f, turn = 1, variant = 0)
             for ((x, y) in listOf(35 to 21, 39 to 32, 39 to 47)) put("telegraph_pole", x, y, height = 1.2f)
             put("milestone", 39, 23, height = 0.8f, variant = 1)
-            put("road_barrier", 84, 18, 2, 1); put("lorry", 84, 23, 2, 5, height = 2.2f, turn = 1, variant = 0); put("sandbags", 84, 35, 1, 2, turn = 1); fill(63, 35, 63, 38, Tile.WALL); fill(87, 36, 87, 38, Tile.WALL); fill(100, 35, 100, 37, Tile.WALL) // stubs of the old yard walls
-            put("cable_spool", 85, 57); put("hay_cart", 84, 61, 2, 3, height = 2f, turn = 1); put("lorry", 85, 73, 2, 4, height = 2.2f, turn = 1, variant = 1)
+            put("road_barrier", 84, 18, 2, 1); put("lorry", 84, 23, 2, 5, height = 2.2f, turn = 1, variant = 1); put("sandbags", 84, 35, 1, 2, turn = 1); fill(63, 35, 63, 38, Tile.WALL); fill(87, 36, 87, 38, Tile.WALL); fill(100, 35, 100, 37, Tile.WALL) // stubs of the old yard walls
+            put("cable_spool", 85, 57); put("hay_cart", 84, 61, 2, 3, height = 2f, turn = 1); put("sleeper_stack", 85, 73, 2, 4, height = 0.9f, turn = 1, variant = 2)
         }
 
         fun railway() {

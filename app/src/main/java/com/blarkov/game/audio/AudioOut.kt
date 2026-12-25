@@ -22,6 +22,10 @@ interface AudioOut {
     /** Streams a music cue, fading out whatever played before. */
     fun playMusic(cue: CueDef, loop: Boolean, fadeSec: Float)
     fun stopMusic(fadeSec: Float)
+    /** Voices sounding now, for the debug trace. */
+    fun voices(): Int = 0
+    /** False while cues are still being decoded; the debug drill waits for it so it measures the engine, not the loader. */
+    fun ready(): Boolean = true
 }
 
 /** Vibration, scaled and switched by the player's setting. */

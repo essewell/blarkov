@@ -18,8 +18,9 @@ W = dict(space='world')
 
 STYLES = {
     'north house': dict(wall='brick', face='lime', tint='cold', roof='slate', roof_color='slate', rise=2.3, missing=0.16, plinth=True, wood='plank', window='sash',
-                        step='stone', collapse=(22, 23, 26, 27)),
-    'south house': dict(wall='brick', face='lime', tint='warm', roof='slate', roof_color='slate', rise=2.3, missing=0.05, plinth=True, wood='plank', window='sash', step='stone'),
+                        step='stone', collapse=(22, 23, 26, 27), moss=1.7, tarp=1, soot=0.8, stack_down=True),
+    'south house': dict(wall='brick', face='lime', tint='warm', roof='slate', roof_color='slate', rise=2.3, missing=0.05, plinth=True, wood='plank', window='sash', step='stone',
+                        moss=0.45, iron_patch=2, stovepipe=True, soot=1.35, stack_down=False),
     'chandlery': dict(wall='brick', face='lime', roof='corrugated', roof_color='rust', rise=0.9, missing=0.05, plinth=True, wood='plank', window='shop', step='stone'),
     'hostel': dict(wall='brick', face='lime', roof='slate', roof_color='slate', rise=2.3, missing=0.08, plinth=True, wood='plank', window='sash', step='stone'),
     'hut': dict(wall='wood', face=None, roof='timber', roof_alt='corrugated', roof_color='rust', rise=0.7, missing=0.12, plinth=False, wood='worn', window='boarded', step='plank'),
@@ -144,18 +145,16 @@ def _coping(a, b, seed, top=3.0):
         slabs.append((u, L))
         u += L
     gone = np.zeros(len(slabs), bool)
-    i = 0
-    while i < len(slabs):
-        if rng.random() < 0.13:
-            n = int(rng.integers(2, 5))
-            gone[i:i + n] = True
-            i += n + 1
-        else:
-            i += 1
+    for i, (u, L) in enumerate(slabs):                                       # coping goes only at the ends of a run: corners and doors
+        if min(u + length / 2, length / 2 - u - L) < 1.6 and rng.random() < 0.55:
+            gone[i] = True
     parts = []
-    for (u, L), lost in zip(slabs, gone):
+    for i, ((u, L), lost) in enumerate(zip(slabs, gone)):
         if L <= 0.15:
             continue
+        edge = not lost and ((i > 0 and gone[i - 1]) or (i + 1 < len(slabs) and gone[i + 1]))      # the slab beside a gap has snapped
+        if edge:
+            L, u = L * rng.uniform(0.55, 0.8), u + (0 if i + 1 < len(slabs) and gone[i + 1] else slabs[i][1] * 0.3)
         c = mid + d * (u + L / 2)
         if lost:
             seg = int(rng.integers(0, 10 ** 6))
@@ -163,19 +162,26 @@ def _coping(a, b, seed, top=3.0):
                                     bed, 28, (c[0], c[1], top - 0.04), ang))
         else:
             parts.append(model.box((L - rng.uniform(0.003, 0.012), rng.uniform(0.5, 0.54), rng.uniform(0.05, 0.09)), cap,
-                                   (c[0] + rng.normal(0, 0.003), c[1] + rng.normal(0, 0.01), top - 0.01), ang + rng.normal(0, 0.4), 0.012))
+                                   (c[0] + rng.normal(0, 0.003), c[1] + rng.normal(0, 0.01), top - 0.01),
+                                   ang + rng.normal(0, 0.4) + (rng.choice((-4, 4)) if edge else 0.0), 0.012))
     return [model.join(parts, 'coping')] if parts else []
 
 
 def _mortar_cap(a, b, seed, top=3.0):
-    """A block wall is capped with one rough bed of mortar; the blocks show only where it has broken away."""
+    """A block wall is capped with one rough bed of mortar. It has broken away in one or two places a wall, and there the
+    blocks show nearly as dark as the mortar: pale blocks every tile or two read as misplaced tiles."""
     mid, length, ang = _span(a, b)
-    bed = _stone(seed % 4 + 3, 0.62)
+    bed, blocks = _stone(seed % 4 + 3, 0.62), _stone(seed % 4 + 9, 0.5)
+
+    def gone(x, y):
+        return fields.noise(x + mid[0], y + mid[1], 0.6, 3, seed) > 0.72
 
     def z(x, y):
-        n = fields.noise(x + mid[0], y + mid[1], 2.3, 3, seed)
-        return np.where(n > 0.66, -0.12, 0.03 + 0.025 * fields.noise(x + mid[0], y + mid[1], 9.0, 3, seed + 1))
-    return [model.grid((length, 0.45), z, bed, 28, (mid[0], mid[1], top), ang)]
+        return np.where(gone(x, y), -0.12, 0.03 + 0.025 * fields.noise(x + mid[0], y + mid[1], 9.0, 3, seed + 1))
+    out = [model.grid((length, 0.45), z, bed, 28, (mid[0], mid[1], top), ang)]
+    out.append(model.grid((length, 0.45), lambda x, y: 0.004 + 0.02 * fields.noise(x + mid[0], y + mid[1], 14.0, 3, seed + 2), blocks, 28,
+                          (mid[0], mid[1], top), ang, inside=gone))
+    return out
 
 
 def _rubble(a, b, seed, mat):
