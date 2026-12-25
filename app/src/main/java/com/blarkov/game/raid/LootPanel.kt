@@ -127,7 +127,7 @@ fun LootPanel(loot: LootState, session: RaidSession, hud: HudState) {
     var tried by remember { mutableStateOf("") }
     val say: (String) -> Unit = { note = (if (it == "No room" && tried.isNotEmpty()) "No room for the $tried." else it) to ++noteId }
     val host = rememberTrayHost(acceptsSlot = { slot, st -> SLOT_RULES.accepts(slot, st) }) { d, t -> tried = d.stack.def.name; dropped(d, t, session, fb, say) }
-    val setTried: (ItemStack) -> Unit = { tried = it.def.name }
+    val setTried: (String) -> Unit = { tried = it }
 
     LaunchedEffect(loot.version, loot.notice) { loot.notice?.let(say) }
     LaunchedEffect(note) { if (note != null) { delay(NOTE_MS); note = null } }
@@ -149,7 +149,7 @@ fun LootPanel(loot: LootState, session: RaidSession, hud: HudState) {
 
         DragLayer(host)
 
-        sheet?.let { (st, src) -> ItemSlip(st, src, inventoryOnly, loot, session, onClose = { sheet = null }) }
+        sheet?.let { (st, src) -> ItemSlip(st, src, inventoryOnly, loot, session, setTried, onClose = { sheet = null }) }
     }
 }
 
@@ -161,7 +161,7 @@ private fun Modifier.absorbs() = pointerInput(Unit) { detectTapGestures { } }
 @Composable
 private fun BoxTray(
     loot: LootState, host: TrayHost, inventoryOnly: Boolean, isBody: Boolean, session: RaidSession, fb: com.blarkov.game.ui.theme.Feedback,
-    openSlip: (Pair<ItemStack, Src>) -> Unit, tried: (ItemStack) -> Unit, modifier: Modifier,
+    openSlip: (Pair<ItemStack, Src>) -> Unit, tried: (String) -> Unit, modifier: Modifier,
 ) {
     val takeables: List<ItemStack> = when {
         isBody -> loot.bodySlots.map { it.second } + loot.bodyGrids.flatMap { g -> g.items.map { it.stack } }
@@ -170,7 +170,7 @@ private fun BoxTray(
     }
     var sawItems by remember { mutableStateOf(false) }
     LaunchedEffect(loot.containerItems.size, loot.searchTotal) { if (loot.containerItems.isNotEmpty() || loot.searchTotal > 0) sawItems = true }
-    val take = { s: ItemStack -> tried(s); fb.rustle(); session.send(Cmd.Take(s)) }
+    val take = { s: ItemStack -> tried(s.def.name); fb.rustle(); session.send(Cmd.Take(s)) }
     val hold = { s: ItemStack -> openSlip(s to (if (isBody) Src.Body else Src.Container)) }
 
     Plate(modifier.absorbs(), texture = Tex.Steel, contentPadding = PaddingValues(10.dp)) {
@@ -181,7 +181,7 @@ private fun BoxTray(
                     when { inventoryOnly || loot.title == "Ground" -> "On the ground"; else -> loot.title },
                     style = Type.Title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                 )
-                if (!inventoryOnly) EnamelButton("Take all", { takeables.forEach { session.send(Cmd.Take(it)) } }, Modifier.height(48.dp), enabled = takeables.isNotEmpty(), texture = Tex.Steel, glyph = "take")
+                if (!inventoryOnly) EnamelButton("Take all", { tried(takeables.singleOrNull()?.def?.name ?: "rest"); takeables.forEach { session.send(Cmd.Take(it)) } }, Modifier.height(48.dp), enabled = takeables.isNotEmpty(), texture = Tex.Steel, glyph = "take")
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 when {
@@ -252,13 +252,13 @@ private fun FoldedCloth(h: HiddenCell) {
 @Composable
 private fun YoursTray(
     loot: LootState, hud: HudState, host: TrayHost, inventoryOnly: Boolean, isBody: Boolean, session: RaidSession,
-    fb: com.blarkov.game.ui.theme.Feedback, openSlip: (Pair<ItemStack, Src>) -> Unit, tried: (ItemStack) -> Unit, done: () -> Unit,
+    fb: com.blarkov.game.ui.theme.Feedback, openSlip: (Pair<ItemStack, Src>) -> Unit, tried: (String) -> Unit, done: () -> Unit,
     compact: Boolean, note: String?, modifier: Modifier,
 ) {
     val boxOpen = !inventoryOnly && !isBody
     /** A tap on something of yours: it goes across to the box, a med is used from the bag, the lockbox opens its things to you. */
     val onMine = { tray: String?, st: ItemStack ->
-        tried(st)
+        tried(st.def.name)
         fb.rustle()
         when {
             tray == "Secure" -> session.send(Cmd.Secure(st))
@@ -418,9 +418,9 @@ private fun dropped(d: DragState, t: DropTarget?, session: RaidSession, fb: com.
 
 /** The paper slip: what it is, what it is worth, what it does, and the moves that make sense right now. */
 @Composable
-private fun ItemSlip(st: ItemStack, src: Src, inventoryOnly: Boolean, loot: LootState, session: RaidSession, onClose: () -> Unit) {
+private fun ItemSlip(st: ItemStack, src: Src, inventoryOnly: Boolean, loot: LootState, session: RaidSession, tried: (String) -> Unit, onClose: () -> Unit) {
     val icon = rememberItemIcon(st.def.id)
-    val act = { c: Cmd -> session.send(c); onClose() }
+    val act = { c: Cmd -> tried(st.def.name); session.send(c); onClose() }
     val mine = src as? Src.Mine
     val home = loot.player.grids.firstOrNull { gr -> gr.items.any { it.stack === st } }
     val at = home?.items?.firstOrNull { it.stack === st }

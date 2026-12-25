@@ -28,11 +28,12 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
         var surface = 0
         /** Fades in after loading. */
         var age = 0f
-        var lastUsed = 0
+        /** The last frame it was near the view; the loader thread reads it too. */
+        @Volatile var lastUsed = 0
     }
 
     /** Decoded pictures on their way to the GPU: a chunk, or an atlas page when [chunk] is null. */
-    private class Loaded(val chunk: Chunk?, val page: Int, val a: Bitmap?, val s: Bitmap?)
+    private class Loaded(val chunk: Chunk?, val page: Int, val a: Bitmap?, val s: Bitmap?, val dropped: Boolean = false)
 
     val cols = (map.w + TILES - 1) / TILES
     val rows = (map.h + TILES - 1) / TILES
@@ -53,7 +54,7 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
     private val pageAlbedo = IntArray(atlas.pages.size)
     private val pageSurface = IntArray(atlas.pages.size)
     private var pagesLeft = atlas.pages.size
-    private var frame = 0
+    @Volatile private var frame = 0
     private var resident = 0
     private var pending = 0
     /** The most chunks that were waiting at once: the other half of how far loading has got. */
@@ -97,7 +98,13 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
         for (y in max(0, view[1])..min(rows - 1, view[3])) for (x in max(0, view[0])..min(cols - 1, view[2])) touch(x, y, dt)
         for (y in max(0, near[1])..min(rows - 1, near[3])) for (x in max(0, near[0])..min(cols - 1, near[2])) touch(x, y, dt)
         staged?.let { finish(it); staged = null; return }
-        val l = done.poll() ?: return
+        var l = done.poll() ?: return
+        // The camera has moved on: asked for again when it is needed. Otherwise a slow phone shows bare ground and holds a megabyte for every picture it is behind.
+        while (l.dropped || l.chunk?.let(::passed) == true) {
+            l.chunk?.state = State.ABSENT; pending--
+            l.a?.recycle(); l.s?.recycle()
+            l = done.poll() ?: return
+        }
         val c = l.chunk
         if (c == null) {
             if (l.a == null || l.s == null) Log.e(GL_TAG, "atlas page ${l.page} is missing or broken")
@@ -174,8 +181,14 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
         c.lastUsed = frame; c.age += dt
         if (c.state != State.ABSENT) return
         c.state = State.LOADING; pending++; if (pending > peakPending) peakPending = pending
-        requests += Runnable { done += Loaded(c, -1, source.image("map/${c.dir}_a/${c.cx}_${c.cy}.webp"), source.image("map/${c.dir}_s/${c.cx}_${c.cy}.webp")) }
+        requests += Runnable {
+            done += if (passed(c)) Loaded(c, -1, null, null, dropped = true)
+            else Loaded(c, -1, source.image("map/${c.dir}_a/${c.cx}_${c.cy}.webp"), source.image("map/${c.dir}_s/${c.cx}_${c.cy}.webp"))
+        }
     }
+
+    /** No longer near the view: not asked for in this frame or the one before. */
+    private fun passed(c: Chunk) = c.lastUsed < frame - 1
 
     private fun evict() {
         var old: Chunk? = null
