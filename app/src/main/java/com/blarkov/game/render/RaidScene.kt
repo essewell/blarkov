@@ -1,6 +1,7 @@
 package com.blarkov.game.render
 
 import com.blarkov.game.core.Door
+import com.blarkov.game.core.Fx
 import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Mood
 import com.blarkov.game.core.Tile
@@ -56,6 +57,9 @@ class RaidScene(val map: GameMap) {
 
     private fun wall(x: Int, y: Int) = when (map[x, y]) { Tile.WALL, Tile.WALL_WOOD, Tile.WINDOW -> true; else -> false }
 
+    /** The lamps within [radius] of the point go dark for [sec] seconds, each in its own moment, and come back the same way. */
+    fun blackOut(x: Float, y: Float, radius: Float, sec: Float) = blackouts.add(x, y, radius, sec)
+
     fun beforeStep(w: World) = actors.remember(w)
 
     /** Call after every simulation step and before the events are cleared. */
@@ -65,6 +69,7 @@ class RaidScene(val map: GameMap) {
         val far = sightRange(w.mood)
         for (i in 0 until w.actors.size) actors.of(w.actors[i]).step(w, grid, effects, far, dt)
         effects.consume(w, actors, camera, dt)
+        for (i in 0 until w.fx.size) { val f = w.fx[i]; if (f is Fx.SluiceOpen) blackOut(f.x, f.y, SLUICE_DARK_RADIUS, SLUICE_DARK_SEC) }
         for (d in doors) d.step(w, dt)
         val p = w.player
         val under = map.indoors(p.x, p.y) || inDoorway(p.x, p.y)
@@ -97,6 +102,8 @@ class RaidScene(val map: GameMap) {
         private const val UNDER_EAVES = 1.2f
         private const val DOORWAY = 1.3f
         private const val ROOF_RATE = 3.5f
+        private const val SLUICE_DARK_RADIUS = 16f
+        private const val SLUICE_DARK_SEC = 45f
         private const val SPRINT_ZOOM_SPEED = 3.6f
     }
 }

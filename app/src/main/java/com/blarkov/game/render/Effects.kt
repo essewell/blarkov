@@ -74,6 +74,7 @@ class Effects(private val grid: RayGrid) {
             else -> {}
         }
         if (w.mood.weather == Weather.RAIN) drips(camera, dt)
+        if (w.mood.weather == Weather.HAZE || w.mood.weather == Weather.DUSK) motes(camera, dt, w.mood.weather == Weather.DUSK)
         step(dt)
     }
 
@@ -105,6 +106,19 @@ class Effects(private val grid: RayGrid) {
         }
     }
     private var dripCarry = 0f
+    private var moteCarry = 0f
+
+    /** Pollen and dust lit by the low sun, drifting downwind. A few at a time, each fading as it goes. */
+    private fun motes(camera: Camera, dt: Float, warm: Boolean) {
+        val n = dt * MOTES_PER_SEC + moteCarry
+        moteCarry = n - n.toInt()
+        repeat(n.toInt()) {
+            val a = r(0f, 6.28f); val d = r(0f, MOTE_RANGE)
+            val v = r(0.15f, 0.45f)
+            put(GLOW, camera.x + cos(a) * d, camera.y + sin(a) * d * 0.6f, 1.2f, Wind.DIR_X * v + r(-0.08f, 0.08f), Wind.DIR_Y * v + r(-0.08f, 0.08f), 0f,
+                r(4f, 8f), r(0.07f, 0.15f), 0f, 1f, if (warm) 0.72f else 0.88f, if (warm) 0.45f else 0.66f, r(0.3f, 0.55f))
+        }
+    }
 
     /** A body or a heavy foot in the river: a ring that opens, a second behind it, and spray. */
     private fun splash(x: Float, y: Float, strength: Float) {
@@ -269,6 +283,7 @@ class Effects(private val grid: RayGrid) {
         const val PUFF = 2f
         const val SPARK = 5f
         const val RIPPLE = 6f
+        const val GLOW = 7f
         /** Chips are solid, so they are drawn and lit with the ground, not over the picture. */
         const val CHIP = 100f
         const val MARK_BLOOD = 0f
@@ -289,6 +304,8 @@ class Effects(private val grid: RayGrid) {
         private const val FOOT_SIDE = 0.12f
         private const val STEP_HEARD = 9f
         private const val EAVE_OUT = 0.18f
+        private const val MOTES_PER_SEC = 7f
+        private const val MOTE_RANGE = 13f
         private const val DRIP_TRIES_PER_SEC = 520f
         private const val DRIP_RANGE = 15f
     }

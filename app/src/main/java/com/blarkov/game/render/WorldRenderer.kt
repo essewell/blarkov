@@ -3,6 +3,7 @@ package com.blarkov.game.render
 import android.opengl.GLES30.*
 import android.util.Log
 import com.blarkov.game.core.ContainerKind
+import com.blarkov.game.core.Faction
 import com.blarkov.game.core.Gait
 import com.blarkov.game.core.Mood
 import com.blarkov.game.core.PointLight
@@ -244,6 +245,14 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         if (world.mood.weather == Weather.NIGHT && world.player.alive) {
             val v = scene.actors.of(world.player)
             addLight(v.x + cos(v.aim) * 0.35f, v.y + sin(v.aim) * 0.35f, 0.9f, 11f, 0.80f, 0.90f, 1f, 1.5f, cos(v.aim), sin(v.aim), TORCH_COS)
+        }
+        // The Lockkeeper walks with a lantern: a warm, swaying light that is on at any hour, so you see him come before you see him.
+        for (i in 0 until world.actors.size) {
+            val a = world.actors[i]
+            if (a.faction != Faction.KEEPER || !a.alive) continue
+            val v = scene.actors.of(a)
+            val sway = 1f + 0.12f * sin(time * 5.3f + a.id) * sin(time * 3.1f)
+            addLight(v.x, v.y, 0.7f, 8.5f, 1f, 0.68f, 0.30f, 1.4f * sway)
         }
         // shortcut: lamps are taken in map order up to the limit. Sort by distance if a view ever holds more than 12.
         val lamps = scene.lamps(world.mood)
