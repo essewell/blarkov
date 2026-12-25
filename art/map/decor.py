@@ -14,6 +14,8 @@ from lib import foliage, mats, model
 from lib.mats import PAL, Surf
 from lib.nodes import shade
 
+import areas
+import bridges
 import buildings
 import mapdata as md
 import props
@@ -21,7 +23,7 @@ from fieldset import smooth
 
 CHANDLERY = (14, 2, 31, 14)         # game tile box of the dressed building and its forecourt
 CREEK = [(8.2, 4.6), (10.4, 6.0), (12.0, 7.6), (12.7, 9.4), (12.5, 11.5)]
-DINGHY = (11.9, 6.0, -18)           # game x, y, heading in degrees (blender)
+DINGHY = (12.0, 6.0, -18)           # game x, y, heading in degrees (blender) of the one on the creek
 BOLLARD = (14.5, 10.5)
 
 
@@ -69,6 +71,207 @@ def dress(m, G, win):
         F.ellipse('wear', 21.1, 4.8, 1.0, 0.5, 4, 0.6, 0.6, 0.4, 12)              # where someone slept
     if near(win, (14, 2, 31, 4)):
         F.disc('puddle', 18.2, 4.3, 0.28, 0.5, 0.8, 0.9, 75)                         # a leak under the roof
+    for e in m.extracts:
+        a = _exit(m, e)
+        if near(win, (a['p'][0] - 2, a['p'][1] - 2, a['p'][0] + 2, a['p'][1] + 2)):
+            _exit_paint(F, a)
+    for (dx, dy), o in m.doors.items():                                                 # a threshold worn down by every foot that ever crossed it
+        if near(win, (dx - 1, dy - 1, dx + 2, dy + 2)):
+            ns = o.get('wall') == 'ns'
+            F.ellipse('wear', dx + 0.5, dy + 0.5, 0.85 if ns else 0.38, 0.38 if ns else 0.85, 0, 0.85, 0.6, 0.4, md.seed_at(dx, dy, 15))
+            F.ellipse('tracks', dx + 0.5 + (0.9 if ns else 0.0), dy + 0.5 + (0.0 if ns else 0.9), 0.6, 0.45, 0, 0.45, 0.7, 0.5, md.seed_at(dx, dy, 16))
+    _rooms(m, F, win)
+    _halls(m, F, win)
+    _quay(m, F, win)
+    _contact(m, F, win)
+
+
+# -- halls, quay and the dirt under heavy things ----------------------------------------------------------------------------
+
+
+def _arc(F, name, hinge, r, a0, a1, seed, width=0.07, strength=0.75):
+    """The scrape a door leaves on the floor as it swings."""
+    t = np.radians(np.linspace(a0, a1, 9))
+    F.line(name, [(hinge[0] + r * np.cos(q), hinge[1] + r * np.sin(q)) for q in t], width, strength, 0.5, 0.5, seed)
+
+
+def _bow(a, b, bend, n=5):
+    """Points from a to b, bowed sideways by `bend` metres in the middle, so a rut is never ruled."""
+    a, b = np.array(a, float), np.array(b, float)
+    d = b - a
+    nrm = np.array([-d[1], d[0]]) / max(np.hypot(*d), 1e-6)
+    return [tuple(a + d * t + nrm * bend * math.sin(math.pi * t)) for t in np.linspace(0, 1, n)]
+
+
+def _halls(m, F, win):
+    """The big floors are empty: give them the marks of what is done there. Gutters, trolley ruts, a meltwater fan, an oil path,
+    door arcs, a dirty skirting."""
+    if near(win, (64, 21, 82, 35)):                                                  # the Cannery
+        for off in (-0.33, 0.33):
+            F.line('rut', _bow((64.6, 27.5 + off), (80.4, 28.5 + off), 0.5), 0.2, 0.6, 0.6, 0.9, 301)
+            F.line('rut', _bow((72.4 + off, 33.8), (72.4 + off, 29.2), 0.2), 0.18, 0.6, 0.6, 0.9, 302)
+        F.line('ink', [(66.0, 31.45), (80.4, 31.45)], 0.15, 0.85, 0.3, 0.4, 303)                      # the gutter
+        F.line('wear', [(66.0, 31.2), (80.4, 31.2)], 0.4, 0.5, 0.8, 0.5, 304)
+        for x in (68.5, 74.0, 79.0):
+            F.ellipse('puddle', x, 31.45, 0.5, 0.2, 0, 0.9, 0.6, 0.4, 305 + int(x))
+        F.line('oil', _bow((69.5, 29.0), (72.5, 33.6), 0.6), 0.34, 0.8, 0.6, 0.5, 310)               # a trail of fish oil from the line to the south door
+        F.disc('oil', 69.5, 28.8, 0.8, 0.8, 0.6, 0.5, 311)
+        _arc(F, 'wear', (64.0, 27.0), 1.0, 0, 90, 312)
+        _arc(F, 'wear', (81.0, 29.0), 1.0, 90, 180, 313)
+        _arc(F, 'wear', (72.0, 34.0), 1.0, 180, 270, 314)
+        F.line('dust', [(65.4, 26.0), (65.4, 33.4)], 0.5, 0.5, 0.8, 0.6, 315)
+    if near(win, (88, 21, 106, 35)):                                                 # the Cold Store
+        for i, (x, y, rx, ry) in enumerate(((93.0, 27.6, 1.3, 0.8), (94.6, 29.0, 1.0, 0.6), (96.0, 30.5, 0.8, 0.45), (92.2, 29.0, 0.6, 0.35))):
+            F.ellipse('puddle', x, y, rx, ry, 25, 0.95, 0.6, 0.5, 320 + i)                         # meltwater fanning out from under the rack
+        F.line('puddle', _bow((93.0, 27.6), (96.5, 32.6), 0.3), 0.22, 0.8, 0.6, 0.5, 325)
+        F.line('wear', _bow((88.6, 30.5), (92.7, 33.8), 0.6), 0.9, 0.6, 0.8, 0.5, 326)               # the trolley road, west door to south doors
+        for off in (-0.3, 0.3):
+            F.line('rut', _bow((88.6, 30.5 + off), (92.7 + off, 33.8), 0.6), 0.16, 0.8, 0.5, 0.5, 327)
+        F.line('ink', [(90.2, 32.45), (104.6, 32.45)], 0.14, 0.8, 0.3, 0.4, 328)
+        _arc(F, 'wear', (88.0, 30.0), 1.0, 0, 90, 329)
+        _arc(F, 'wear', (92.0, 34.0), 1.0, 180, 270, 330)
+        _arc(F, 'wear', (98.0, 25.0), 1.0, 90, 180, 331)
+        F.disc('dust', 103.2, 30.8, 1.4, 0.45, 0.9, 0.9, 332)
+    if near(win, (90, 57, 102, 65)):                                                 # the Pump House
+        F.line('oil', _bow((94.6, 61.2), (95.4, 57.6), 0.4), 0.3, 0.8, 0.6, 0.5, 340)               # from the engine to the north door
+        F.line('oil', _bow((93.6, 62.4), (90.6, 61.6), 0.3), 0.2, 0.7, 0.6, 0.5, 341)
+        F.line('wear', [(95.4, 58.0), (95.3, 61.0), (93.4, 62.6)], 0.8, 0.55, 0.8, 0.5, 342)
+        _arc(F, 'wear', (95.0, 57.0), 1.0, 0, 90, 343)
+        _arc(F, 'wear', (90.0, 61.0), 1.0, 270, 360, 344)
+        F.ellipse('puddle', 99.0, 63.8, 0.8, 0.4, 5, 0.9, 0.6, 0.5, 345)
+        F.line('ink', [(91.0, 64.0), (101.0, 64.0)], 0.1, 0.55, 0.3, 0.5, 346)
+    for hx, hy, kind in ((40, 52, 'smoke'), (40, 58, 'nets'), (28, 61, 'skins'), (20, 70, 'boat')):             # each hut is for something
+        if not near(win, (hx - 1, hy - 1, hx + 7, hy + 9)):
+            continue
+        cx, cy = hx + 2.5, hy + 2.0
+        if kind == 'smoke':                                                          # soot under the vent, a black streak out of the door
+            F.disc('ink', cx, cy - 0.3, 1.0, 0.8, 0.6, 0.5, 380)
+            F.line('ink', [(cx, cy + 0.5), (cx + 0.2, hy + 5.6)], 0.35, 0.5, 0.7, 0.6, 381)
+            F.disc('wear', cx, hy + 3.4, 0.9, 0.6, 0.8, 0.6, 382)
+        elif kind == 'nets':                                                         # mud and dry fibre where the nets are dragged in
+            F.line('tracks', [(cx - 0.4, hy + 3.2), (cx + 0.3, hy + 5.8), (cx + 0.6, hy + 7.0)], 0.6, 0.6, 0.7, 0.7, 383)
+            F.disc('dust', cx, cy, 1.2, 0.5, 0.8, 0.9, 384)
+        elif kind == 'skins':                                                        # brine runs and a wet rust-brown stain from the skins
+            F.ellipse('rust', cx + 0.4, cy + 0.2, 1.1, 0.7, 20, 0.7, 0.7, 0.6, 385)
+            F.ellipse('puddle', cx + 0.2, hy + 4.7, 0.8, 0.35, 0, 0.9, 0.6, 0.5, 386)
+        else:                                                                        # a boat shed: tar and shavings, a skid track down to the water
+            F.disc('oil', cx - 0.5, cy + 0.2, 0.8, 0.8, 0.6, 0.6, 387)
+            F.disc('dust', cx + 0.7, cy - 0.1, 1.1, 0.5, 0.8, 0.9, 388)
+            F.line('rut', [(cx - 0.3, hy + 3.2), (cx - 0.1, hy + 6.5)], 0.18, 0.8, 0.5, 0.4, 389)
+            F.line('rut', [(cx + 0.3, hy + 3.2), (cx + 0.5, hy + 6.5)], 0.18, 0.8, 0.5, 0.4, 390)
+    if near(win, (6, 22, 34, 36)) or near(win, (8, 44, 34, 58)):                        # hostel corridors: a worn walk down the middle, mud at each door
+        for cy, rows in ((29.0, ((27.6, (8, 13, 18, 23, 28)), (30.4, (9, 14, 19, 24, 29)))),
+                         (51.0, ((49.6, (10, 15, 20, 25, 30)), (52.4, (11, 16, 21, 26, 31))))):
+            F.line('wear', _bow((7.2, cy), (30.8, cy), 0.15, 8), 0.7, 0.55, 0.85, 0.6, 350 + int(cy))
+            for k, (dy, xs) in enumerate(rows):
+                for x in xs:
+                    F.disc('tracks', x + 0.5, dy, 0.6, 0.6, 0.6, 0.7, 360 + x + int(cy) * 3 + k)
+
+
+def _rooms(m, F, win):
+    """One identity shape in every hostel room, two tiles or more across. The north house is cold, green and wet: leaks, mould along
+    the back wall, fallen plaster, silt that came in with the tide, and one room that has come down altogether. The south house
+    is lived in: rugs, and sooted hearths."""
+    plan = (('north', 7, (23, 31), (('leak', 'mould', 'plaster', 'fallen', 'silt'), ('mould', 'leak', 'silt', 'plaster', 'leak'))),
+            ('south', 9, (45, 53), (('rug', 'hearth', 'rug', 'rug', 'hearth'), ('hearth', 'rug', 'rug', 'hearth', 'rug'))))
+    for house, x0, rows, kinds in plan:
+        if not near(win, (x0, rows[0], x0 + 25, rows[1] + 4)):
+            continue
+        for row, y0 in enumerate(rows):
+            for i, kind in enumerate(kinds[row]):
+                rx = x0 + 5 * i
+                cx, cy = rx + 2.0, y0 + 2.0
+                s = md.seed_at(rx, y0, 17)
+                if kind == 'leak':
+                    F.ellipse('puddle', cx, cy, 1.3, 0.55, 15, 0.95, 0.6, 0.5, s)
+                    F.disc('ink', cx, cy, 1.7, 0.5, 0.8, 0.6, s + 1)
+                elif kind == 'mould':
+                    F.ellipse('ink', cx, y0 + 0.5, 1.7, 0.5, 0, 0.6, 0.7, 0.6, s)
+                    F.ellipse('ink', cx + 0.9, y0 + 1.1, 0.6, 0.5, 0, 0.35, 0.7, 0.6, s + 1)
+                elif kind == 'plaster':
+                    F.ellipse('dust', cx, cy, 1.5, 1.0, 20, 0.75, 0.7, 0.6, s)
+                elif kind == 'silt':
+                    F.ellipse('tracks', cx, cy + 0.5, 1.6, 0.9, 5, 0.8, 0.7, 0.6, s)
+                elif kind == 'fallen':                                              # the ceiling is on the floor and the sky is in the room
+                    F.ellipse('dust', cx, cy, 1.9, 1.7, 0, 0.85, 0.6, 0.5, s)
+                    F.ellipse('litter', cx, cy - 0.2, 1.7, 1.4, 0, 0.8, 0.6, 0.5, s + 1)
+                    F.ellipse('puddle', cx - 0.2, cy + 0.4, 1.3, 0.8, 10, 0.95, 0.6, 0.5, s + 2)
+                elif kind == 'rug':
+                    F.line('rug', [(cx - 0.8, cy + 0.2), (cx + 0.8, cy + 0.2)], 1.35, 1.0, 0.1, 0.1, s)
+                else:                                                                 # hearth: soot fanned up the wall, ash on the floor
+                    F.ellipse('ink', cx, y0 + 0.7, 1.4, 0.7, 0, 0.7, 0.7, 0.6, s)
+                    F.disc('dust', cx, y0 + 1.3, 0.7, 0.5, 0.8, 0.7, s + 1)
+
+
+def _quay(m, F, win):
+    """The Freight Quay is an even scatter on bare concrete. Paint the lanes the forklifts keep to, and what they leave."""
+    if not near(win, (62, 37, 108, 55)):
+        return
+    rng = np.random.default_rng(401)
+    for y in (38.6, 44.4, 51.6):                                                   # painted lane lines, broken and worn
+        for x0, x1 in ((62.0, 83.0), (86.0, 108.0)):
+            x = x0 + rng.uniform(0, 1.5)
+            while x < x1:
+                L = rng.uniform(1.8, 3.0)
+                F.line('chalk', [(x, y + rng.normal(0, 0.03)), (min(x + L, x1), y + rng.normal(0, 0.03))], 0.11, 0.9, 0.3, 0.4, int(rng.integers(1e6)))
+                x += L + rng.uniform(1.0, 1.8)
+    for y in (42.4, 48.6):                                                         # forklift ruts between the stacks, where the same wheels pass
+        for off in (-0.45, 0.45):
+            F.line('rut', _bow((62.5, y + off), (83.5, y + off + rng.normal(0, 0.15)), 0.35, 8), 0.16, 0.9, 0.5, 0.5, int(rng.integers(1e6)))
+            F.line('rut', _bow((86.5, y + off), (107.5, y + off), 0.3, 8), 0.16, 0.9, 0.5, 0.5, int(rng.integers(1e6)))
+    for y in range(37, 55):                                                        # rust runs below every container, and a shadow of grime
+        for x in range(62, 108):
+            if m.tile(x, y) == 'p' and m.tile(x, y + 1) != 'p':
+                r2 = np.random.default_rng(md.seed_at(x, y, 12))
+                if r2.random() < 0.6:
+                    F.ellipse('rust', x + r2.uniform(0.2, 0.8), y + 1.5, 0.22, 0.7, 90, 0.9, 0.7, 0.6, int(r2.integers(1e6)))
+                F.line('ink', [(x, y + 1.05), (x + 1, y + 1.05)], 0.16, 0.45, 0.6, 0.5, int(r2.integers(1e6)))
+
+
+def _contact(m, F, win):
+    """Dark dirt where heavy things stand: dust and oil gather round the foot of anything over a metre that cannot be moved."""
+    for p in m.props:
+        if not p['solid'] or max(p['w'], p['h']) < 1.2 or p['kind'] in ('lamp_post', 'freight_box', 'punt', 'eel_punt', 'toll_arch', 'sluice_gate', 'drain_head'):
+            continue
+        if not near(win, (p['x'] - 3, p['y'] - 3, p['x'] + 3, p['y'] + 3)):
+            continue
+        F.ellipse('ink', p['x'], p['y'], p['w'] / 2 + 0.28, p['h'] / 2 + 0.28, math.degrees(p['rot']), 0.34, 0.8, 0.5, md.seed_at(p['x'] * 2, p['y'] * 2, 14))
+
+
+# -- the way out -------------------------------------------------------------------------------------------------------
+
+
+def _exit(m, e):
+    """Where an extraction's mark goes: on the inner edge of its rectangle, pointing at the map edge it leads out through."""
+    cx, cy = e['x'] + e['w'] / 2, e['y'] + e['h'] / 2
+    d = min(((-1, 0, cx), (1, 0, m.w - cx), (0, -1, cy), (0, 1, m.h - cy)), key=lambda t: t[2])[:2]
+    depth = e['w'] if d[0] else e['h']
+    p = (cx - d[0] * max(depth / 2 - 0.9, 0.0), cy - d[1] * max(depth / 2 - 0.9, 0.0))
+    return dict(p=p, d=d, n=(-d[1], d[0]), lat=(e['h'] if d[0] else e['w']), depth=depth, c=(cx, cy), seed=md.seed_at(e['x'], e['y'], 11))
+
+
+def _exit_paint(F, a):
+    """Two hand-painted bars across the way and an arrow along it, worn Signal yellow: the same mark at every exit."""
+    rng = np.random.default_rng(a['seed'])
+    (px, py), (dx, dy), (nx, ny) = a['p'], a['d'], a['n']
+
+    def at(u, v):
+        return px + dx * u + nx * v + rng.normal(0, 0.025), py + dy * u + ny * v + rng.normal(0, 0.025)
+    for k in range(2):
+        u = -0.95 - 0.42 * k
+        F.line('exitmark', [at(u, -0.42), at(u, 0.42)], 0.13, 1.0, 0.25, 0.35, a['seed'] + k)
+    F.line('exitmark', [at(-0.5, 0.0), at(0.6, 0.0)], 0.14, 1.0, 0.25, 0.35, a['seed'] + 2)
+    for s in (-1, 1):
+        F.line('exitmark', [at(0.6, 0.0), at(0.18, s * 0.34)], 0.14, 1.0, 0.25, 0.35, a['seed'] + 3 + s)
+
+
+def _exit_lamp(a):
+    """One lamp beside the mark, its head leaning over the way out."""
+    (px, py), (dx, dy), (nx, ny) = a['p'], a['d'], a['n']
+    side = min(a['lat'] / 2 - 0.35, 2.2)
+    lx, ly = px + nx * side - dx * 0.6, py + ny * side - dy * 0.6
+    aim = math.degrees(math.atan2(-(py - ly), px - lx)) - 90
+    return props.lamp_post(xy(lx, ly), aim, a['seed'], lit=True)
 
 
 # -- small hand-made things ---------------------------------------------------------------------------------------------
@@ -170,10 +373,9 @@ def _jerrycan(at, rot):
     return model.group([body, cap, handle], bp(*at), rot)
 
 
-def _dinghy(at, heading):
-    """A clinker dinghy aground on the mud, a little over on its side: planked bowl, gunwale, three thwarts, an oar, a bailer,
-    and a painter running over the mud to the bollard on the forecourt."""
-    hull_m = mats.planks(board=0.1, axis='x', color='bottle', wear=0.7, grime=0.8, wet=0.35, space='object', seed=4)
+def dinghy(at=(0, 0), rot=0, seed=0, variant=0, **_):
+    """A clinker dinghy aground on the mud, a little over on its side: planked bowl, gunwale, three thwarts, a bailer."""
+    hull_m = mats.planks(board=0.1, axis='x', color=('bottle', 'oxide')[variant % 2], wear=0.7, grime=0.8, wet=0.35, space='object', seed=4)
     inner_m = mats.worn_wood(wear=0.7, grime=0.9, wet=0.4, seed=6, space='object')
     trim = mats.worn_wood(wear=0.8, grime=0.8, seed=5, space='object')
     L = 1.65
@@ -195,8 +397,18 @@ def _dinghy(at, heading):
     for x in (-0.75, 0.0, 0.7):
         parts.append(model.box((0.2, 2 * half(x) - 0.04, 0.035), inner_m, (x, 0, float(bowl(x, 0.0)) + 0.1), bevel=0.008))
     parts.append(model.cylinder(0.07, 0.08, mats.enamel(color='chalk', wear=0.8, grime=0.9), (-1.05, 0.1, 0.1), segments=12))
-    hull_g = model.group(parts, bp(*at), heading)
-    hull_g.rotation_euler = (math.radians(6), math.radians(-5), math.radians(heading))
+    hull_g = model.group(parts, (*at, 0), rot)
+    hull_g.rotation_euler = (math.radians(6), math.radians(-5), math.radians(rot))
+    return hull_g
+
+
+props.BUILDERS['dinghy'] = dinghy
+
+
+def _dinghy_gear(at, heading):
+    """The oar on the mud beside the creek's dinghy, and its painter running to the bollard on the forecourt."""
+    L = 1.65
+    trim = mats.worn_wood(wear=0.8, grime=0.8, seed=5, space='object')
     oar = model.group([model.tube([(-0.7, 0, 0.02), (1.3, 0, 0.02)], 0.017, trim, per=0),
                        model.box((0.55, 0.13, 0.015), trim, (1.25, 0, 0.0), bevel=0.004)], bp(at[0] + 0.3, at[1] + 1.35), heading + 14)
     c, s_ = math.cos(math.radians(heading)), math.sin(math.radians(heading))
@@ -204,7 +416,7 @@ def _dinghy(at, heading):
     rope = model.tube([(stern[0], -stern[1], 0.2), (stern[0] - 0.9, -stern[1] - 0.6, 0.03), (stern[0] + 1.6, -stern[1] - 1.3, 0.02),
                        (BOLLARD[0] - 1.0, -BOLLARD[1] + 0.7, 0.02), (BOLLARD[0], -BOLLARD[1], 0.12)], 0.016,
                       mats.rope(wear=0.7, grime=0.9, wet=0.6, space='object'), per=8, sides=6)
-    return [hull_g, oar, rope]
+    return [oar, rope]
 
 
 # -- the placer ----------------------------------------------------------------------------------------------------------
@@ -214,16 +426,16 @@ def _shelf_pose(p):
     """Game shelving prop to (centre blender xy, rotation deg, length, clip) for a shelf standing in the 0.275 m strip beside its wall."""
     face = round(math.degrees(p['rot']) / 90) % 4          # game rot radians, y down: 0 east, 1 south, 2 west, 3 north
     depth = 0.275
-    x, y, w, h = p['x'], p['y'], p['w'], p['h']
+    x, y, h = p['x'], p['y'], p['h']                       # w is the depth, h the length
     shift = 0.225 + depth / 2
     if face == 0:
         gx, gy, length, blender_rot = x + shift, y, h, -90
     elif face == 2:
         gx, gy, length, blender_rot = x - shift, y, h, 90
     elif face == 1:
-        gx, gy, length, blender_rot = x, y + shift, w, 180
+        gx, gy, length, blender_rot = x, y + shift, h, 180
     else:
-        gx, gy, length, blender_rot = x, y - shift, w, 0
+        gx, gy, length, blender_rot = x, y - shift, h, 0
     return gx, gy, blender_rot, length, depth
 
 
@@ -231,30 +443,34 @@ def _prop(m, p, rng_seed):
     k = p['kind']
     if k == 'shelving':
         gx, gy, rot, length, depth = _shelf_pose(p)
-        if p['kind'] == 'shelving' and abs(p['x'] - 24.5) < 0.1:                     # the divider shelf overlaps the door tile: keep clear of it
-            gy, length = 7.75, 1.5
         return props.shelving(xy(gx, gy), rot, rng_seed, length, depth, p.get('height', 2.2))
-    fn = props.BUILDERS.get(k)
-    if not fn:
-        return None
     x, y = p['x'], p['y']
-    rot = -math.degrees(p['rot'])
-    if k in ('crate', 'freight_box'):
-        return fn(xy(x, y), rot, rng_seed, w=p['w'], h=p['h'], height=p['height'])
-    if k == 'hand_pump':
-        return fn(xy(x, y), 0, rng_seed)
-    return fn(xy(x, y), rot, rng_seed)
+    rot = 0 if k == 'hand_pump' else -math.degrees(p['rot'])
+    fn = areas.builders().get(k)
+    if fn:
+        return fn(xy(x, y), rot, rng_seed, variant=p['variant'], w=p['w'], h=p['h'], height=p['height'])
+    if not p['solid']:                                          # nobody has modelled it yet: a plain block of the right size, or nothing
+        return None
+    return model.group([model.box((p['w'] * 0.92, p['h'] * 0.92, p['height']), mats.canvas(color='webbing', space='object'), bevel=0.03)], (*xy(x, y), 0), rot)
+
+
+def props_in(m, win):
+    """The map's props that reach into a tile rectangle."""
+    return [p for p in m.props if near(win, (p['x'] - 0.5, p['y'] - 0.5, p['x'] + 0.5, p['y'] + 0.5), 2.2 + max(p['w'], p['h']) / 2)]
 
 
 def solid(m, G, win, cx, cy):
     rng = np.random.default_rng(md.seed_at(cx, cy, 77))
     buildings.build_walls(m, win)
-    for p in m.props:
-        if not near(win, (p['x'] - 0.5, p['y'] - 0.5, p['x'] + 0.5, p['y'] + 0.5), 2.2 + max(p['w'], p['h']) / 2):
-            continue
+    bridges.build(m, win)
+    for p in props_in(m, win):
         _prop(m, p, md.seed_at(p['x'] * 2, p['y'] * 2, 3))
+    for e in m.extracts:
+        a = _exit(m, e)
+        if near(win, (a['p'][0] - 4, a['p'][1] - 4, a['p'][0] + 4, a['p'][1] + 4)):
+            _exit_lamp(a)
     if near(win, (7, 3, 15, 13), 1.0):
-        _dinghy((DINGHY[0], DINGHY[1]), DINGHY[2])
+        _dinghy_gear((DINGHY[0], DINGHY[1]), DINGHY[2])
         pts = []
         r2 = np.random.default_rng(5)
         for t in np.linspace(0, 1, 26):

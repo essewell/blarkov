@@ -67,7 +67,7 @@ object Paper {
     val Ink1 = Ink.Soot
     val Ink2 = Color(0xFF5A5140)
     val Body = Type.Body.copy(color = Ink1)
-    val Small = Type.Small.copy(color = Ink2)
+    val Small = Type.Note.copy(color = Ink2)
     val Title = Type.Title.copy(color = Ink1)
     val Label = Type.Label.copy(color = Ink1)
 }
@@ -163,7 +163,7 @@ fun countedMarks(target: Int): Int {
 
 /** The thing the Authority stamped: it comes down from 1.25 to 1.0 and the paper shakes once. */
 @Composable
-fun Stamp(text: String, color: Color, modifier: Modifier = Modifier, angle: Float = -4f) {
+fun Stamp(text: String, color: Color, modifier: Modifier = Modifier, angle: Float = -4f, scale: Float = 1f) {
     val reduce = rememberReduceMotion()
     val a = remember { Animatable(if (reduce) 1f else 0f) }
     val fb = LocalFeedback.current
@@ -171,8 +171,8 @@ fun Stamp(text: String, color: Color, modifier: Modifier = Modifier, angle: Floa
     Box(
         modifier.graphicsLayer { val k = 1.25f - 0.25f * a.value; scaleX = k; scaleY = k; alpha = a.value }.rotate(angle)
             .drawBehind { drawRoundRect(color, cornerRadius = CornerRadius(3.dp.toPx()), style = Stroke(3.dp.toPx())) }
-            .padding(horizontal = 12.dp, vertical = 4.dp),
-    ) { Text(text, style = Type.Heading.copy(color = color)) }
+            .padding(horizontal = 12.dp * scale, vertical = 4.dp * scale),
+    ) { Text(text, style = Type.Heading.copy(color = color, fontSize = Type.Heading.fontSize * scale, lineHeight = Type.Heading.lineHeight * scale)) }
 }
 
 // ── Plates ─────────────────────────────────────────────────────────────────

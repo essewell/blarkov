@@ -176,12 +176,12 @@ def sedge(g):
 
 
 @_material(wear=0, grime=0)
-def blade(g, base='sedge', tip='sedge_dry', dry=0.35):
-    """Grass and reed blades. The mesh carries 't': 0 at the root, 1 at the tip."""
+def blade(g, base='sedge', tip='sedge_dry', dry=0.35, dark=1.0):
+    """Grass and reed blades. The mesh carries 't': 0 at the root, 1 at the tip. dark scales the whole leaf."""
     t = g.attr('t')
     k = g.part
     c = g.mix(shade(PAL[base], 0.42), shade(PAL[base], 1.15), t)
-    c = c * (0.72 + g.rand(k) * 0.56)
+    c = c * (0.72 + g.rand(k) * 0.56) * dark
     yellow = (g.step(k, 1.0 - dry * 1.15, 1.02 - dry * 1.15) * 0.85 + g.step(t, 0.55, 1.0) * dry * 0.8).clamp()
     return Surf(g.mix(c, PAL[tip] if isinstance(tip, str) else tip, yellow * g.step(t, 0.0, 0.5)), 0.0, 0.22)
 

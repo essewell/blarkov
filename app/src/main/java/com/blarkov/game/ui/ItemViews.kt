@@ -85,6 +85,6 @@ fun SlotView(slot: Slot, stack: ItemStack?, width: Dp = 76.dp, selected: Boolean
 }
 
 fun Slot.label(): String = when (this) {
-    Slot.PRIMARY -> "Primary"; Slot.HOLSTER -> "Holster"; Slot.ARMOR -> "Armor"
-    Slot.HELMET -> "Head"; Slot.RIG -> "Rig"; Slot.BACKPACK -> "Bag"
+    Slot.PRIMARY -> "Primary"; Slot.HOLSTER -> "Sidearm"; Slot.ARMOR -> "Armor"
+    Slot.HELMET -> "Helmet"; Slot.RIG -> "Rig"; Slot.BACKPACK -> "Bag"
 }

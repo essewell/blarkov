@@ -14,7 +14,7 @@ sealed class Objective(val text: String, val target: Int, val keepsOnDeath: Bool
     class Search(val area: String, n: Int) : Objective("Search $n containers in the $area", n)
 
     /** Hold [n] found-in-raid [itemId], in the stash or on the loadout. They are handed in when the task is completed. */
-    class HandIn(val itemId: String, n: Int) : Objective("Bring $n ${Catalog.get(itemId).name}", n)
+    class HandIn(val itemId: String, n: Int) : Objective("Bring ${Words.counted(Catalog.get(itemId), n)}", n)
 
     /**
      * Kill [n] of [faction] (or the one named [named]). With [weapons], only kills made with one of those weapon ids count.
@@ -48,7 +48,7 @@ data class Reward(
     fun text(): String = buildList {
         if (marks > 0) add(Words.marks(marks))
         if (xp > 0) add("$xp xp")
-        items.forEach { (id, n) -> add(if (n > 1) "$n ${Catalog.get(id).short}" else Catalog.get(id).name) }
+        items.forEach { (id, n) -> add(Words.counted(Catalog.get(id), n)) }
         if (lore != null) add("the last page")
     }.joinToString(", ")
 }
@@ -117,7 +117,7 @@ object Tasks {
             "I am short of linen and short of kits. Bring three Bandages and a Field medkit that you found out there.",
             "Three Bandages and one Field medkit, found in a raid. Mine are all spoken for.",
             "That will keep three people on their feet. Here is something for the next one who will not."),
-        TaskDef("t_waders", "gravik", "Thin the reeds", listOf(Objective.Kill(Faction.SCAV, 6, "Lose 6 Waders")),
+        TaskDef("t_waders", "gravik", "Thin the reeds", listOf(Objective.Kill(Faction.SCAV, 6, "Put down 6 Waders")),
             Reward(items = items("w_rook" to 1, "a_12_buck" to 40)),
             "The Waders have got bold. Six of them should make the rest think again.",
             "Count again. Six, and I will know if you are guessing.",
@@ -145,7 +145,7 @@ object Tasks {
             "The wheel first, then the Gate. In that order, in one raid.",
             "You made the whole Quay shake. Good. Take the Adder, it likes a short fight."),
         TaskDef("t_runner", "gravik", "Professional courtesy",
-            listOf(Objective.Kill(Faction.PMC, 3, "Lose 3 Runners"),
+            listOf(Objective.Kill(Faction.PMC, 3, "Put down 3 Runners"),
                 Objective.Kill(Faction.PMC, 1, "One of them with a Heron or a Rook-12", weapons = setOf("w_strelok", "w_rook"))),
             Reward(marks = 20_000, items = items("ar_carrier" to 1)),
             "Runners carry the good steel, and they think no one is counting. Three of them, and one by the Heron or the Rook-12, as a courtesy.",
@@ -162,9 +162,9 @@ object Tasks {
             "More than thirty-five kilos, and out the door. I weigh it myself.",
             "You are breathing hard. The pack is good, you will need it."),
         TaskDef("t_slack", "gravik", "Slack water",
-            listOf(Objective.Kill(Faction.KEEPER, 1, "Lose the Lockkeeper", named = LOCKKEEPER), hand("v_tidebook", 1)),
+            listOf(Objective.Kill(Faction.KEEPER, 1, "Put down the Lockkeeper", named = LOCKKEEPER), hand("v_tidebook", 1)),
             Reward(items = items("w_kestrel" to 1, "ar_heavy" to 1), lore = "last_page"),
-            "He still keeps the sluices for people who are not coming back. Lose him and bring me his Tide book.",
+            "He still keeps the sluices for people who are not coming back. Put him down and bring me his Tide book.",
             "The Lockkeeper walks, he never runs. Bring the book, and be alive to carry it.",
             "So the tide has turned. The Kestrel and the plates are the Authority's last gift. The last page is mine to keep, and now yours."),
     )

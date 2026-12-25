@@ -62,6 +62,20 @@ render.sprite('prop/locker', height=0.5)
 - Held, worn or flying things: no `render.floor()`. Guns, gear and heads still use a `contact` of 0.2 to 0.35: the dark rim keeps the layers of a person apart.
 - Commit `art/sprites/**` and `art/icons/**` together with the script. If the atlas conflicts in a merge, take either side and run the packer again.
 
+## The map
+
+`GameMap.kt` is the source. `./gradlew testDebugUnitTest --tests '*MapExportTest*' -Pblarkov.exportMap=true` writes `art/map/brackwater.json`, and everything below reads that.
+
+```bash
+$PY art/map/plan.py --rect 0,0,54,40 --labels                         # plan of the layout with prop names, no Blender
+bash art/blender.sh art/map/show.py freight                           # every prop of art/map/areas/freight.py on one card
+bash art/blender.sh art/map/bake.py --chunks 0-13,0-9 --part 1/8      # an eighth of the map, run again to carry on after a stop
+$PY art/map/view.py --center 22.5,9 -o out.png                        # baked chunks as the game shows them
+$PY art/map/webp.py                                                   # baked chunks -> app/src/main/assets/map
+```
+
+Props of the map live in `art/map/areas/*.py`, one file per part of the map; `areas/__init__.py` says how a builder looks. A kind without a builder bakes as a plain olive block, and `bake.py --strict` fails while there is one.
+
 ## People, gear and guns
 
 How the layers stack, every animation and every anchor: `docs/ARCHITECTURE.md`, People. `B` queues a render on this shared PC.

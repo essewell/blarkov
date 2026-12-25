@@ -2,11 +2,25 @@ package com.blarkov.game.raid
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.alpha
+import com.blarkov.game.core.Mood
+import com.blarkov.game.ui.DeployInfo
+import com.blarkov.game.ui.ScenicCard
+import com.blarkov.game.ui.theme.Ink
+import com.blarkov.game.ui.theme.TideGauge
+import com.blarkov.game.ui.theme.Type
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +36,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +57,18 @@ private enum class Over { NONE, PAUSE, SETTINGS, CHART }
 
 /** Text in the raid grows with the system font size only up to this much: a key must never outgrow its plate. */
 private const val MAX_FONT_SCALE = 1.15f
+private const val COVER_FADE_MS = 400
+private const val LOAD_POLL_MS = 100L
+
+/** The mood card, held until the first frame is drawn. Its tide is the renderer's own count of sprite pages and chunks that are up. */
+@Composable
+private fun LoadingCard(mood: Mood, session: RaidSession, modifier: Modifier) {
+    var frac by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(session) { while (true) { frac = session.loadFrac; delay(LOAD_POLL_MS) } }
+    val rise by animateFloatAsState(frac, tween(LOAD_POLL_MS.toInt() * 2), label = "rise")
+    // Taps must not fall through to the raid underneath.
+    ScenicCard(mood, mood.title, DeployInfo.moodLine(mood), "The marsh is being laid out.", modifier.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }, gauge = rise)
+}
 
 /**
  * The in-raid screen: the game view, the two sticks and the HUD (docs/SCREENS.md 11), the loot panel (12), the chart (13)
@@ -61,12 +88,13 @@ fun RaidScreen(session: RaidSession, game: GameState) {
     // The pause plate stands the raid still. Whatever happens to this screen, the raid is let go again.
     LaunchedEffect(over) { session.paused = over == Over.PAUSE || over == Over.SETTINGS }
     DisposableEffect(session) { onDispose { session.paused = false } }
-    // Keys sink to 55% after four idle seconds; any touch brings them back in one frame.
+    // Keys sink to 75% after four quiet seconds, never under fire; any touch brings them back in one frame.
+    val latest by rememberUpdatedState(hud)
     LaunchedEffect(Unit) {
         while (true) {
             delay(250)
             val idle = (System.nanoTime() - lastTouch[0]) / 1_000_000L
-            val should = idle > HudRules.KEYS_FADE_AFTER_MS
+            val should = HudRules.keysFade(idle, latest)
             if (should != faded) faded = should
         }
     }
@@ -91,6 +119,9 @@ fun RaidScreen(session: RaidSession, game: GameState) {
                 },
             ) {
                 AndroidView(factory = { ctx -> RaidView(ctx, session) }, modifier = Modifier.fillMaxSize())
+                // The map takes a few seconds to build. Until the first frame the deploy screen's card stays up, so it never looks like a crash.
+                val cover by animateFloatAsState(if (hud.ready) 0f else 1f, tween(if (reduce) 0 else COVER_FADE_MS), label = "cover")
+                if (cover > 0f) LoadingCard(game.lastMood, session, Modifier.alpha(cover))
 
                 if (live) {
                     // Sticks first, so the keys sit on top and take their own touches. The thumb that aims is the one you write with.

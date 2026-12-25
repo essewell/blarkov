@@ -80,3 +80,32 @@ class PauseWordsTest {
         assertEquals("Leave now and everything you carry stays here, 38,400 mk of it. The lockbox comes home.", leaveWords(38_400))
     }
 }
+
+class KeysAndStripTest {
+    private fun exit(name: String, open: Boolean, bearing: Float, tiles: Float) = ExitMark(name, open, if (open) "open" else "shut", bearing, tiles)
+
+    @Test fun keysSinkOnlyWhenNothingIsHappening() {
+        assertTrue(HudRules.keysFade(5000, HudState()))
+        assertFalse(HudRules.keysFade(3000, HudState()))
+        assertFalse(HudRules.keysFade(9000, HudState(threat = true)))
+        assertFalse(HudRules.keysFade(9000, HudState(bleeding = true)))
+    }
+
+    @Test fun marksAtTheSameBearingAreSpreadAtLeastAGapApart() {
+        val exits = listOf(exit("A", true, 0f, 50f), exit("B", true, 0.02f, 60f), exit("C", false, -0.01f, 70f))
+        val marks = HudRules.stripMarks(exits, 0f, 1.3f, 150f, 130f, 300f, 22f, 1f)
+        assertEquals(3, marks.size)
+        for (a in marks) for (b in marks) if (a !== b) assertTrue(kotlin.math.abs(a.x - b.x) >= 22f)
+        assertEquals("A", marks.first().exit.name)
+    }
+
+    @Test fun exitsOutOfViewAreOneMarkPerSideWithACount() {
+        val exits = listOf(exit("Near", true, 3f, 20f), exit("Far", false, 3.1f, 90f), exit("Left", true, -2.5f, 40f))
+        val marks = HudRules.stripMarks(exits, 0f, 1.3f, 150f, 130f, 300f, 22f, 1f)
+        assertEquals(2, marks.size)
+        assertTrue(marks.all { it.atEdge })
+        assertEquals(2, marks.first { it.x > 150f }.count)
+        assertEquals("Near", marks.first { it.x > 150f }.exit.name)
+        assertEquals(1, marks.first { it.x < 150f }.count)
+    }
+}

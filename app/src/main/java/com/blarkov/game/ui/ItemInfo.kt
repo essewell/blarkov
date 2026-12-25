@@ -30,7 +30,7 @@ fun itemEffects(s: ItemStack): List<String> {
     d.weapon?.let { w ->
         out += "Fires ${w.caliber.label}, ${w.magSize} rounds a magazine."
         out += "${w.rpm} rounds a minute, " + w.modes.joinToString(" or ") { if (it == FireMode.AUTO) "automatic" else "single shot" } + "."
-        out += "Heard about ${w.loudness.toInt()} tiles away. Reloads in ${"%.1f".format(Locale.ROOT, w.reloadSec)} s."
+        out += "Heard about ${w.loudness.toInt()} m away. Reloads in ${"%.1f".format(Locale.ROOT, w.reloadSec)} s."
         if (s.magAmmo != null) out += "Loaded: ${s.magCount} x ${s.magAmmo?.name}."
     }
     d.ammo?.let { a ->

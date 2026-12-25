@@ -117,6 +117,7 @@ class MapField(val map: GameMap) {
         }
         val occ = blur(FloatArray(near.size) { if (near[it] > 1.5f) 1f else 0f }, AO_RADIUS)
         val water = blur(FloatArray(texW * texH) { if (map[it % texW / PX, it / texW / PX] == Tile.WATER) 1f else 0f }, WATER_FEATHER)
+        clearHulls(water)
         val out = ByteArray(texW * texH * 4)
         for (i in 0 until texW * texH) {
             val x = i % texW; val y = i / texW
@@ -126,6 +127,20 @@ class MapField(val map: GameMap) {
             out[i * 4 + 3] = (water[i] * 255f).toInt().coerceIn(0, 255).toByte()
         }
         return out
+    }
+
+    /** Boats afloat sit on water tiles. Without this the river tint drowns the hull, so the water thins out inside it and the foam line falls round it. */
+    private fun clearHulls(water: FloatArray) {
+        for (p in map.props) {
+            if (p.kind != "punt" && p.kind != "eel_punt") continue
+            val c = cos(p.rot); val s = sin(p.rot); val r = max(p.w, p.h) + 1f
+            for (py in max(0, ((p.y - r) * PX).toInt()) until min(texH, ((p.y + r) * PX).toInt())) for (px in max(0, ((p.x - r) * PX).toInt()) until min(texW, ((p.x + r) * PX).toInt())) {
+                val dx = (px + 0.5f) / PX - p.x; val dy = (py + 0.5f) / PX - p.y
+                val u = (dx * c + dy * s) / (p.w / 2); val v = (-dx * s + dy * c) / (p.h / 2)
+                val keep = ((sqrt(u * u + v * v) - HULL_CLEAR) / HULL_SOFT).coerceIn(0f, 1f)
+                water[py * texW + px] *= keep
+            }
+        }
     }
 
     /** Two box blurs, which is close enough to a Gaussian. */
@@ -170,6 +185,8 @@ class MapField(val map: GameMap) {
         private const val POST = 0.05f
         private const val AO_RADIUS = 7
         private const val WATER_FEATHER = 5
+        private const val HULL_CLEAR = 0.9f   // no water inside this share of the hull's half-size
+        private const val HULL_SOFT = 0.5f    // and it comes back over this much more
         /** Things are a little smaller than the footprint they block. */
         private const val PROP_FILL = 0.9f
         /** Walls whose outside is open air count as outdoor edges. */

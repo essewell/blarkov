@@ -66,7 +66,6 @@ class MainActivity : ComponentActivity() {
     /** False for debug launches: they run on a throwaway profile and never touch the real save. */
     private var persist = true
     private var debugScene: DebugScene? = null
-    private var titlePlayed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -90,10 +89,11 @@ class MainActivity : ComponentActivity() {
             val audio = remember { AudioEngine.get(applicationContext) }
             val ui = remember { UiSounds(audio, audio.cues) }
             val shown = screen
-            // the title theme once per launch, the hideout theme every time the menu comes back
-            LaunchedEffect(shown is Screen.Menu) {
-                if (shown is Screen.Menu) audio.cues.find(if (titlePlayed) "music.hideout" else "music.title")?.let { audio.playMusic(it, true, 1.5f) }
-                if (shown is Screen.Menu) titlePlayed = true
+            // The title theme on the title, the hideout theme everywhere else in the menus. (The engine starts the track again
+            // when the app comes back from the background.)
+            val track = if (shown is Screen.Menu) (if (router.base == Dest.Title) "music.title" else "music.hideout") else null
+            LaunchedEffect(track) {
+                track?.let { name -> audio.cues.find(name)?.let { audio.playMusic(it, true, 1.5f) } }
             }
             // The settings screen is the one place these are set; the audio engine and the renderer keep their own copies.
             val settings = game.settings
@@ -163,10 +163,11 @@ class MainActivity : ComponentActivity() {
         val status = when (kind) { "early" -> RaidStatus.RUN_THROUGH; "lost" -> RaidStatus.KIA; "left" -> RaidStatus.MIA; else -> RaidStatus.SURVIVED }
         val lostStacks = player.equipment.allStacks().filter { s -> player.equipment.secure.items.none { it.stack === s } }
         val result = RaidResult(
-            status, 18 * 60 + 40, xp, listOf("Grisha (Wader) (Thorax)"), if (status == RaidStatus.KIA) "Boar" else null, if (status == RaidStatus.KIA) "Head" else null,
+            status, 18 * 60 + 40, xp, listOf("Grisha (Wader) (Chest)"), if (status == RaidStatus.KIA) "Boar" else null, if (status == RaidStatus.KIA) "Head" else null,
             player, 54_000, taskChanges = tasks, exitName = "Storm Drain",
             killer = if (status == RaidStatus.KIA) KillerInfo("Boar", "harrier", 14.2f, 0f, "Head") else null,
             timedOut = status == RaidStatus.MIA,
+            gearReturned = kind in setOf("lost", "left"),
         )
         val home = ResultText.home(player.equipment)
         val lost = if (status == RaidStatus.KIA || status == RaidStatus.MIA) ResultText.items(lostStacks) else emptyList()
@@ -203,7 +204,7 @@ class MainActivity : ComponentActivity() {
         saveLostRaid(secure)
         // The raid is the one the radio described; the forecast and the meal are spent on it.
         val forecast = profile.nextForecast(map)
-        if (scene == null) game.raidStarted(forecast.mood)
+        if (scene == null) game.raidStarted(forecast)
         profile.forecast = null
         player.staminaMax += profile.takeMeal()
         player.stamina = player.staminaMax
@@ -224,7 +225,7 @@ class MainActivity : ComponentActivity() {
         val changes = profile.applyRaid(result.survivor.equipment, result.status, result.xp, result.log)
         val returned = profile.gearReturned
         profile.gearReturned = false
-        game.raidEnded()
+        game.raidEnded(lost = result.status != RaidStatus.SURVIVED && result.status != RaidStatus.RUN_THROUGH)
         game.changed()
         val alive = result.status == RaidStatus.SURVIVED || result.status == RaidStatus.RUN_THROUGH
         screen = Screen.PostRaid(ResultData(result.copy(taskChanges = changes, gearReturned = returned), home, lost, xpBefore, profile.xp), firstLoss = returned)

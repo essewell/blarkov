@@ -34,6 +34,7 @@ object MapExport {
         section(out, "roofs", map.roofs.mapIndexed { i, r ->
             "{\"id\": ${str("roof_$i")}, \"x\": ${r.x}, \"y\": ${r.y}, \"w\": ${r.w}, \"h\": ${r.h}, \"name\": ${r.name?.let(::str) ?: "null"}}"
         })
+        section(out, "reeds", map.reeds.map { "[${it % map.w}, ${it / map.w}]" })
         section(out, "props", map.props.map { p ->
             "{\"kind\": ${str(p.kind)}, \"x\": ${n(p.x)}, \"y\": ${n(p.y)}, \"rot\": ${n(p.rot)}, \"w\": ${n(p.w)}, \"h\": ${n(p.h)}, " +
                 "\"height\": ${n(p.height)}, \"variant\": ${p.variant}, \"solid\": ${p.solid}}"

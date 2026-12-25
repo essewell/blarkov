@@ -53,6 +53,10 @@ object Spawner {
         "Pump House" to table(e(Catalog.LAMP, 1.5f), e(Catalog.BELL, 0.4f)),
     )
 
+    /** Where [def] turns up, for the screens that say so: the boxes whose tables hold it, then the areas that add it. Read-only; never used by the raid. */
+    fun foundIn(def: ItemDef): List<String> =
+        tables.filter { (_, t) -> t.any { it.def === def } }.keys.map { it.label } + areaExtras.filter { (_, t) -> t.any { it.def === def } }.keys
+
     private fun tableFor(kind: ContainerKind, area: String?): List<Entry> {
         // Prices are fixed by docs/CONTENT.md, so how much loot there is comes from how rare the dear things are.
         val base = (tables[kind] ?: return emptyList()).map { if (it.def.price >= Tuning.LOOT_DEAR_PRICE) Entry(it.def, it.weight * Tuning.LOOT_DEAR_WEIGHT, it.min, it.max) else it }

@@ -2,6 +2,7 @@ package com.blarkov.game.raid
 
 import com.blarkov.game.core.RaidStatus
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** What the raid HUD decides from [HudState], kept apart from the drawing so it can be tested. */
@@ -12,6 +13,9 @@ object HudRules {
     private const val STAMINA_FULL = 0.995f
     const val LAST_SECONDS = 180
     const val KEYS_FADE_AFTER_MS = 4000L
+    /** A hit or a shot at you this long ago, or an enemy this close in clear sight, keeps the keys at full strength. */
+    const val THREAT_MEMORY_SEC = 8f
+    const val THREAT_SIGHT_TILES = 40f
     const val COACH_MS = 6000L
     const val WEAPON_NAME_MS = 3000L
     /** Where a tile ends and the figure of the body begins: the middle 60% of the screen stays clear. */
@@ -21,6 +25,9 @@ object HudRules {
 
     /** The HUD exists only while the raid can be played: the picture is up, and nobody has died or got out yet. */
     fun live(h: HudState) = h.ready && h.status == RaidStatus.IN_PROGRESS
+
+    /** The keys sink only when nothing is going on: not while bleeding, hit, shot at or watched. */
+    fun keysFade(idleMs: Long, h: HudState) = idleMs > KEYS_FADE_AFTER_MS && !h.threat && !h.bleeding
 
     fun staminaShown(h: HudState) = h.sprinting || h.breathless || h.stamina < STAMINA_FULL
 
@@ -59,4 +66,34 @@ object HudRules {
     }
 
     const val MAX_PIPS = 30
+
+    /** One mark on the exit strip. [x] is its centre; [count] is how many exits it stands for (more than one only at an edge). */
+    class StripMark(val exit: ExitMark, val x: Float, val atEdge: Boolean, val count: Int)
+
+    /**
+     * Where the exit marks go on a strip [width] wide with its middle at [cx]. The nearest exit is placed first, then open ones,
+     * then shut ones; a mark that would sit within [gap] of a placed one is pushed along its own side until it is clear (and
+     * dropped when the strip has no room left). Exits behind the edge of the view are one mark per side, with a count.
+     */
+    fun stripMarks(exits: List<ExitMark>, aim: Float, half: Float, cx: Float, span: Float, width: Float, gap: Float, edge: Float): List<StripMark> {
+        val order = exits.sortedWith(compareBy<ExitMark> { it !== nearestExit(exits) }.thenBy { !it.open }.thenBy { it.tiles })
+        val placed = ArrayList<StripMark>()
+        val lo = edge + gap / 2f
+        val hi = width - edge - gap / 2f
+        val sides = HashMap<Boolean, Int>()
+        for (e in order) {
+            val d = delta(e.bearing, aim)
+            if (abs(d) > half) { sides.merge(d > 0, 1, Int::plus); continue }
+            val dir = if (d >= 0f) 1f else -1f
+            var x = cx + (d / half) * span
+            while (x in lo..hi && placed.any { abs(it.x - x) < gap }) x += dir * gap
+            if (x in lo..hi) placed += StripMark(e, x, false, 1)
+        }
+        for (right in listOf(false, true)) {
+            val n = sides[right] ?: continue
+            val e = order.first { val d = delta(it.bearing, aim); abs(d) > half && (d > 0) == right }
+            placed += StripMark(e, if (right) width - edge - gap / 2f else edge + gap / 2f, true, n)
+        }
+        return placed
+    }
 }

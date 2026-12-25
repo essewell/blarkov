@@ -52,17 +52,27 @@ class Fields:
             d = d + (self.noise(self.X, self.Y, 2.0 / max(min(rx, ry), 0.15), 3, seed) - 0.5) * rough
         self.put(name, smooth(d, 1.0, 1.0 - soft) * strength, mode)
 
-    def dist_to_path(self, pts):
+    def dist_to_path(self, pts, reach=None):
+        """Distance in tiles to a polyline. With `reach`, pixels further than that from every segment only get a large number,
+        and each segment only touches the pixels near it, so a long path over a small window stays cheap."""
         best = np.full(self.X.shape, 1e9)
+        x0, y0 = self.win[0], self.win[1]
+        pad = 3.0 if reach is None else reach
         for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            i0, i1 = int((min(ax, bx) - pad - x0) * self.res), int((max(ax, bx) + pad - x0) * self.res) + 1
+            j0, j1 = int((min(ay, by) - pad - y0) * self.res), int((max(ay, by) + pad - y0) * self.res) + 1
+            i0, i1, j0, j1 = max(i0, 0), min(i1, self.w), max(j0, 0), min(j1, self.h)
+            if i0 >= i1 or j0 >= j1:
+                continue
+            X, Y = self.X[j0:j1, i0:i1], self.Y[j0:j1, i0:i1]
             dx, dy = bx - ax, by - ay
             L2 = max(dx * dx + dy * dy, 1e-9)
-            t = np.clip(((self.X - ax) * dx + (self.Y - ay) * dy) / L2, 0, 1)
-            best = np.minimum(best, np.hypot(self.X - ax - t * dx, self.Y - ay - t * dy))
+            t = np.clip(((X - ax) * dx + (Y - ay) * dy) / L2, 0, 1)
+            best[j0:j1, i0:i1] = np.minimum(best[j0:j1, i0:i1], np.hypot(X - ax - t * dx, Y - ay - t * dy))
         return best
 
     def line(self, name, pts, width, strength=1.0, soft=0.4, rough=0.0, seed=0, mode='max'):
-        d = self.dist_to_path(pts)
+        d = self.dist_to_path(pts, width * (1.0 + rough) + 0.5)
         if rough:
             d = d + (self.noise(self.X, self.Y, 6, 3, seed) - 0.5) * width * rough
         self.put(name, smooth(d, width / 2, width / 2 * (1 - soft)) * strength, mode)

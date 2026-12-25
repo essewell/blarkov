@@ -55,8 +55,10 @@ import androidx.compose.ui.geometry.Offset
 /** "Level 4. Out of Brackwater 11 times." Before the first raid there is nothing to count yet. */
 fun saveLine(p: Profile): String = when {
     p.raids == 0 -> "Nothing in the ledger yet."
-    p.raids == 1 -> "Level ${p.level}. Out of Brackwater once."
-    else -> "Level ${p.level}. Out of Brackwater ${p.raids} times."
+    // Going in is not coming out: only raids that ended well count.
+    p.survived == 0 -> "Level ${p.level}. Not out of Brackwater yet."
+    p.survived == 1 -> "Level ${p.level}. Out of Brackwater once."
+    else -> "Level ${p.level}. Out of Brackwater ${p.survived} times."
 }
 
 @Composable
@@ -94,7 +96,7 @@ fun TitleScreen(game: GameState, onPlay: () -> Unit, onSettings: () -> Unit, onC
                 if (game.cutShort) Box(Modifier.arrives()) {
                     PaperPlate(Modifier.width(300.dp), turn = -0.5f) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("The last raid was cut short. What you carried is lost.", style = Paper.Body)
+                            Text(if (game.cutShortReturned) "The last raid was cut short. Gravik fished your things out." else "The last raid was cut short. What you carried is lost.", style = Paper.Body)
                             EnamelButton("Understood", { game.cutShortSeen() }, Modifier.align(Alignment.End))
                         }
                     }

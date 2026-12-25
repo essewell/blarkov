@@ -64,20 +64,33 @@ def freight_box(at=(0, 0), rot=0, seed=0, w=5.0, h=2.0, height=2.6, **_):
 
 
 def hand_pump(at=(0, 0), rot=0, seed=0, **_):
-    """A fuel pump on a concrete island: pumps stand on 'crate' tiles in the map, so the island is the tile."""
+    """A fuel pump on a concrete island: pumps stand on 'crate' tiles in the map, so the island is the tile. No two alike:
+    one stands whole, one has been hit and leans with its hose dragged out across the slab, one has lost its glass and has a
+    bucket under a dropped nozzle."""
+    v = seed % 3
     base = mats.concrete(crack=0.5, stain=0.8, grime=0.6, wear=0.6, seed=seed, space='object')
-    paint = _paint('pump', 'oxide', 0.55, 0.65, 0.6, seed)
+    paint = _paint('pump', ('oxide', 'bottle', 'steel')[v], 0.55 + 0.1 * v, 0.65, 0.6, seed)
     body = _paint('pumpb', 'steel', 0.45, 0.5, 0.5, seed + 1)
     glass = mats.glass(dirt=0.8)
+    rubber = mats.rubber(wear=0.4 + 0.2 * v, grime=0.5)
+    top = [model.box((0.5, 0.34, 0.9), paint, (0, 0, 0.12), bevel=0.02), model.box((0.46, 0.30, 0.06), body, (0, 0, 1.02), bevel=0.012)]
+    if v != 2:
+        top.append(model.box((0.24, 0.02, 0.2), glass, (0, 0.17, 0.62), bevel=0.004))
+    top.append(model.tube([(0.0, 0, 0.9), (0.18, 0, 1.18), (0.36, 0, 1.12), (0.32, 0, 0.85) if v != 2 else (0.34, 0, 0.5)], 0.018, rubber, per=6))
     parts = [model.box((0.95, 0.95, 0.12), base, (0, 0, 0), bevel=0.03)]
-    parts.append(model.box((0.5, 0.34, 0.9), paint, (0, 0, 0.12), bevel=0.02))
-    parts.append(model.box((0.46, 0.30, 0.06), body, (0, 0, 1.02), bevel=0.012))
-    parts.append(model.box((0.24, 0.02, 0.2), glass, (0, 0.17, 0.62), bevel=0.004))
-    arm = model.tube([(0.0, 0, 0.9), (0.18, 0, 1.18), (0.36, 0, 1.12), (0.32, 0, 0.85)], 0.018, mats.rubber(wear=0.4), per=6)
-    hose = model.tube([(0.30, 0, 0.88), (0.45, 0.2, 0.5), (0.4, 0.32, 0.14), (0.15, 0.4, 0.13)], 0.022,
-                      mats.rubber(wear=0.6, grime=0.5), per=8)
-    nozzle = model.cylinder(0.025, 0.14, body, (0.15, 0.4, 0.13), 90, segments=10)
-    parts += [arm, hose, nozzle]
+    if v == 1:
+        parts.append(model.group(top, (0, 0, 0), (0, 9, 4)))
+        parts.append(model.tube([(0.30, 0, 0.88), (0.5, 0.25, 0.3), (0.62, 0.7, 0.13), (0.1, 0.9, 0.13), (-0.3, 0.6, 0.13)], 0.022, rubber, per=8))
+        parts.append(model.cylinder(0.025, 0.14, body, (-0.3, 0.6, 0.13), (0, 90, 70), segments=10))
+    elif v == 2:
+        parts += top
+        parts.append(model.tube([(0.34, 0, 0.5), (0.42, 0.15, 0.3), (0.5, 0.3, 0.14)], 0.022, rubber, per=8))
+        parts.append(model.cylinder(0.025, 0.14, body, (0.5, 0.3, 0.14), 40, segments=10))
+        parts.append(model.cylinder(0.14, 0.3, _paint('bucket', 'steel', 0.7, 0.7, 0.6, seed + 2), (0.55, 0.38, 0.12), segments=18))
+    else:
+        parts += top
+        parts.append(model.tube([(0.30, 0, 0.88), (0.45, 0.2, 0.5), (0.4, 0.32, 0.14), (0.15, 0.4, 0.13)], 0.022, mats.rubber(wear=0.6, grime=0.5), per=8))
+        parts.append(model.cylinder(0.025, 0.14, body, (0.15, 0.4, 0.13), 90, segments=10))
     return model.group(parts, (*at, 0), rot)
 
 
@@ -88,17 +101,22 @@ def bollard(at=(0, 0), rot=0, seed=0, **_):
     return model.group([body], (*at, 0), rot)
 
 
-def lamp_post(at=(0, 0), rot=0, seed=0, **_):
-    """Seen from above it is a pole, a cast-iron foot and the lamp head leaning out over the forecourt."""
+def lamp_post(at=(0, 0), rot=0, seed=0, lit=False, **_):
+    """Seen from above: a pole leaning 10 to 20 degrees away from the foot and a wide hooded shade at the top, the one big
+    part, with its lamp under it. Local +y is the way the head leans."""
+    rng = np.random.default_rng(seed)
     iron = _paint('lamp', 'bottle', 0.45, 0.6, 0.5, seed)
-    pole = model.cylinder(0.05, 3.6, iron, (0, 0, 0.0), segments=16)
-    foot = model.cylinder(0.14, 0.3, iron, (0, 0, 0), segments=16)
-    arm = model.tube([(0, 0, 3.55), (0, 0.15, 3.7), (0, 0.55, 3.7)], 0.03, iron, per=6)
-    glass = mats.glass(dirt=0.3)
-    head = model.box((0.26, 0.26, 0.05), iron, (0, 0.62, 3.7), bevel=0.01)
-    lamp = model.box((0.18, 0.18, 0.06), mats.custom('lampglow', lambda g: Surf(shade(PAL['lamp'], 0.9), 0.0, 0.4, emit=0.0),
-                                                   space='object'), (0, 0.62, 3.67), bevel=0.01)
-    return model.group([pole, foot, arm, head, lamp], (*at, 0), rot)
+    lean = math.radians(rng.uniform(10, 20))
+    top = (rng.normal(0, 0.06), 3.5 * math.sin(lean))
+    z = 3.5 * math.cos(lean)
+    pole = model.tube([(0, 0, 0.0), (top[0] * 0.3, top[1] * 0.3, z * 0.3), (top[0] * 0.65, top[1] * 0.65, z * 0.65), (*top, z)], 0.055, iron, sides=10, per=6)
+    foot = model.cylinder(0.16, 0.34, iron, (0, 0, 0), segments=16)
+    reach = (top[0], top[1] + 0.45, z + 0.1)
+    arm = model.tube([(*top, z - 0.05), (top[0], top[1] + 0.2, z + 0.12), reach], 0.035, iron, sides=8, per=6)
+    hood = model.lathe([(0.0, 0.0), (0.34, -0.09), (0.43, -0.09), (0.4, -0.05), (0.12, 0.1), (0.0, 0.1)], iron, reach, segments=24, smooth=60)
+    glow = mats.custom('lampglow', lambda g: Surf(shade(PAL['lamp'], 1.1 if lit else 0.9), 0.0, 0.4, emit=0.0), space='object')
+    lamp = model.cylinder(0.12, 0.06, glow, (reach[0], reach[1], reach[2] - 0.15), bevel=0.01, segments=16)
+    return model.group([pole, foot, arm, hood, lamp], (*at, 0), rot)
 
 
 def rope_coil(at=(0, 0), rot=0, seed=0, **_):

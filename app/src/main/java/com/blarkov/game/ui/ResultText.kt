@@ -70,7 +70,8 @@ object ResultText {
     /** The label and figure pairs under the stamp. */
     fun rows(d: ResultData): List<Pair<String, String>> = buildList {
         if (lost(d.result)) {
-            add("Lost" to Words.marks(d.result.lostValue))
+            // Gravik fishes the gear out the first time, so "Lost" alone would contradict the slip under it.
+            add((if (d.result.gearReturned) "Lost, and brought back" else "Lost") to Words.marks(d.result.lostValue))
             add("Came home in the lockbox" to Words.marks(d.result.lockboxValue))
         } else {
             add("Brought out" to Words.marks(d.broughtOut))
@@ -92,6 +93,7 @@ object ResultText {
     /** The one line on why a short raid pays less. */
     const val EARLY_NOTE = "You were out before the tide turned. You keep what you carry, but it pays less."
     const val FIRST_LOSS = Words.GEAR_RETURNED
+    const val EMPTY_LOCKBOX = "The lockbox was empty."
 
     /** The part of the body for the figure, from the words the core puts on a hit. */
     fun part(label: String): Part? = Part.values().firstOrNull { it.label == label }

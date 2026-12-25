@@ -8,8 +8,13 @@ import com.blarkov.game.core.Words
 
 /** What the cottage's stations say about themselves, and what is still missing to build the next level. No Compose here. */
 object Stations {
+    /** At most this many places are named under a part you are short of. */
+    const val FOUND_SHOWN = 3
+
     /** One line of the cost tray: "Bolts  2 of 4". [have] is what you hold, [need] what it takes; short when have < need. */
-    data class CostRow(val label: String, val have: Long, val need: Long, val marks: Boolean) {
+    data class CostRow(val label: String, val have: Long, val need: Long, val marks: Boolean, val def: com.blarkov.game.core.ItemDef? = null) {
+        /** Where to look for a part you are short of: the box kinds, then the places that add it. Empty for marks. */
+        val foundIn: String get() = def?.let { d -> com.blarkov.game.core.Spawner.foundIn(d).take(FOUND_SHOWN).joinToString(", ") }.orEmpty()
         val short get() = have < need
         val text get() = if (marks) marksText(need) else "$have of $need"
     }
@@ -17,19 +22,19 @@ object Stations {
     fun costRows(p: Profile, s: Station): List<CostRow> {
         val c = p.hideout.nextCost(s) ?: return emptyList()
         return listOf(CostRow("Marks", p.roubles, c.marks.toLong(), true)) +
-            c.items.map { (d, n) -> CostRow(d.name, p.stash.count(d).toLong(), n.toLong(), false) }
+            c.items.map { (d, n) -> CostRow(d.name, p.stash.count(d).toLong(), n.toLong(), false, d) }
     }
 
     fun canBuild(p: Profile, s: Station): Boolean = p.hideout.nextCost(s) != null && costRows(p, s).none { it.short }
 
     /** The words on the build key when it cannot be pressed: "Needs 2 more Bolts" or "Needs 1,200 mk more". */
     fun missing(p: Profile, s: Station): String? {
-        val c = p.hideout.nextCost(s) ?: return null
+        if (p.hideout.nextCost(s) == null) return null
         val rows = costRows(p, s).filter { it.short }
         if (rows.isEmpty()) return null
         val first = rows.first()
         return if (first.marks) "Needs ${marksText(first.need - first.have)} more"
-        else "Needs ${first.need - first.have} more ${c.items.first { it.first.name == first.label }.first.short}"
+        else "Needs ${first.need - first.have} more ${first.label}"
     }
 
     fun buildLabel(p: Profile, s: Station): String = "Build, ${Words.marks(p.hideout.nextCost(s)?.marks ?: 0)}"
