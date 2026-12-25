@@ -365,10 +365,13 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         // The Lockkeeper walks with a lantern, drawn where his torso picture says (`lamp`): a warm, swaying light that is on at any hour, so you see him come before you see him.
         for (i in 0 until world.actors.size) {
             val a = world.actors[i]
-            if (a.faction != Faction.KEEPER || !a.alive) continue
+            if (!a.isBoss) continue
             val v = scene.actors.of(a)
+            // Put out over half a second, not in one frame, when he dies.
+            val fade = if (a.alive) 1f else (1f - v.deadFor / LAMP_FADE_SEC).coerceIn(0f, 1f)
+            if (fade <= 0f) continue
             val sway = 1f + 0.12f * sin(time * 5.3f + a.id) * sin(time * 3.1f)
-            addLight(v.lampX, v.lampY, 0.7f, 8.5f, 1f, 0.68f, 0.30f, 1.4f * sway)
+            addLight(v.lampX, v.lampY, 0.7f, 8.5f, 1f, 0.68f, 0.30f, 1.4f * sway * fade)
         }
         // shortcut: lamps are taken in map order up to the limit. Sort by distance if a view ever holds more than 12.
         val lamps = scene.lamps(world.mood)
@@ -482,7 +485,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         for (d in scene.doors) if (inView(d.hingeX, d.hingeY, 1.5f)) sprites.draw(if (d.door.locked) doorLocked else if (d.door.lockId != null) doorSteel else doorWood, d.hingeX, d.hingeY, cos(d.angle), sin(d.angle))
         for (i in 0 until world.actors.size) {
             val v = scene.actors.of(world.actors[i])
-            if (!v.actor.alive && inView(v.x, v.y, 2f) && v.seen > 0f) { sprites.opacity = v.seen; people.drawBody(v, sprites) }
+            if (!v.actor.alive && inView(v.x, v.y, 2f) && (v.seen > 0f || v.foundDead)) { sprites.opacity = if (v.foundDead) 1f else v.seen; people.drawBody(v, sprites) }
         }
         sprites.opacity = 1f
         sprites.flush()
@@ -530,7 +533,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             val shown = scene.roofShown[i]; val r = map.roofs[i]
             // Over you the roof opens a soft round hole, and what is left of it hangs as a faint ghost: the place never goes bare.
             val eased = shown * shown * (3f - 2f * shown)
-            chunkShader.set("uHole", holeX, holeY, ROOF_HOLE_R, 1f - eased)
+            val hx = scene.roofHoleX[i]
+            if (hx.isNaN()) chunkShader.set("uHole", holeX, holeY, ROOF_HOLE_R, 1f - eased) else chunkShader.set("uHole", hx, scene.roofHoleY[i], ROOF_HOLE_R, 1f - eased)
             val x0 = r.x - EAVES; val y0 = r.y - EAVES; val x1 = r.x + r.w + EAVES; val y1 = r.y + r.h + EAVES
             if (x1 < left || x0 > left + viewW || y1 < top || y0 > top + viewH) continue
             for (cy in floor(y0 / t).toInt()..floor(y1 / t).toInt()) for (cx in floor(x0 / t).toInt()..floor(x1 / t).toInt()) {
@@ -669,9 +673,10 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         // Contact shade under people.
         for (i in 0 until world.actors.size) {
             val v = scene.actors.of(world.actors[i])
-            if (v.seen > 0f && inView(v.x, v.y, 1f)) {
+            val shown = if (v.foundDead) 1f else v.seen
+            if (shown > 0f && inView(v.x, v.y, 1f)) {
                 val alive = v.actor.alive; val slide = (v.deadFor * 3f).coerceIn(0f, 1f)
-                quads.add(if (alive) v.x else v.chestX(slide), if (alive) v.y else v.chestY(slide), if (alive) 0.8f else 0.95f, 0.85f * v.seen, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+                quads.add(if (alive) v.x else v.chestX(slide), if (alive) v.y else v.chestY(slide), if (alive) CONTACT_HALF else CONTACT_HALF_DEAD, CONTACT_SHADE * shown, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
             }
         }
         blobShader.use(); view(blobShader); quads.draw()
@@ -845,6 +850,13 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         e.tracers.each { i ->
             if (t[i] > 0f) {
                 val dx = t[i + 3] - t[i + 1]; val dy = t[i + 4] - t[i + 2]; val left = t[i] / Effects.TRACER_SEC
+                if (t[i + 5] > 0.5f) {
+                    // A pellet is a short streak running along its line, not the whole line at once.
+                    val len = hypotF(dx, dy); val head = len * (1f - left); val tail = max(0f, head - PELLET_LEN)
+                    val mid = (head + tail) / 2f / max(len, 0.001f)
+                    over(t[i + 1] + dx * mid, t[i + 2] + dy * mid, atan2(dy, dx), (head - tail) / 2f + 0.03f, 0.03f, STREAK, 0f, 1f, 0.70f, 0.32f, 0.8f * min(1f, left * 3f))
+                    return@each
+                }
                 over((t[i + 1] + t[i + 3]) / 2, (t[i + 2] + t[i + 4]) / 2, atan2(dy, dx), hypotF(dx, dy) / 2 + 0.05f, 0.045f, STREAK, 0f, 1f, 0.70f, 0.32f, 0.85f * left * left)
             }
         }
@@ -852,7 +864,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         e.flashes.each { i ->
             if (f[i] > 0f) {
                 val k = f[i] / Effects.FLASH_SEC; val s = f[i + 4] * (0.75f + 0.25f * k)
-                over(f[i + 1] + cos(f[i + 3]) * 0.55f * s, f[i + 2] + sin(f[i + 3]) * 0.55f * s, f[i + 3], 0.68f * s, 0.42f * s, FLASH, f[i + 5] * 40f, 1f, 1f, 1f, k)
+                val len = f[i + 6]; val wid = f[i + 7]
+                over(f[i + 1] + cos(f[i + 3]) * 0.55f * s * len, f[i + 2] + sin(f[i + 3]) * 0.55f * s * len, f[i + 3], 0.68f * s * len, 0.42f * s * wid, FLASH, f[i + 5] * 40f, 1f, 1f, 1f, k)
             }
         }
         if (world.player.alive) reticle(world, aiming)
@@ -903,17 +916,20 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         scene.ripples.each { dir, strength, kind, age ->
             val dx = cos(dir); val dy = sin(dir)
             var k = Float.MAX_VALUE
-            if (dx > 0.001f) k = min(k, (left + viewW - EDGE_IN - v.x) / dx) else if (dx < -0.001f) k = min(k, (left + EDGE_IN - v.x) / dx)
-            if (dy > 0.001f) k = min(k, (top + viewH - EDGE_IN - v.y) / dy) else if (dy < -0.001f) k = min(k, (top + EDGE_IN - v.y) / dy)
+            if (dx > 0.001f) k = min(k, (left + viewW - EDGE_PRESS - v.x) / dx) else if (dx < -0.001f) k = min(k, (left + EDGE_PRESS - v.x) / dx)
+            if (dy > 0.001f) k = min(k, (top + viewH - EDGE_PRESS - v.y) / dy) else if (dy < -0.001f) k = min(k, (top + EDGE_PRESS - v.y) / dy)
             val life = age / Tuning.RIPPLE_LIFE_SEC
             val fade = (1f - life) * min(1f, age * 14f)
-            val big = when (kind) { RippleKind.SHOT -> 1.15f; RippleKind.BELL -> 1.4f; RippleKind.BARK -> 0.85f; else -> 0.7f }
+            val long = when (kind) { RippleKind.SHOT -> 0.9f; RippleKind.BELL -> 1.3f; RippleKind.BARK -> 0.7f; else -> 0.55f }
             val (r, g, b) = when (kind) {
                 RippleKind.SHOT -> EDGE_SHOT; RippleKind.BELL -> EDGE_BELL; RippleKind.BARK -> EDGE_BARK; else -> EDGE_CHALK
             }
+            // A flat bar pressed to the screen edge, its middle pushed out toward the sound; louder is thicker.
             val x = v.x + dx * k; val y = v.y + dy * k
-            over(x, y, 0f, big, big, Effects.EDGE_RIPPLE, 0f, r, g, b, 0.55f * strength * fade, life)
-            if (kind == RippleKind.SHOT || kind == RippleKind.BELL) over(x, y, 0f, big, big, Effects.EDGE_RIPPLE, 0f, r, g, b, 0.35f * strength * fade, (life * 0.7f).coerceAtMost(0.99f))
+            val along = atan2(dy, dx) + PI_F / 2f
+            val thick = 0.04f + 0.06f * strength.coerceIn(0f, 1.3f)
+            over(x, y, along, long * (0.85f + 0.3f * life), thick, BAR, 0f, r, g, b, 0.7f * min(1f, strength) * fade)
+            over(x + dx * thick, y + dy * thick, along, long * 0.45f, thick * 1.1f, BAR, 0f, r, g, b, 0.6f * min(1f, strength) * fade)
         }
     }
 
@@ -931,7 +947,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     /** The same random number for a tile every time. */
     private fun scatter(n: Int): Float = ((n * 73856093 xor (n * 19349663 ushr 5)) and 0xffff) / 65536f
 
-    private companion object {
+    companion object {
         // Match art/preview.py, so the game looks like the previews the art was judged by.
         const val SKY_GAIN = 2.6f
         const val DEAD_HEIGHT = 0.3f
@@ -968,6 +984,12 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val ROOF_HOLE_R = 5.5f
         const val ROOF_PARALLAX = 0.012f
         const val EAVES = 0.4f
+        const val LAMP_FADE_SEC = 0.5f
+        /** The soft shade under a person, as half size in tiles and strength; a body, drawn smaller, has a smaller one. */
+        const val CONTACT_HALF = 0.9f
+        const val CONTACT_HALF_DEAD = 0.82f
+        const val CONTACT_SHADE = 1f
+        const val EDGE_PRESS = 0.35f
         /** The roof shades everything below this. Just under the wall tops, which stay in the sun. */
         const val ROOF_SHADE = 2.8f
         const val ROOM_IN = 0.5f
@@ -979,7 +1001,9 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val RETICLE_DISTANCE = 5f
         const val EDGE_IN = 0.9f
         const val NEAR_LEN = 2.4f
-        val EDGE_SHOT = Triple(1f, 0.72f, 0.38f)
+        const val PELLET_LEN = 0.9f
+        /** Not Lamp orange: warm means somebody is there and can be seen; this is only a sound. */
+        val EDGE_SHOT = Triple(CHALK_R, CHALK_G, CHALK_B)
         val EDGE_BELL = Triple(0.98f, 0.88f, 0.52f)
         val EDGE_BARK = Triple(0.74f, 0.84f, 0.92f)
         val EDGE_CHALK = Triple(CHALK_R, CHALK_G, CHALK_B)

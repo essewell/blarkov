@@ -39,6 +39,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 ## Working on this PC
 
 - Builds and renders go through `tools/heavy.sh`. Finished work lands with `tools/land.sh`.
+- The test phone's emulator grows with use: after 14 hours it held 15 GB, filled WSL's memory and froze. Whoever coordinates restarts it about every 6 hours or when it passes 9 GB (`ps -o rss` on qemu): only between jobs, holding its lock. Last start: 07:45 on 25 December.
 - Test phone: `tools/emu.sh boot` inside Ubuntu-24.04 WSL.
 
 ## Waits for Emmett

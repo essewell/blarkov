@@ -18,9 +18,12 @@ class RaidScene(val map: GameMap) {
     val water = WaterField(map)
     val camera = Camera()
     val actors = ActorViews()
-    val effects = Effects(grid).also { it.setEaves(map) }
+    val effects = Effects(grid, map::surfaceAt).also { it.setEaves(map) }
     val doors = map.doors.values.map { DoorView(it) }.toTypedArray()
     val roofShown = FloatArray(map.roofs.size) { 1f }
+    /** Where each roof opens when it opens for someone other than the player; NaN when it opens over the player. */
+    val roofHoleX = FloatArray(map.roofs.size) { Float.NaN }
+    val roofHoleY = FloatArray(map.roofs.size) { Float.NaN }
     val blackouts = Blackouts()
     /** What the player hears and cannot see, as pulses at the screen edge. */
     val ripples = RippleTracker()
@@ -80,9 +83,23 @@ class RaidScene(val map: GameMap) {
         val under = map.indoors(p.x, p.y) || inDoorway(p.x, p.y)
         for (i in roofShown.indices) {
             val r = map.roofs[i]
-            val inside = under && p.x > r.x - UNDER_EAVES && p.x < r.x + r.w + UNDER_EAVES && p.y > r.y - UNDER_EAVES && p.y < r.y + r.h + UNDER_EAVES
+            val mine = under && p.x > r.x - UNDER_EAVES && p.x < r.x + r.w + UNDER_EAVES && p.y > r.y - UNDER_EAVES && p.y < r.y + r.h + UNDER_EAVES
+            val other = if (mine) null else seenInside(w, r)
+            // Where the roof opens: over the player, or over the man who is seen inside.
+            roofHoleX[i] = other?.x ?: Float.NaN; roofHoleY[i] = other?.y ?: Float.NaN
+            val inside = mine || other != null
             roofShown[i] = (roofShown[i] + (if (inside) -dt else dt) * ROOF_RATE).coerceIn(0f, 1f)
         }
+    }
+
+    /** A person the player can see, deep inside the roof: the roof lifts, so he is not drawn standing on it. Only the strip at the eaves is [WorldRenderer]'s covered-people case. */
+    private fun seenInside(w: World, r: com.blarkov.game.core.Roof): com.blarkov.game.core.Actor? {
+        for (i in 0 until w.actors.size) {
+            val a = w.actors[i]
+            if (!a.alive || a.isPlayer) continue
+            if (actors.of(a).seen > SEEN_INSIDE && deepInside(a.x, a.y, r.x.toFloat(), r.y.toFloat(), (r.x + r.w).toFloat(), (r.y + r.h).toFloat())) return a
+        }
+        return null
     }
 
     /** At an open door the roof already lifts, so you see the room before you step in. */
@@ -109,6 +126,10 @@ class RaidScene(val map: GameMap) {
         private const val SWING_RAD = 1.75f
         private const val SWING_RATE = 4.5f
         private const val UNDER_EAVES = 1.2f
+        private const val SEEN_INSIDE = 0.5f
+        /** More than the eaves and half a tile in from the wall: far enough that the roof, not the strip at its edge, is over him. */
+        const val DEEP_IN = WorldRenderer.EAVES + 0.5f
+        fun deepInside(x: Float, y: Float, x0: Float, y0: Float, x1: Float, y1: Float) = x > x0 + DEEP_IN && x < x1 - DEEP_IN && y > y0 + DEEP_IN && y < y1 - DEEP_IN
         private const val DOORWAY = 1.3f
         private const val ROOF_RATE = 3.5f
         private const val SPRINT_ZOOM_SPEED = 3.6f
