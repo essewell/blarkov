@@ -92,6 +92,9 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     private var time = 0f
     private var shownFor = 0f
     private var frameDt = 0f
+    private var holeX = 0f
+    private var windStrength = 0f
+    private var holeY = 0f
     private var waited = 0
     private val sky = FloatArray(3)
     private val key = FloatArray(3)
@@ -150,6 +153,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     /** Draws one frame to the current window surface. */
     fun draw(world: World, aiming: Boolean, dt: Float) {
         time += dt; frameDt = dt
+        holeX = world.player.x; holeY = world.player.y; windStrength = Wind.strength(world.mood)
         val cam = scene.camera
         viewH = cam.tiles; viewW = cam.tiles * w / h
         left = cam.x - viewW / 2f; top = cam.y - viewH / 2f
@@ -166,7 +170,9 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             glClearColor(BLACK_R, BLACK_G, BLACK_B, 1f); glClear(GL_COLOR_BUFFER_BIT)
             return
         }
+        val before = shownFor
         shownFor += dt
+        if (before < FADE_IN_SEC + 1f && shownFor >= FADE_IN_SEC + 1f) Log.i(GL_TAG, "faded in")
         pass(RAYS); castSight(world); gatherLights(world); castLamps()
         pass(SURFACE); drawSurface(world)
         pass(MASK); drawMask(world)
@@ -347,12 +353,14 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         val t = MapChunks.TILES
         for (i in scene.roofShown.indices) {
             val shown = scene.roofShown[i]; val r = map.roofs[i]
-            if (shown <= 0f) continue
+            // Over you the roof opens a soft round hole, and what is left of it hangs as a faint ghost: the place never goes bare.
+            val eased = shown * shown * (3f - 2f * shown)
+            chunkShader.set("uHole", holeX, holeY, ROOF_HOLE_R, 1f - eased)
             val x0 = r.x - EAVES; val y0 = r.y - EAVES; val x1 = r.x + r.w + EAVES; val y1 = r.y + r.h + EAVES
             if (x1 < left || x0 > left + viewW || y1 < top || y0 > top + viewH) continue
             for (cy in floor(y0 / t).toInt()..floor(y1 / t).toInt()) for (cx in floor(x0 / t).toInt()..floor(x1 / t).toInt()) {
                 val c = chunks.roof(cx, cy) ?: continue
-                piece(c, max(x0, cx * t.toFloat()), max(y0, cy * t.toFloat()), min(x1, (cx + 1) * t.toFloat()), min(y1, (cy + 1) * t.toFloat()), shown * shown * (3f - 2f * shown), true)
+                piece(c, max(x0, cx * t.toFloat()), max(y0, cy * t.toFloat()), min(x1, (cx + 1) * t.toFloat()), min(y1, (cy + 1) * t.toFloat()), 1f, true)
             }
         }
     }
@@ -365,10 +373,16 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             // Leaves thin out over the player, and stir in the wind.
             val d = hypotF(x - px, y - py)
             sprites.opacity = 0.32f + 0.68f * ((d - clear * 0.6f) / (clear * 0.7f)).coerceIn(0f, 1f)
-            val a = r * 6.28f + sin(time * (0.9f + r * 0.5f) + x) * 0.03f
+            // A gust crosses the map downwind, so neighbouring crowns lean one after another; each also flutters on its own.
+            val gust = Wind.gust(time - (x * Wind.DIR_X + y * Wind.DIR_Y) * 0.35f)
+            val push = windStrength * (0.25f + 0.75f * gust)
+            val flutter = sin(time * (1.7f + r) + x * 3.1f + y * 1.7f) * (0.015f + 0.03f * windStrength)
+            val a = r * 6.28f + sin(time * (0.9f + r * 0.5f) + x) * (0.015f + 0.05f * push)
             sprites.draw(
-                art[(r * 97f).toInt() % art.size], x + (x - scene.camera.x) * parallax + sin(time * 1.1f + y) * 0.02f, y + (y - scene.camera.y) * parallax,
-                cos(a), sin(a), 0.88f + 0.24f * ((r * 7.13f) % 1f), height, tint = 0.9f + 0.2f * ((r * 3.7f) % 1f),
+                art[(r * 97f).toInt() % art.size],
+                x + (x - scene.camera.x) * parallax + Wind.DIR_X * push * 0.11f + flutter,
+                y + (y - scene.camera.y) * parallax + Wind.DIR_Y * push * 0.11f + flutter * 0.6f,
+                cos(a), sin(a), 0.88f + 0.24f * ((r * 7.13f) % 1f) * (1f + 0.04f * push), height, tint = 0.9f + 0.2f * ((r * 3.7f) % 1f),
             )
         }
     }
@@ -662,6 +676,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val BUSH_HEIGHT = 0.8f
         const val CROWN_PARALLAX = 0.022f
         const val ROOF_HEIGHT = 3.4f
+        const val ROOF_HOLE_R = 5.5f
         const val ROOF_PARALLAX = 0.012f
         const val EAVES = 0.4f
         /** The roof shades everything below this. Just under the wall tops, which stay in the sun. */

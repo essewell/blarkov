@@ -47,11 +47,14 @@ class WaterField(private val map: GameMap) {
             water[o + 3] = (depth[i] * 255f).toInt().coerceIn(0, 255).toByte()
         }
         val near = blur(wet, NEAR_WATER_TILES * PX)
+        val moves = FloatArray(n)
         for (i in 0 until n) {
             val land = when (map[i % texW / PX, i / texW / PX]) { Tile.GRASS, Tile.DIRT, Tile.GRAVEL -> true; else -> false }
-            val reeds = smooth(0.02f, 0.25f, near[i])
-            sway[i * 4] = if (land) ((GRASS_SWAY + (1f - GRASS_SWAY) * reeds) * 255f).toInt().toByte() else 0
+            if (land) moves[i] = GRASS_SWAY + (1f - GRASS_SWAY) * smooth(0.02f, 0.25f, near[i])
         }
+        // Soft edges: the picture slides under the wind, and a hard edge would tear it against a road next door.
+        val soft = blur(moves, PX)
+        for (i in 0 until n) sway[i * 4] = (soft[i] * 255f).toInt().coerceIn(0, 255).toByte()
     }
 
     /** 1 deep water, [SHALLOW] for a wade, 0 dry. */

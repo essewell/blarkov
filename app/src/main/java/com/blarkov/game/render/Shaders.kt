@@ -65,6 +65,7 @@ in vec2 vUv; in vec2 vWorld; flat in vec4 vP;
 uniform sampler2D uAlbedo, uSurface, uMap, uNoise, uWater, uSway;
 uniform vec2 uMapSize;
 uniform vec4 uWind;      // strength, direction x, direction y, gust of this moment
+uniform vec4 uHole;      // roof only: where the player is, how far the hole reaches, how far the roof is faded
 uniform float uTime, uRain, uMissing;
 $SURFACE_OUT
 $RIPPLES
@@ -138,7 +139,12 @@ void main() {
     n *= 1.0 - 0.55 * pool * take;
     n += drops(vWorld, uTime) * 0.32 * take * smoothstep(0.42, 0.7, gloss);
   }
-  surface(albedo, n, gloss, 0.0, height, 0.0, vP.x * (roof ? al.a : 1.0));
+  float see = vP.x;
+  if (roof) {
+    float near = smoothstep(uHole.z * 0.3, uHole.z, distance(vWorld, uHole.xy));
+    see *= al.a * mix(1.0, mix(0.03, 0.20, near), uHole.w);
+  }
+  surface(albedo, n, gloss, 0.0, height, 0.0, see);
 }
 """
 
