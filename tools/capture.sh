@@ -31,7 +31,7 @@ scene_spec() {
     result_early) ARGS=(--es scene result --es result early --ei seed 7) ;;
     result_lost)  ARGS=(--es scene result --es result lost --ei seed 7) ;;
     result_left)  ARGS=(--es scene result --es result left --ei seed 7) ;;
-    first_raid)   KIND=raid; EXTRA=2;  ARGS=(--es scene raid --es mood lowtide --ei seed 7 --ez god true) ;;
+    first_raid)   KIND=raid; EXTRA=0;  ARGS=(--es scene raid --es mood lowtide --ei seed 7 --ez god true) ;;
     fight)        KIND=raid; EXTRA=10; ARGS=(--es scene raid --es mood lowtide --ei seed 7 --ez god true --ez auto true) ;;
     loot)         KIND=raid; EXTRA=2;  ARGS=(--es scene loot --es mood lowtide --ei seed 7 --ez god true) ;;
     night)        KIND=raid; EXTRA=2;  ARGS=(--es scene raid --es mood deadwater --ei seed 7 --ez god true) ;;
