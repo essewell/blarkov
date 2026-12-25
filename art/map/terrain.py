@@ -68,14 +68,14 @@ class Ground:
 
     # water ---------------------------------------------------------------------------------------------------------------
     def _water(self):
-        """The renderer paints water from the tile map, blurred (render/MapField.kt, 5 texels at 16 per tile, twice), and tints
-        the baked picture with it. Everything here uses that same mask, so the bank we draw sits where the water will be, and
+        """The renderer paints water from the tile map looked up through a gentle warp and rounded off (render/MapField.kt, same
+        formula as md.water_mask), and tints the baked picture with it. Everything here uses that same mask, so the bank we draw sits where the water will be, and
         what the baked picture holds is the bed, the current and the shore, which the renderer leaves alone."""
         m, F, win = self.m, self.F, self.win
         ix = np.clip(np.floor(F.X).astype(int), 0, m.w - 1)
         iy = np.clip(np.floor(F.Y).astype(int), 0, m.h - 1)
-        wt = m.water_tile[iy, ix]
-        rt = md.box_blur(wt.astype(np.float32), round(5 / 16 * RES), 2)
+        rt = md.water_mask(m.water_tile, F.X, F.Y, RES)
+        mv = md.box_blur(m.moving_tile[iy, ix].astype(np.float32), round(5 / 16 * RES), 2)       # 1 in the river's current, 0 in ponds and ditches
         under = np.zeros_like(rt)
         x0, y0 = win[0], win[1]
         for b in m.bridges():
@@ -120,7 +120,8 @@ class Ground:
         foam = smooth(noise(u * 0.22, v, 5.5, 4, self.seed + 92), 0.58, 0.78) * shore
         foam = foam * (0.2 + 0.8 * smooth(cur, 0.45, 0.8))                  # foam only where the water moves
         foam = np.maximum(foam, smooth(cur, 0.8, 0.95) * 0.25 * smooth(rt, 0.5, 0.9))
-        F.put('foam', foam * smooth(rt, 0.15, 0.5))
+        F.put('foam', foam * smooth(rt, 0.15, 0.5) * smooth(mv, 0.4, 0.9))   # standing water gets none
+        F.put('still', (1.0 - smooth(mv, 0.3, 0.8)) * smooth(rt, 0.3, 0.7))
         # the bank: a damp band of wet mud, the tide line of wrack, lobes of silt rippled in the shape of the shore
         F.put('wetbank', bank * (1 - smooth(self.dw, 0.05, 1.0 + 1.2 * nz2)))
         td = self.dw + (noise(F.X, F.Y, 2.2, 3, self.seed + 84) - 0.5) * 0.7
@@ -136,7 +137,8 @@ class Ground:
         gy, gx = np.gradient(sd)
         facing = (-gx - gy) / (np.hypot(gx, gy) * 1.414 + 1e-6)
         F.put('undercut', smooth(facing, 0.15, 0.75) * (1 - smooth(np.abs(sd), 0.15, 0.55)))
-        F.put('mudlip', bank * (1 - smooth(self.dw + (nz2 - 0.5) * 0.3, 0.12, 0.55)))
+        tongue = 0.3 + 0.7 * smooth(noise(F.X, F.Y, 1.2, 3, self.seed + 88), 0.32, 0.6)                   # silt tongues and reeds break the lip
+        F.put('mudlip', bank * (1 - smooth(self.dw + (nz2 - 0.5) * 0.45, 0.1, 0.5)) * tongue)
         F.put('overhang', bank * smooth(self.dw + (nz2 - 0.5) * 0.4, 0.4, 0.7) * (1 - smooth(self.dw, 0.9, 1.4)))
 
     def _trails(self):
@@ -209,10 +211,15 @@ class Ground:
         self._grass_tone()
         self._rails()
         # puddles stand where it is not grass, not indoors, and the ground is low
-        low = noise(F.X, F.Y, 0.42, 3, self.seed + 21) + rut * 0.22 + noise(F.X, F.Y, 2.2, 2, self.seed + 22) * 0.12
+        # Few and large: broad low ground, pulled into ruts and slab joints, with anything narrower than 0.4 tile opened away.
+        joint = np.maximum(smooth(np.abs(((F.X + 0.0) / 3.0) % 1.0 - 0.5), 0.47, 0.495), smooth(np.abs(((F.Y + 0.0) / 3.0) % 1.0 - 0.5), 0.47, 0.495))
+        low = noise(F.X, F.Y, 0.25, 3, self.seed + 21) + rut * 0.3 + joint * 0.06 * smooth(noise(F.X, F.Y, 0.5, 2, self.seed + 23), 0.5, 0.7) \
+            + noise(F.X, F.Y, 1.3, 2, self.seed + 22) * 0.06
         outdoor = 1.0 - self.indoor
         hard = np.clip(1.0 - self.cls['grass'] * 1.2, 0, 1) * (1 - self.cls['water'])
-        F.put('puddle', np.maximum(smooth(low, 0.82, 0.88) * outdoor * hard, self.pot_water))
+        raw = smooth(low, 0.85, 0.9) * outdoor * hard
+        open_ = smooth(md.box_blur(raw.astype(np.float32), round(0.2 * RES), 2), 0.4, 0.6)
+        F.put('puddle', np.maximum(open_ * raw, self.pot_water))
         # leaf litter and dark earth under trees and bushes
         for ty in range(max(0, int(y0) - 1), min(m.h, int(y1) + 2)):
             for tx in range(max(0, int(x0) - 1), min(m.w, int(x1) + 2)):
@@ -281,12 +288,15 @@ class Ground:
     def _grass_tone(self):
         """Long tussock and short mown patches, dead straw, lush green where it is wet: fields the blades and the soil colour share."""
         F, m = self.F, self.m
-        tuss = noise(F.X, F.Y, 0.55, 3, self.seed + 95)
-        mow = smooth(noise(F.X, F.Y, 0.35, 2, self.seed + 96), 0.55, 0.7) * (1 - smooth(self.dw, 1.0, 3.5))        # mown flat, but never at the water
-        near_wall = np.zeros_like(F.X)
-        F.put('lush', smooth(noise(F.X, F.Y, 0.7, 3, self.seed + 97), 0.45, 0.7) * 0.6 + (1 - smooth(self.dw, 0.5, 2.5)) * 0.7)
-        F.put('dead', smooth(noise(F.X, F.Y, 0.9, 3, self.seed + 98), 0.58, 0.76) * (1 - smooth(self.dw, 0.2, 2.0)))
-        F.put('length', np.clip(0.35 + tuss * 0.9 - mow * 0.55 + (1 - smooth(self.dw, 0.4, 2.0)) * 0.4, 0.12, 1.5))
+        # 6 to 10 tile areas: every screen has one pale straw field and one dark rank one, with the small tussock still on top
+        big = noise(F.X, F.Y, 0.13, 3, self.seed + 195)
+        tuss = noise(F.X, F.Y, 0.55, 3, self.seed + 95) * 0.45 + big * 0.55
+        mow = smooth(noise(F.X, F.Y, 0.11, 2, self.seed + 96), 0.5, 0.64) * (1 - smooth(self.dw, 1.0, 3.5))        # mown flat, but never at the water
+        F.put('lush', smooth(noise(F.X, F.Y, 0.7, 3, self.seed + 97), 0.45, 0.7) * 0.35 + smooth(noise(F.X, F.Y, 0.1, 2, self.seed + 197), 0.55, 0.3) * 0.5
+              + (1 - smooth(self.dw, 0.5, 2.5)) * 0.7)
+        F.put('dead', np.clip(smooth(noise(F.X, F.Y, 0.12, 3, self.seed + 98), 0.5, 0.64) + smooth(noise(F.X, F.Y, 0.9, 3, self.seed + 198), 0.62, 0.8) * 0.3, 0, 1)
+              * (1 - smooth(self.dw, 0.2, 2.0)))
+        F.put('length', np.clip(0.3 + tuss * 1.0 - mow * 0.6 + (1 - smooth(self.dw, 0.4, 2.0)) * 0.4, 0.1, 1.5))
 
     def _rails(self):
         """A ballast and oil band under every rail_track, wider than the track, ragged at the shoulder."""
@@ -335,7 +345,7 @@ class Ground:
         win, F = self.win, self.F
         self.masks = {k: mask('c_' + k, seq[k], win) for k in md.CLASSES[1:]}
         for name in ('chalk', 'rut', 'patch', 'puddle', 'litter', 'lip', 'oil', 'tracks', 'wear', 'dust', 'ink', 'water_depth', 'current', 'foam',
-                     'wetbank', 'tide', 'ripple', 'trail', 'silt_lobe', 'cut', 'cutedge', 'pothole', 'rim', 'lush', 'dead', 'length', 'ballast', 'undercut', 'mudlip', 'overhang', 'ringdark', 'exitmark', 'rust', 'rug'):
+                     'wetbank', 'tide', 'ripple', 'trail', 'silt_lobe', 'cut', 'cutedge', 'pothole', 'rim', 'lush', 'dead', 'length', 'ballast', 'undercut', 'mudlip', 'overhang', 'ringdark', 'exitmark', 'rust', 'rug', 'still'):
             self.masks[name] = mask('f_' + name, F.get(name), win)
         self.masks['indoor'] = mask('f_indoor', self.indoor, win)
         self.masks['seam'] = mask('f_seam', np.clip(4 * md.box_blur(self.cls['grass'], 8, 2) * (1 - md.box_blur(self.cls['grass'], 8, 2)), 0, 1), win)
@@ -458,8 +468,8 @@ class Ground:
             s.h = s.h - paint * 0.0008
             # a puddle is a black mirror with a crisp, irregular shore and a damp ring outside it
             puddle = node('puddle', 0.35)
-            ring = g.step(puddle, 0.0, 0.1) * (1.0 - g.step(puddle, 0.14, 0.2)) * g.step(g.noise(g.p, 7, 3), 0.25, 0.5)
-            s.color = g.mix(s.color, s.color * 0.68, ring)
+            ring = g.step(puddle, 0.0, 0.05) * (1.0 - g.step(puddle, 0.14, 0.2)) * (0.5 + 0.5 * g.step(g.noise(g.p, 7, 3), 0.2, 0.5))
+            s.color = g.mix(s.color, s.color * 0.62, ring)
             s.gloss = g.mix(s.gloss, 0.7, ring)
             wet = g.step(puddle, 0.16, 0.24)
             s.color = g.mix(s.color, shade(PAL['soot'], 0.45) * g.vec(0.9, 1.0, 1.0), wet * 0.93)
@@ -484,6 +494,11 @@ class Ground:
         sky = g.step(cur, 0.72, 0.95) * g.step(d, 0.3, 0.75)
         c = g.mix(c, shade(PAL['pewter'], 0.6), sky * 0.4)
         c = g.mix(c, shade(PAL['chalk'], 0.62), foam * 0.85)
+        still = node('still')                                                            # ponds and ditches: weed, drowned leaves, an oil film
+        scum = g.step(g.noise(g.p, 1.3, 4), 0.5, 0.72) * still
+        c = g.mix(c, g.mix(shade(PAL['sedge'], 0.55), shade(PAL['sedge_dry'], 0.5), g.noise(g.p, 9, 3)), scum * 0.7)
+        c = g.mix(c, shade(PAL['rust_dark'], 0.5), g.step(g.noise(g.p, 14, 4), 0.62, 0.78) * still * 0.6)
+        c = g.mix(c, shade(PAL['soot'], 0.6) * g.vec(0.9, 1.0, 1.15), g.step(g.noise(g.p, 0.7, 3), 0.58, 0.75) * still * 0.5)
         ripple = g.noise(g.warp(g.p, 2.5, 0.2), 9, 3)
         return Surf(c, ripple * 0.012 + silt.h * 0.1, 0.94)
 
@@ -515,6 +530,7 @@ class Ground:
         gx, gy = P[:, 0], -P[:, 1]
         g = md.sample(self.cls['grass'], gx, gy, self.win[0], self.win[1], RES) * (1 - md.sample(self.indoor, gx, gy, self.win[0], self.win[1], RES))
         g = g * (1 - smooth(md.sample(self.F.get('trail'), gx, gy, self.win[0], self.win[1], RES), 0.15, 0.5))
+        g = g * (1 - 0.85 * smooth(md.sample(self.F.get('litter'), gx, gy, self.win[0], self.win[1], RES), 0.25, 0.7))      # bare earth under trees and bushes
         k = noise(P[:, 0], P[:, 1], 4.5, 2, 12)
         keep = R[:, 4] < smooth(g, 0.12, 0.95) * (0.55 + 0.45 * smooth(k, 0.25, 0.6))
         # the seam zone: sparse grass pushing into concrete and road
@@ -597,7 +613,7 @@ class Ground:
     def trunks(self, bark=None):
         """The trunk and root flare under every tree tile in the window. The crown is a canopy sprite."""
         x0, y0, x1, y1 = self.win
-        bark = mats.custom('bark', lambda g: Surf(g.mix(shade(PAL['rust_dark'], 0.55), shade(PAL['soot'], 1.2), g.noise(g.p, 24, 5)),
+        bark = mats.custom('bark', lambda g: Surf(g.mix(shade(PAL['rust_dark'], 0.34), shade(PAL['soot'], 0.8), g.noise(g.p, 24, 5)),
                                                    g.noise(g.p, 34, 4) * 0.012, 0.08), space='world', grime=0.2, seed=5)
         objs = []
         for ty in range(max(0, int(y0)), min(self.m.h, int(y1) + 1)):

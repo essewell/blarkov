@@ -472,7 +472,14 @@ def hull_upturned(at=(0, 0), rot=0, seed=0, variant=0, w=4.0, h=2.0, **_):
                 pts = [(x, sgn * hb * float(half(np.array(x / (L / 2)))) * qq, float(top(np.array(x), np.array(sgn * hb * float(half(np.array(x / (L / 2)))) * qq))) - 0.1) for qq in np.linspace(0.12, 0.96, 6)]
                 parts.append(model.tube(pts, 0.025, ribw, per=0, sides=6))
         parts.append(model.tube([(-L / 2 + 0.2, sgn * hb * 0.55, 0.45), (0, sgn * hb * 0.97, 0.32), (L / 2 - 0.5, sgn * hb * 0.5, 0.36)], 0.028, tar(seed + 3, 0.6, 0.3), per=6, sides=6))
-    parts.append(model.box((0.06, 0.5, 0.45), tar(seed + 2, 0.6, 0.3), (-L / 2 + 0.03, 0, 0.3), bevel=0.01))
+    pale = wood(seed + 6, 0.55, 0.7, 0.5)
+    parts.append(model.box((0.07, 0.62, 0.5), pale, (-L / 2 + 0.035, 0, 0.3), bevel=0.008))                    # the transom: bare board, the one pale thing on a tarred hull
+    for k in range(5):                                                                        # plank ends sawn off flush, lighter where the tar never reached
+        parts.append(model.box((0.03, 0.1, 0.07), wood(seed + 7 + k, 0.4, 0.5, 0.2), (-L / 2 - 0.0, -0.25 + k * 0.125, 0.35 + 0.02 * (k % 2)), 0, 0.004))
+    iron = rust(seed, 0.3, 0.6)
+    for zz in (0.42, 0.2):                                                                    # the rudder irons: a strap round the transom and a pintle
+        parts.append(model.box((0.015, 0.1, 0.03), iron, (-L / 2 - 0.01, 0.0, zz), 0, 0.004))
+        parts.append(model.tube([(-L / 2 - 0.02, 0.0, zz - 0.04), (-L / 2 - 0.02, 0.0, zz + 0.04)], 0.014, iron, per=0, sides=8))
     tw = wood(seed + 9, 0.5, 0.9, 0.9)
     for tx in (-L * 0.26, L * 0.22):                                                          # the trestles
         parts.append(model.box((0.11, 1.95, 0.09), tw, (tx, 0, 0.2), rng.normal(0, 2), 0.01))
