@@ -102,7 +102,7 @@ The source of truth for this table is `art/audio/groups.py`; `cues.json` carries
 Generated from `art/audio/plan.py` and `assets/audio/cues.json` by `python art/audio/build.py --docs`, so the Built column cannot lie. Fx events that do not exist in `core/World.kt` yet are marked "planned": `Fx.Bark(actorId, x, y, kind)` (kinds SPOTTED, HEARD, LOST, RELOADING, HURT, ALLY_DOWN, SEARCHING, GIVE_UP, BREATHLESS), `Fx.Bell`, `Fx.SluiceOpen`.
 
 <!-- cue-table:start -->
-329 cue names planned in 9 sections; 315 built.
+331 cue names planned in 9 sections; 331 built.
 
 ### Guns
 
@@ -168,15 +168,15 @@ Generated from `art/audio/plan.py` and `assets/audio/cues.json` by `python art/a
 
 | Cue | Group | Trigger | Var. | Versions | Built | Notes |
 |---|---|---|---|---|---|---|
-| `bed.wind.{open,street,fret,indoor}` | bed.wind | region and mood | 1 | loop, stereo | yes | Open built (24 s, seamless). Indoor is the open bed low-passed at the engine. |
-| `bed.water.{piles,lap,river_far,drain,sluice_roar}` | bed.water | near water, per region | 1 | loop, stereo | yes |  |
-| `bed.rain.{mud,grass,concrete,timber,water}` | bed.rain | Ebb Rain mood, by surface under the player | 1 | loop, stereo | no |  |
-| `bed.rain.roof_{tin,timber,bitumen}` | bed.rain | Ebb Rain, indoors under that roof | 1 | loop, stereo | no |  |
-| `bed.rain.drip` | bed.rain | indoor drips | 1 | loop, stereo | no |  |
-| `bed.int.{brick,tin,timber,stairwell}` | bed.int | inside a room of that kind | 1 | loop, stereo | no | Room tone; outdoor beds are filtered, not replaced. |
-| `bed.machine.{hum_power,lamp_hiss}` | bed.machine | power on / near lamps | 1 | loop, stereo | yes |  |
-| `bed.far.buoy` | bed.far | estuary side of the map | 1 | loop, stereo | yes | Bell buoy, irregular swell. |
-| `ani.gull.{call,cry,wings}` | ani | ambient, random | 4 | near, far | yes |  |
+| `bed.wind.{open,street,fret,indoor}` | bed.wind | region and mood | 1 | loop, stereo | yes | Open 24 s, the rest 20 s, all seamless. Street rings in the buildings' pipes and rattles loose tin; fret is mist (nothing above 2 kHz, drips); indoor is wind through a wall with a draught whistling under the door. |
+| `bed.water.{piles,lap,river_far,drain,sluice_roar}` | bed.water | near water, per region | 1 | loop, stereo | yes | Piles: swell slapping timber on a six-second breath. Lap: three waves up a shingle shore. River far: all low. Drain: trickle in a tube. Sluice roar: wide and loud, the engine fades it with distance. |
+| `bed.rain.{mud,grass,concrete,timber,water}` | bed.rain | Ebb Rain mood, by surface under the player | 1 | loop, stereo | yes | 16 s; each surface is its own drop model (mud plops, grass hush, concrete hiss, timber patter, water bubbles). |
+| `bed.rain.roof_{tin,timber,bitumen}` | bed.rain | Ebb Rain, indoors under that roof | 1 | loop, stereo | yes | Tin clatters and rings, timber drums, felt is a dull pat over a loft boom at 125 Hz. |
+| `bed.rain.drip` | bed.rain | indoor drips | 1 | loop, stereo | yes | Very quiet (-40 LUFS); a drop every second or two into a puddle in a hard room. |
+| `bed.int.{brick,tin,timber,stairwell}` | bed.int | inside a room of that kind | 1 | loop, stereo | yes | Room tone, brick (34/68/103 Hz modes), tin (ringing sheets), timber (creaks, settling), stairwell (air up a long tube). Outdoor beds are filtered, not replaced. |
+| `bed.machine.{hum_power,lamp_hiss}` | bed.machine | power on / near lamps | 1 | loop, stereo | yes | Hum is on 50 Hz multiples (a whole number of cycles in the 16 s loop); the lamp buzzes at 100 Hz with a flicker. |
+| `bed.far.buoy` | bed.far | estuary side of the map | 1 | loop, stereo | yes | 30 s: runs of one to three bell strokes, long silences, low-passed by distance. |
+| `ani.gull.{call,cry,wings}` | ani | ambient, random | 4 | near, far | yes | Call: three to six laughing notes. Cry: one long wail. Wings: four to seven strokes. |
 | `prop.rope.{creak,slap}` | prop | ambient near moorings | 3 | near, far | yes |  |
 | `prop.chain.{rattle,sway}` | prop | ambient near cranes | 3 | near, far | yes |  |
 | `dist.gun.{single,burst,heavy,shotgun}` | dist.gun | Fx.Shot beyond 120 tiles | 4 | far | yes | Pure low rumble and crack, no mechanism. |
@@ -201,7 +201,10 @@ Generated from `art/audio/plan.py` and `assets/audio/cues.json` by `python art/a
 
 | Cue | Group | Trigger | Var. | Versions | Built | Notes |
 |---|---|---|---|---|---|---|
-| `music.{title,deploy,extract,death,last3,hideout}` | music | state changes | 1 | stereo | 5/6 | Low bowed strings, harmonium, struck metal; D minor; used rarely (deploy and extract are stings under 10 s). |
+| `music.{title,hideout}` | music | title screen, hideout | 1 | loop, stereo | yes | 105 s and 120 s, 48 bpm, D minor: a figure that returns, a build to one great bell, a silence. |
+| `music.{deploy,extract,death}` | music | Fx deploy, extraction, death | 1 | stereo | yes | Stings of 6 s, 8 s and 10 s (the extraction swell grows, death ends in silence). |
+| `music.last3.{base,pulse}` | music | last three minutes, two layers | 1 | loop, stereo | yes | 60 s each, same tempo and length: start together; base alone, pulse fades in as time runs out. Pulse is 4 dB under. |
+| `music.last3` | music | last three minutes, one file | 1 | loop, stereo | yes | base + pulse already mixed, for an engine that plays one music file at a time. The raid audio asks for this one. |
 
 <!-- cue-table:end -->
 
@@ -220,6 +223,42 @@ How a Harrier shot is built: a mechanism layer (hammer, bolt carrier as a stiff-
 All seven shots share one engine but each adds a signature layer and different numbers, so they differ in more than pitch: **Tern** thin flat pap, over in 80 ms; **Adder** open-bolt slam plus a wire stock buzzing against its hinge; **Rook** a pellet-cloud hiss and a long gas boom, tail about 480 ms; **Harrier** gas through the slots of a brass jacket (a short comb-filtered buzz and 2.9/4.7/7.2 kHz ringing); **Kestrel** hard thin crack and a buffer spring twanging near 175 Hz; **Boar** woody low thock of timber cheeks and a heavy carrier; **Heron** the sharpest crack, scope and bipod ringing, the longest roll. `art/audio/lib/character.py` measures this (octave-balance shape, low-band share, 30 dB tail, ringing peakiness, mechanism level) and `test_guns.py` fails if any two guns come closer than 1.3 "just audible" units or if the roles above stop holding. Shot files are levelled alike inside the group but carry a `trim_db` per gun (tern -6 dB up to rook and heron 0 dB), so the engine's distance gain keeps a pistol quieter than a shotgun.
 
 Reload beats, dry fire and select are near-only (the engine low-passes them for far); each gun has its own mechanism sounds built from `lib/gunparts.py` (taps, friction scrapes with stick-slip, ratchets, loose rounds, cloth). Spent cases are modelled from six inharmonic tube modes per caliber with random excitation, bouncing on a surface-specific floor; `soft` is used for both mud and grass. The ricochet whine falls in pitch. Body hits keep most energy at 200 to 1100 Hz because phone speakers lose everything under about 150 Hz; the low thump under them is a felt cue more than a heard one. Nobody has listened to these on a speaker: they were built and judged by spectrogram, envelope and the measurements above.
+
+## Place sounds and music
+
+### The five moods
+
+What each mood asks of the beds and one-shots (the engine's `RaidAudio.updateBeds` already does the bold lines; the rest is the intended mapping). Gains are the engine's drive values, not file levels; every bed is levelled by group (wind -30, water -30, rain -28, interior -34, machine -34, far -36 LUFS).
+
+| Mood | Wind | Water | Rain | Far / ambient | Power |
+|---|---|---|---|---|---|
+| Low Tide | **open, 0.8** | piles and lap, loud: the water is out and slapping at the timbers | none | gulls often, buoy 0.4, rope and chain near their places | hum and lamps if the pump is on |
+| Ebb Rain | **open, 0.6** | piles and lap, covered by rain | **bed by the surface under the player** (mud, grass, concrete, timber, water) and **by roof indoors** (tin, timber, bitumen) plus drips | gulls rarely, buoy 0.4 | as above |
+| Fret | **`bed.wind.fret`, 0.45** | quiet, muffled | none | **no gulls** (mist), buoy 0.6 and the only far sound | as above, the lamps are the only thing you see |
+| Last Light | open 0.65 | piles and lap | none | gulls, then fewer, buoy 0.4, lamps buzz as they come on | `power.on` can play at dusk |
+| Dead Water | open 0.5 | quiet | none | **no gulls** (propose: they roost), the buoy, ripples of far gunfire for dread | hum and lamp buzz are the loudest steady things |
+
+Indoors: the interior bed of the room (`bed.int.*`) replaces nothing, it sits under the filtered outdoor beds; wind is `bed.wind.indoor`.
+
+### Music
+
+Low bowed strings (a cello and a double bass), a harmonium and struck metal (a cast bell, a steel plate, a pipe, a wood knock) in D minor. One figure, "slack water", runs through all of it: A, D, F, E, D, answered by A, D, F, G, Bb and the Bb falling to A (the sigh). Each piece is that figure in a different state: **title** (105 s, 48 bpm) stillness, the figure alone, a chorale, a build to one great bell at bar 15, a bar of silence, a thin return; **hideout** (120 s) the same figure in a warm timber room, a lift to F major, near silence; **deploy** (6 s) plate strike, the sigh, a far bell; **extract** (8 s) cellos climbing D A D and the harmonium turning D major for a moment; **death** (10 s) one great bell, a harmonium chord that sags as its bellows die, a cello that stops, silence.
+
+**Last three minutes.** Two 60 s loops of the same tempo (72 bpm, 18 bars): `music.last3.base` (a bass drone leaning D to Eb, harmonium clashes, plates, a bell across the seam) and `music.last3.pulse` (spiccato cello ostinato rising D, F, A, with struck ticks). They are meant to be started together and the pulse faded in as time runs out; the pulse carries `trim_db -4` and `pair_with: music.last3.base` in cues.json. Because the engine plays one music file at a time, `music.last3` is both already mixed. The engine must play it with `loop = true`: the file is a 60 s loop and the match lasts three minutes.
+
+How the players sound human: every note gets random timing (cello 35 ms, bass 50 ms, harmonium 30 ms, metal 10 ms), vibrato that starts late, small slides into notes, bow changes that dip the level, bow rasp, and bowing pressure and speed that vary by note. The cello and bass are a physical waveguide model (`lib/synth.bowed`), checked for pitch by autocorrelation and corrected in cents. The harmonium is free reeds (wavetable with ranks at 8', 16', 4', celeste detune, a shared bellows pump that wobbles all pitches together, sag when the bellows empty, key thump and air). The bell is a minor-third bell (hum, prime, tierce, quint, nominal) with each partial doubled so it beats. Every piece goes through a synthesized room (`lib/room.py` kinds, plus a longer diffuse tail), and loops are rendered with their reverb tail folded back onto the start and filtered around the circle, so there is no seam to hear. A master EQ takes 5 dB off under 110 Hz and puts 5.5 dB over 700 Hz, because the notes live at 60-300 Hz and a phone speaker gives up there.
+
+### What was measured
+
+- Beds loop: the step across the seam is smaller than the 99.9th percentile of all other steps in the file for every bed and every loop piece except the 50 Hz hum, a pure tone where the OGG codec's edge makes it 1.6 times the largest other step (about -50 dBFS, inaudible).
+- Surfaces differ: rain centroid mud < grass < concrete; the tin roof has 12 dB more top over bottom than the felt roof; the fret wind has nothing above 2 kHz; the far river is all low; hum peaks are on multiples of 50 Hz.
+- The title theme swings 20 dB or more over its length, peaks at 67 % of it, has half a second that is nearly silent, and its last 5 s are half the level of the climax. Death ends in silence. Pitch classes are 93 % or more in D natural minor (the last-three base leans on Eb on purpose, 75 %).
+- The notes in the rendered files (cello, bass, harmonium) fall within a few cents of equal temperament (D2 -2, A2 +6, F3 +3, G3 -2, E4 +1); bell and plate partials are inharmonic on purpose. The cello model's tuning is corrected to about 2 cents. The deploy plate is tuned (75 Hz fundamental) so its modes land on A and D, not G#.
+- `art/audio/test_place.py` runs all of this (about a minute).
+
+### Not verified
+
+Nobody has heard any of it. Judged by spectrogram, loudness over time, pitch peaks and the tests only. The bell, harmonium and bowed string are physical-model synthesis and may sound thinner or more electronic than the plots suggest; the first thing to do with ears is the title theme and the death sting. The gulls are the weakest cues (a harmonic stack with formants; real gulls are rougher). Not checked on a phone speaker. `bed.machine.hum_power` is below 400 Hz almost entirely, which a phone cannot play; the harmonics at 150 to 500 Hz carry it there.
 
 ## Adding a cue
 

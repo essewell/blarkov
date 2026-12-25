@@ -19,7 +19,7 @@
     114585
    ],
    "peakDb": -10.0,
-   "lufs": -22.1,
+   "lufs": -23.1,
    "gainDb": -9.1
   },
   "ani.gull.cry": {
@@ -39,8 +39,8 @@
     82840
    ],
    "peakDb": -10.0,
-   "lufs": -19.0,
-   "gainDb": -9.2
+   "lufs": -20.0,
+   "gainDb": -9.1
   },
   "ani.gull.wings": {
    "group": "ani",
@@ -72,10 +72,70 @@
    "samples": [
     1323000
    ],
-   "peakDb": -22.0,
+   "peakDb": -18.9,
    "lufs": -36.0,
-   "gainDb": -25.7,
+   "gainDb": -16.0,
    "seconds": 30.0
+  },
+  "bed.int.brick": {
+   "group": "bed.int",
+   "files": [
+    "audio/bed/bed_int_brick.ogg"
+   ],
+   "loop": true,
+   "channels": 2,
+   "samples": [
+    882000
+   ],
+   "peakDb": -21.6,
+   "lufs": -34.0,
+   "gainDb": -36.6,
+   "seconds": 20.0
+  },
+  "bed.int.stairwell": {
+   "group": "bed.int",
+   "files": [
+    "audio/bed/bed_int_stairwell.ogg"
+   ],
+   "loop": true,
+   "channels": 2,
+   "samples": [
+    882000
+   ],
+   "peakDb": -22.8,
+   "lufs": -34.0,
+   "gainDb": -35.2,
+   "seconds": 20.0
+  },
+  "bed.int.timber": {
+   "group": "bed.int",
+   "files": [
+    "audio/bed/bed_int_timber.ogg"
+   ],
+   "loop": true,
+   "channels": 2,
+   "samples": [
+    882000
+   ],
+   "peakDb": -21.4,
+   "lufs": -34.0,
+   "gainDb": -36.1,
+   "seconds": 20.0
+  },
+  "bed.int.tin": {
+   "group": "bed.int",
+   "files": [
+    "audio/bed/bed_int_tin.ogg"
+   ],
+   "loop": true,
+   "channels": 2,
+   "samples": [
+    882000
+   ],
+   "peakDb": -21.8,
+   "lufs": -34.0,
+   "gainDb": -29.6,
+   "seconds": 20.0
   },
   "bed.machine.hum_power": {
    "group": "bed.machine",
@@ -107,6 +167,51 @@
    "gainDb": -35.0,
    "seconds": 16.0
   },
+  "bed.rain.concrete": {
+   "group": "bed.rain",
+   "files": [
+    "audio/bed/bed_rain_concrete.ogg"
+   ],
+   "loop": true,
+   "channels": 2,
+   "samples": [
+    705600
+   ],
+   "peakDb": -5.1,
+   "lufs": -28.0,
+   "gainDb": -27.9,
+   "seconds": 16.0
+  },
+  "bed.rain.drip": {
+   "group": "bed.rain",
+   "files": [
+    "audio/bed/bed_rain_drip.ogg"
+   ],
+   "loop": true,
+   "channels": 2,
+   "samples": [
+    705600
+   ],
+   "peakDb": -16.2,
+   "lufs": -40.0,
+   "gainDb": -15.2,
+   "seconds": 16.0
+  },
+  "bed.rain.grass": {
+   "group": "bed.rain",
+   "files": [
+    "audio/bed/bed_rain_grass.ogg"
+   ],
+   "loop": true,
+   "channels": 2,
+   "samples": [
+    705600
+   ],
+   "peakDb": -4.9,
+   "lufs": -28.0,
+   "gainDb": -24.5,
+   "seconds": 16.0
+  },
   "bed.rain.mud": {
    "group": "bed.rain",
    "files": [
@@ -120,6 +225,81 @@
    "peakDb": -8.7,
    "lufs": -28.0,
    "gainDb": -21.7,
+   "seconds": 16.0
+  },
+  "bed.rain.roof_bitumen": {
+   "group": "bed.rain",
+   "files": [
+    "audio/bed/bed_rain_roof_bitumen.ogg"
+   ],
+   "loop": true,
+   "channels": 2,
+   "samples": [
+    705600
+   ],
+   "peakDb": -14.4,
+   "lufs": -28.0,
+   "gainDb": -30.3,
+   "seconds": 16.0
+  },
+  "bed.rain.roof_timber": {
+   "group": "bed.rain",
+   "files": [
+    "audio/bed/bed_rain_roof_timber.ogg"
+   ],
+   "loop": true,
+   "channels": 2,
+   "samples": [
+    705600
+   ],
+   "peakDb": -11.2,
+   "lufs": -28.0,
+   "gainDb": -24.2,
+   "seconds": 16.0
+  },
+  "bed.rain.roof_tin": {
+   "group": "bed.rain",
+   "files": [
+    "audio/bed/bed_rain_roof_tin.ogg"
+   ],
+   "loop": true,
+   "channels": 2,
+   "samples": [
+    705600
+   ],
+   "peakDb": -9.1,
+   "lufs": -28.0,
+   "gainDb": -33.0,
+   "seconds": 16.0
+  },
+  "bed.rain.timber": {
+   "group": "bed.rain",
+   "files": [
+    "audio/bed/bed_rain_timber.ogg"
+   ],
+   "loop": true,
+   "channels": 2,
+   "samples": [
+    705600
+   ],
+   "peakDb": -8.8,
+   "lufs": -28.0,
+   "gainDb": -28.6,
+   "seconds": 16.0
+  },
+  "bed.rain.water": {
+   "group": "bed.rain",
+   "files": [
+    "audio/bed/bed_rain_water.ogg"
+   ],
+   "loop": true,
+   "channels": 2,
+   "samples": [
+    705600
+   ],
+   "peakDb": -13.9,
+   "lufs": -28.0,
+   "gainDb": -22.1,
    "seconds": 16.0
   },
   "bed.water.drain": {
@@ -3632,9 +3812,9 @@
    "samples": [
     264600
    ],
-   "peakDb": -8.3,
+   "peakDb": -8.2,
    "lufs": -22.0,
-   "gainDb": -6.8,
+   "gainDb": -6.6,
    "bpm": 60,
    "seconds": 6.0,
    "key": "D minor"
@@ -3674,6 +3854,29 @@
    "key": "D minor",
    "seconds": 120.0
   },
+  "music.last3": {
+   "group": "music",
+   "files": [
+    "audio/music/music_last3.ogg"
+   ],
+   "loop": true,
+   "channels": 2,
+   "samples": [
+    2646000
+   ],
+   "peakDb": -7.3,
+   "lufs": -22.0,
+   "gainDb": -1.4,
+   "bpm": 72,
+   "bars": 18,
+   "key": "D minor",
+   "seconds": 60.0,
+   "layer": "mix",
+   "made_of": [
+    "music.last3.base",
+    "music.last3.pulse"
+   ]
+  },
   "music.last3.base": {
    "group": "music",
    "files": [
@@ -3684,9 +3887,9 @@
    "samples": [
     2646000
    ],
-   "peakDb": -7.3,
+   "peakDb": -5.5,
    "lufs": -22.0,
-   "gainDb": -6.4,
+   "gainDb": -6.9,
    "bpm": 72,
    "bars": 18,
    "key": "D minor",
@@ -3742,7 +3945,7 @@
     220500
    ],
    "peakDb": -3.0,
-   "lufs": -24.8,
+   "lufs": -30.6,
    "gainDb": -2.1
   },
   "prop.chain.rattle": {
