@@ -20,8 +20,8 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 
 ## For integration
 
-- Settings needs a switch for the Coach hints (`Profile.hints`), and the results screen must read and clear `Profile.gearReturned`.
-- Lamps must ask `World.lampOut` during the sluice blackout.
+- The Hints switch in Settings saves its own flag, but the raid reads `Profile.hints`: join the two. The results screen must read and clear `Profile.gearReturned` when the new screens merge.
+- The renderer does not call `World.lampOut` yet: check that its own sluice blackout matches the place and the time the rules use (16 tiles round the wheel, 20 s; the renderer uses 45 s).
 - PR 3 lists the choices made. Add new ones there.
 - Title music plays once at launch and then the hideout loop, because there was no title screen yet: tie `music.title` to the new title screen, and start music again after the app was in the background.
 - `MusicStreamer` ignores the `gainDb` in cues.json.
