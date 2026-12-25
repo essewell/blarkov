@@ -84,6 +84,8 @@ Traders give tasks; progress is counted in the raid and only kept if you get out
 
 Always Low Tide, spawn at the west road by the Chandlery, Storm Drain open, 4 Waders and no Runners for the first 6 minutes. A `Coach` in `core` watches the raid and shows one line at a time, each at the moment it is useful, each once: move, aim, search, take, heavy, hurt, exits, stay in the exit, lockbox. Never pauses the game, never blocks the view, can be turned off. Dying in the first raid gives the gear back once ("Gravik fished your things out. He won't again.").
 
+**A raid the phone cut off.** Leaving the app pauses the raid. If Android closes the game while it is in the background, the player gets back exactly what he took in and nothing he found there, and the title slip says so. If the game stops while he is playing, he dies, the tide takes him or he leaves by the pause menu, it costs the gear as always; the lockbox stays (`RaidCheckpoint`).
+
 ## 7. Screens
 
 Title, Hideout (room with stations, tasks, traders, stash, deploy), Stash and loadout, Trader (buy, sell, tasks), Deploy (what you bring, what it is worth, the forecast), Raid HUD, Loot, Map (a tide chart on the wall and in the raid: no live position, marks for exits), Pause and settings, Result (Got out, Left early, Lost, Left behind). Settings: sound, music, vibration, shake, left-handed layout, HUD size, hints.
