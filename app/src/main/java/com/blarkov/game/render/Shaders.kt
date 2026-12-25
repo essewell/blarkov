@@ -448,7 +448,7 @@ uniform vec4 uFrame;
 uniform vec2 uMapSize;
 uniform vec3 uSky, uKey, uToSun, uMistColor;
 uniform vec4 uMist;      // density near, density far, start, end of the limited view
-uniform vec4 uHurt;      // toward the shooter xy, strength, low-health pulse
+uniform vec4 uHurt;      // toward the shooter xy, strength, how close to death 0..1
 uniform vec3 uEye;
 uniform float uTime, uInvScale, uSoft, uCold, uFade, uCloud, uGlint;
 uniform vec2 uWindDir;
@@ -549,7 +549,13 @@ void main() {
   float rim = smoothstep(0.35, 1.5, dot(v, v));
   vec2 sv = vec2(v.x, -v.y);
   float side = smoothstep(0.1, 1.0, dot(normalize(sv + 0.0001), uHurt.xy)) * smoothstep(0.35, 1.05, length(sv));
-  float red = clamp(uHurt.z * (0.25 * rim + 0.85 * side) + uHurt.w * rim, 0.0, 0.8);
+  // Badly wounded: the colour drains, the edges close in, and the vignette beats with the heart (a double thump, faster as it gets worse).
+  float low = uHurt.w;
+  float ph = fract(uTime * (1.1 + 0.9 * low));
+  float beat = exp(-ph * 14.0) + 0.55 * exp(-abs(ph - 0.28) * 22.0);
+  c = mix(c, vec3(dot(c, vec3(0.30, 0.55, 0.15))) * vec3(0.96, 1.0, 1.02), 0.55 * low);
+  c *= 1.0 - low * (0.10 + 0.16 * beat) * smoothstep(0.15, 1.4, dot(v, v));
+  float red = clamp(uHurt.z * (0.25 * rim + 0.85 * side) + low * (0.07 + 0.22 * beat) * rim, 0.0, 0.8);
   c = mix(c, vec3(0.42, 0.055, 0.06) * (0.35 + 0.9 * grey), red);
 
   c *= uFade;

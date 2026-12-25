@@ -43,6 +43,7 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
         holder.addCallback(this)
         // `--ez fillmissing true` on a debug launch, see RenderConfig.fillMissing.
         val debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        RenderConfig.loadShake(context)
         RenderConfig.fillMissing = debuggable && (context as? Activity)?.intent?.getBooleanExtra("fillmissing", false) == true
     }
 

@@ -4,6 +4,7 @@ import com.blarkov.game.core.Door
 import com.blarkov.game.core.Fx
 import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Mood
+import com.blarkov.game.core.RippleTracker
 import com.blarkov.game.core.Tile
 import com.blarkov.game.core.Weather
 import com.blarkov.game.core.World
@@ -20,6 +21,8 @@ class RaidScene(val map: GameMap) {
     val doors = map.doors.values.map { DoorView(it) }.toTypedArray()
     val roofShown = FloatArray(map.roofs.size) { 1f }
     val blackouts = Blackouts()
+    /** What the player hears and cannot see, as pulses at the screen edge. */
+    val ripples = RippleTracker()
     private var lampState: LampState? = null
 
     /** Created on first use, because only then is the mood known. It lives here so a lost GL context does not turn the lamps off and on again. */
@@ -69,6 +72,7 @@ class RaidScene(val map: GameMap) {
         val far = sightRange(w.mood)
         for (i in 0 until w.actors.size) actors.of(w.actors[i]).step(w, grid, effects, far, dt)
         effects.consume(w, actors, camera, dt)
+        ripples.advance(dt); ripples.consume(w, 0)
         for (i in 0 until w.fx.size) { val f = w.fx[i]; if (f is Fx.SluiceOpen) blackOut(f.x, f.y, SLUICE_DARK_RADIUS, SLUICE_DARK_SEC) }
         for (d in doors) d.step(w, dt)
         val p = w.player
@@ -90,8 +94,12 @@ class RaidScene(val map: GameMap) {
     fun frame(w: World, aiming: Boolean, alpha: Float, dt: Float) {
         for (i in 0 until w.actors.size) actors.of(w.actors[i]).frame(alpha)
         val p = actors.of(w.player)
+        if (!w.player.alive) mourn(w) else camera.revive()
         camera.update(p.x, p.y, p.aim, aiming, w.player.speedNow > SPRINT_ZOOM_SPEED, RenderConfig.shake, dt)
     }
+
+    /** Look toward the one who did it (the sim keeps the bearing and the distance); if nobody did, stay on the body. */
+    private fun mourn(w: World) { val d = w.player; camera.mourn(d.killedFromAngle, d.killedDistance) }
 
     companion object {
         /** How far a person can be made out. Haze and dark do the rest. */

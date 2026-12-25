@@ -7,6 +7,7 @@ import com.blarkov.game.core.Faction
 import com.blarkov.game.core.Gait
 import com.blarkov.game.core.Mood
 import com.blarkov.game.core.PointLight
+import com.blarkov.game.core.RippleKind
 import com.blarkov.game.core.Roof
 import com.blarkov.game.core.Tile
 import com.blarkov.game.core.Tuning
@@ -329,11 +330,11 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             val a = world.actors[i]
             val v = scene.actors.of(a)
             if (!a.alive || a.isPlayer || v.seen <= 0f || !inView(v.x, v.y, 2f)) continue
-            sprites.opacity = v.seen; sprites.lift = HOSTILE_LIFT * v.seen
-            people.draw(v, sprites, false)
+            sprites.opacity = v.seen; sprites.lift = if (a.hostileTo(p)) HOSTILE_LIFT * v.seen else 0f
+            people.draw(v, sprites)
         }
         sprites.opacity = 1f; sprites.lift = 0f
-        if (p.alive) people.draw(scene.actors.of(p), sprites, world.openBox != null || world.openBody != null)
+        if (p.alive) people.draw(scene.actors.of(p), sprites)
         crowns(bushes, bushCrowns, BUSH_HEIGHT, 0f, p.x, p.y, 0.9f)
         crowns(trees, treeCrowns, CROWN_HEIGHT, CROWN_PARALLAX, p.x, p.y, 1.6f)
         sprites.opacity = 1f
@@ -570,7 +571,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             Weather.HAZE, Weather.DUSK -> c.set("uMist", 0.02f, 0.13f, 7f, 26f)
         }
         val e = scene.effects; val p = world.player
-        val pulse = if (p.alive && p.health.total / p.health.maxTotal < LOW_HEALTH) 0.16f + 0.10f * sin(world.time * 6f) else 0f
+        val frac = p.health.total / p.health.maxTotal
+        val pulse = if (p.alive && frac < LOW_HEALTH) ((LOW_HEALTH - frac) / LOW_HEALTH).coerceIn(0.2f, 1f) else 0f
         c.set("uHurt", cos(e.hurtAngle), sin(e.hurtAngle), e.hurt, pulse)
         val v = scene.actors.of(p)
         c.set("uEye", v.x, v.y, 0f)
@@ -609,7 +611,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             }
         }
         if (world.player.alive) reticle(world, aiming)
-        pings(world)
+        edge(world); streaks()
         overShader.use(); view(overShader)
         overShader.texture("uNoise", 3, noise); overShader.texture("uLight", 4, light.textures[0]); overShader.texture("uMask", 6, mask.textures[0])
         overShader.set("uSky", sky[0], sky[1], sky[2]); overShader.set("uKey", key[0], key[1], key[2]); overShader.set("uInvScale", LIGHT_RANGE)
@@ -636,28 +638,46 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         if (e.hitMarker <= 0f) return
         val k = e.hitMarker / Effects.HIT_SEC
         val s = (if (e.hitKill) 0.26f else 0.19f) + (1f - k) * 0.05f
+        if (e.hitHead) over(x, y, 0f, 0.11f + (1f - k) * 0.05f, 0.11f + (1f - k) * 0.05f, RING, 0.05f, 0.96f, 0.80f, 0.36f, k)
         for (n in 0 until 4) {
             val d = PI_F / 4f + n * PI_F / 2f
             val hx = x + cos(d) * s; val hy = y + sin(d) * s
             when {
-                e.hitKill -> over(hx, hy, d, 0.12f, 0.024f, BAR, 0f, 0.80f, 0.16f, 0.16f, k)
+                e.hitKill -> over(hx, hy, d, 0.12f, 0.024f, BAR, 0f, 0.80f, 0.16f, 0.16f, minOf(1f, k * 1.6f))
                 e.hitArmor -> over(hx, hy, d, 0.07f, 0.034f, BAR, 0f, 0.62f, 0.76f, 0.92f, k)
+                e.hitHead -> over(hx, hy, d, 0.10f, 0.024f, BAR, 0f, 0.96f, 0.80f, 0.36f, k)
                 else -> over(hx, hy, d, 0.085f, 0.022f, BAR, 0f, CHALK_R, CHALK_G, CHALK_B, k)
             }
         }
     }
 
-    /** Something heard but not seen: a ripple at the edge of the screen on that side, or in place if it is on screen. */
-    private fun pings(world: World) {
-        val g = scene.effects.pings.data
+    /** Something heard that cannot be seen: a pulse at the edge of the screen on the side it came from, in the colour of what it was. */
+    private fun edge(world: World) {
         val v = scene.actors.of(world.player)
-        scene.effects.pings.each { i ->
-            if (g[i] > 0f) {
-                val dx = g[i + 1] - v.x; val dy = g[i + 2] - v.y
-                var k = 1f
-                if (dx > 0f) k = min(k, (left + viewW - PING_IN - v.x) / dx) else if (dx < 0f) k = min(k, (left + PING_IN - v.x) / dx)
-                if (dy > 0f) k = min(k, (top + viewH - PING_IN - v.y) / dy) else if (dy < 0f) k = min(k, (top + PING_IN - v.y) / dy)
-                over(v.x + dx * k, v.y + dy * k, 0f, 0.8f, 0.8f, Effects.RIPPLE, 0f, CHALK_R, CHALK_G, CHALK_B, 0.42f * g[i + 3], 1f - g[i] / Effects.PING_SEC)
+        scene.ripples.each { dir, strength, kind, age ->
+            val dx = cos(dir); val dy = sin(dir)
+            var k = Float.MAX_VALUE
+            if (dx > 0.001f) k = min(k, (left + viewW - EDGE_IN - v.x) / dx) else if (dx < -0.001f) k = min(k, (left + EDGE_IN - v.x) / dx)
+            if (dy > 0.001f) k = min(k, (top + viewH - EDGE_IN - v.y) / dy) else if (dy < -0.001f) k = min(k, (top + EDGE_IN - v.y) / dy)
+            val life = age / Tuning.RIPPLE_LIFE_SEC
+            val fade = (1f - life) * min(1f, age * 14f)
+            val big = when (kind) { RippleKind.SHOT -> 1.15f; RippleKind.BELL -> 1.4f; RippleKind.BARK -> 0.85f; else -> 0.7f }
+            val (r, g, b) = when (kind) {
+                RippleKind.SHOT -> EDGE_SHOT; RippleKind.BELL -> EDGE_BELL; RippleKind.BARK -> EDGE_BARK; else -> EDGE_CHALK
+            }
+            val x = v.x + dx * k; val y = v.y + dy * k
+            over(x, y, 0f, big, big, Effects.RIPPLE, 0f, r, g, b, 0.55f * strength * fade, life)
+            if (kind == RippleKind.SHOT || kind == RippleKind.BELL) over(x, y, 0f, big, big, Effects.RIPPLE, 0f, r, g, b, 0.35f * strength * fade, (life * 0.7f).coerceAtMost(0.99f))
+        }
+    }
+
+    /** The streaks of bullets that went past, long and thin, with a bright core. */
+    private fun streaks() {
+        val s = scene.effects.streaks.data
+        scene.effects.streaks.each { i ->
+            if (s[i] > 0f) {
+                val k = s[i] / Effects.STREAK_SEC
+                over(s[i + 1], s[i + 2], s[i + 3], NEAR_LEN, 0.035f, STREAK, 0f, 1f, 0.9f, 0.62f, k * k * s[i + 4])
             }
         }
     }
@@ -697,7 +717,12 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val LOW_HEALTH = 0.4f
         const val FADE_IN_SEC = 0.7f
         const val RETICLE_DISTANCE = 5f
-        const val PING_IN = 0.9f
+        const val EDGE_IN = 0.9f
+        const val NEAR_LEN = 2.4f
+        val EDGE_SHOT = Triple(1f, 0.72f, 0.38f)
+        val EDGE_BELL = Triple(0.98f, 0.88f, 0.52f)
+        val EDGE_BARK = Triple(0.74f, 0.84f, 0.92f)
+        val EDGE_CHALK = Triple(CHALK_R, CHALK_G, CHALK_B)
         const val RAIN_DROPS = 900
         const val NOISE = 256
         const val BLACK_R = 0.043f; const val BLACK_G = 0.059f; const val BLACK_B = 0.063f

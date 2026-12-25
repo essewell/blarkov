@@ -47,11 +47,12 @@ class Effects(private val grid: RayGrid) {
     val marks = Pool(360, 12)
     /** delay, x, y, z, vx, vy, vz, angle, spin, kind (0 brass, 1 shell), age */
     val cases = Pool(140, 11)
-    /** life, x, y, strength: a sound heard from something out of sight */
-    val pings = Pool(12, 4)
+    /** life, x, y, angle, strength: a bullet that went past, drawn as a streak where it went by. */
+    val streaks = Pool(10, 5)
     var hitMarker = 0f; private set
     var hitKill = false; private set
     var hitArmor = false; private set
+    var hitHead = false; private set
     var hurt = 0f; private set
     var hurtAngle = 0f; private set
     private val rng = Random(3)
@@ -68,9 +69,10 @@ class Effects(private val grid: RayGrid) {
             is Fx.Footstep -> { actors.byId(f.actorId)?.footstep(f.leftFoot); step(f, w) }
             is Fx.BodyFall -> { if (f.surface == Surface.SHALLOW_WATER) splash(f.x, f.y, 1.0f) else dust(f.x, f.y, f.surface, 9, 0.9f); if (f.actorId == w.player.id) camera.addTrauma(0.6f) }
             is Fx.DoorEvent -> dust(f.x + 0.5f, f.y + 0.5f, Surface.TIMBER, 3, 0.4f)
-            is Fx.HitMarker -> { hitMarker = HIT_SEC; hitKill = f.kill; hitArmor = f.armor }
+            is Fx.HitMarker -> { hitMarker = if (f.kill) KILL_SEC else HIT_SEC; hitKill = f.kill; hitArmor = f.armor; hitHead = f.head }
             is Fx.PlayerHurt -> { hurt = minOf(1f, hurt + 0.35f + f.amount / 60f); hurtAngle = f.fromAngle; camera.addTrauma(0.3f + f.amount / 120f) }
-            is Fx.NearMiss -> camera.addTrauma(0.12f)
+            is Fx.NearMiss -> nearMiss(f, camera)
+            is Fx.Bell -> actors.byId(f.actorId)?.ring(BELL_SEC)
             else -> {}
         }
         if (w.mood.weather == Weather.RAIN) drips(camera, dt)
@@ -142,8 +144,20 @@ class Effects(private val grid: RayGrid) {
             puff(x, y, 1.2f, cos(f.angle) * s + r(-0.3f, 0.3f), sin(f.angle) * s + r(-0.3f, 0.3f), 0.25f, r(0.5f, 1.3f), r(0.10f, 0.2f), 0.75f, 0.42f, 0.43f, 0.42f, 0.17f)
         }
         repeat(3) { spark(x, y, f.angle + r(-0.35f, 0.35f), r(6f, 13f), r(0.05f, 0.11f), 1f, 0.72f, 0.35f) }
-        if (f.byPlayer) { camera.addTrauma(0.16f + strength * 0.13f); camera.kick(f.angle + PI_F, 0.05f + 0.06f * strength) }
-        else if (!grid.sees(w.player.x, w.player.y, f.x, f.y)) ping(f.x, f.y, 1f)
+        if (f.byPlayer) {
+            // A heavier gun shakes more; the picture's own recoil is in the person.
+            val kick = Recoil.punch(v?.actor?.weapon?.def)
+            camera.addTrauma(0.10f + strength * 0.08f + 0.04f * kick); camera.kick(f.angle + PI_F, 0.035f + 0.035f * strength + 0.012f * kick)
+        }
+    }
+
+    /** A bullet went by: a bright streak where it passed, a ring of disturbed air, a start. */
+    private fun nearMiss(f: Fx.NearMiss, camera: Camera) {
+        camera.addTrauma(0.12f)
+        val i = streaks.take(); val d = streaks.data
+        d[i] = STREAK_SEC; d[i + 1] = f.x; d[i + 2] = f.y; d[i + 3] = f.angle; d[i + 4] = (1.2f - f.distance / 2f).coerceIn(0.4f, 1f)
+        put(RIPPLE, f.x, f.y, 1f, 0f, 0f, 0f, 0.35f, 0.35f + 0.3f * (1f - f.distance), 0f, 0.8f, 0.82f, 0.82f, 0.3f)
+        repeat(2) { puff(f.x, f.y, 1f, cos(f.angle) * r(2f, 5f), sin(f.angle) * r(2f, 5f), 0f, r(0.3f, 0.6f), r(0.05f, 0.1f), 0.5f, 0.62f, 0.62f, 0.6f, 0.2f) }
     }
 
     private fun tracer(f: Fx.Tracer, actors: ActorViews) {
@@ -217,10 +231,8 @@ class Effects(private val grid: RayGrid) {
         }
         if (f.surface == Surface.SHALLOW_WATER) splash(f.x, f.y, if (f.gait == Gait.SPRINT) 0.7f else if (f.gait == Gait.CREEP) 0.2f else 0.4f)
         else if (wet) ripple(f.x, f.y, 0.22f) else dust(f.x, f.y, f.surface, 1, 0.25f)
-        if (!f.byPlayer && !grid.sees(w.player.x, w.player.y, f.x, f.y) && hypotF(f.x - w.player.x, f.y - w.player.y) < STEP_HEARD) ping(f.x, f.y, 0.45f)
     }
 
-    private fun ping(x: Float, y: Float, strength: Float) { val i = pings.take(); val d = pings.data; d[i] = PING_SEC; d[i + 1] = x; d[i + 2] = y; d[i + 3] = strength }
 
     private fun dustColor(s: Surface) = when (s) {
         Surface.MUD -> 0.10f; Surface.GRASS -> 0.12f; Surface.GRAVEL -> 0.24f; Surface.CONCRETE -> 0.33f
@@ -275,7 +287,7 @@ class Effects(private val grid: RayGrid) {
         }
         val t = tracers.data; tracers.each { t[it] -= dt }
         val f = flashes.data; flashes.each { f[it] -= dt }
-        val g = pings.data; pings.each { g[it] -= dt }
+        val g = streaks.data; streaks.each { g[it] -= dt }
         val m = marks.data; marks.each { m[it + 11] += dt }
     }
 
@@ -295,14 +307,15 @@ class Effects(private val grid: RayGrid) {
         const val FLASH_SEC = 0.055f
         const val TRACER_SEC = 0.07f
         const val HIT_SEC = 0.28f
-        const val PING_SEC = 0.9f
+        const val STREAK_SEC = 0.14f
+        const val KILL_SEC = 0.42f
+        const val BELL_SEC = 3.2f
         const val POOL_GROW_SEC = 14f
         /** From the tile edge to the drawn face of a wall. */
         private const val WALL_INSET = (1f - MapField.WALL_THICK) / 2f
         private const val GRAVITY = 9.8f
         private const val CASE_REST_SEC = 2.5f
         private const val FOOT_SIDE = 0.12f
-        private const val STEP_HEARD = 9f
         private const val EAVE_OUT = 0.18f
         private const val MOTES_PER_SEC = 7f
         private const val MOTE_RANGE = 13f
