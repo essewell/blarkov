@@ -385,8 +385,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         }
     }
 
-    /** Lamps under a roof always burn; the ones outside come on when it gets dark. */
-    private fun lampOn(l: PointLight, world: World) = (!l.needsPower || world.powerOn) && (world.mood.lampsOn || map.indoors(l.x, l.y))
+    /** Flames burn in every mood and the electric lamps burn whenever the power is on, indoors or out: throwing the switch shows from the yard. */
+    private fun lampOn(l: PointLight, world: World) = !l.needsPower || world.powerOn
 
     /**
      * One row of the lamp texture per light. Lamps of the map stand still, so their rays are cast again only when a door has
@@ -464,6 +464,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             val c = chunks.ground(cx, cy) ?: continue
             piece(c, cx * t.toFloat(), cy * t.toFloat(), (cx + 1) * t.toFloat(), (cy + 1) * t.toFloat(), 1f, false)
         }
+        outsideGround()
         marks(world)
 
         spriteShader.use(); view(spriteShader); mapSize(spriteShader)
@@ -503,6 +504,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         crowns(bushes, bushCrowns, BUSH_HEIGHT, 0f, 0.9f)
         crowns(reedTiles, reedCrowns, BUSH_HEIGHT, 0f, 0.9f)
         crowns(trees, treeCrowns, CROWN_HEIGHT, CROWN_PARALLAX, 1.6f)
+        outsideCrowns()
         sprites.opacity = 1f
         sprites.flush()
         roofs()
@@ -511,7 +513,25 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
 
     private fun mapSize(p: Program) = p.set("uMapSize", map.w.toFloat(), map.h.toFloat())
 
+    /** Plain dark ground in a rectangle: under chunks that are still arriving, and beyond the edge of the map. */
+    private fun fillRect(x0: Float, y0: Float, x1: Float, y1: Float) {
+        val ax = max(x0, left); val ay = max(y0, top); val bx = min(x1, left + viewW); val by = min(y1, top + viewH)
+        if (bx <= ax || by <= ay) return
+        chunkShader.set("uMissing", 2f)
+        one.add(ax, ay, bx - ax, by - ay, 0f, 0f, 1f, 1f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+        one.draw()
+    }
+
+    /** Past the edge of the map the world goes on as dark woodland that fades to black, so no corner or exit shows a hard cut. */
+    private fun outsideGround() {
+        val w = map.w.toFloat(); val h = map.h.toFloat(); val r = OUTSIDE.toFloat()
+        fillRect(-r, -r, w + r, 0f); fillRect(-r, h, w + r, h + r)
+        fillRect(-r, 0f, 0f, h); fillRect(w, 0f, w + r, h)
+    }
+
     private fun piece(c: MapChunks.Chunk, x0: Float, y0: Float, x1: Float, y1: Float, opacity: Float, isRoof: Boolean) {
+        // A picture that has not come yet, or is still fading in, shows plain ground instead of the black of an empty target.
+        if (!isRoof && RenderConfig.fillMissing && (c.state == MapChunks.State.ABSENT || c.state == MapChunks.State.LOADING || (c.state == MapChunks.State.READY && c.age < 0.25f))) fillRect(x0, y0, x1, y1)
         if (c.state != MapChunks.State.READY && c.state != MapChunks.State.MISSING) return
         if (c.state == MapChunks.State.MISSING && isRoof && RenderConfig.fillMissing) return
         val t = MapChunks.TILES.toFloat(); val ox = c.cx * t; val oy = c.cy * t
@@ -583,26 +603,52 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     }
 
     private fun crowns(tiles: IntArray, art: Array<Sprite>, height: Float, parallax: Float, clear: Float) {
-        for (n in tiles) {
-            val x = n % map.w + 0.5f; val y = n / map.w + 0.5f
-            if (!inView(x, y, 3f)) continue
-            val r = scatter(n)
-            // Leaves thin out over the player, and stir in the wind.
-            var d = Float.MAX_VALUE
-            for (k in 0 until focusCount) d = min(d, hypotF(x - focus[k * 2], y - focus[k * 2 + 1]))
-            sprites.opacity = 0.32f + 0.68f * ((d - clear * 0.6f) / (clear * 0.7f)).coerceIn(0f, 1f)
-            // A gust crosses the map downwind, so neighbouring crowns lean one after another; each also flutters on its own.
-            val gust = Wind.gust(time - (x * Wind.DIR_X + y * Wind.DIR_Y) * 0.35f)
-            val push = windStrength * (0.25f + 0.75f * gust)
-            val flutter = sin(time * (1.7f + r) + x * 3.1f + y * 1.7f) * (0.015f + 0.03f * windStrength)
-            val a = r * 6.28f + sin(time * (0.9f + r * 0.5f) + x) * (0.015f + 0.05f * push)
-            sprites.draw(
-                art[(r * 97f).toInt() % art.size],
-                x + (x - scene.camera.x) * parallax + Wind.DIR_X * push * 0.11f + flutter,
-                y + (y - scene.camera.y) * parallax + Wind.DIR_Y * push * 0.11f + flutter * 0.6f,
-                cos(a), sin(a), 0.88f + 0.24f * ((r * 7.13f) % 1f) * (1f + 0.04f * push), height, tint = 0.9f + 0.2f * ((r * 3.7f) % 1f),
-            )
+        for (n in tiles) crown(n % map.w + 0.5f, n / map.w + 0.5f, scatter(n), art, height, parallax, clear, 1f)
+    }
+
+    /** Woodland beyond the edge: a crown on about every second tile, except where the edge opens for an exit. */
+    private fun outsideCrowns() {
+        val r = OUTSIDE
+        for (ty in max(floor(top).toInt(), -r)..min(floor(top + viewH).toInt(), map.h + r - 1)) for (tx in max(floor(left).toInt(), -r)..min(floor(left + viewW).toInt(), map.w + r - 1)) {
+            if (tx in 0 until map.w && ty in 0 until map.h) continue
+            val seed = scatter(tx * 7919 + ty * 104729 + 17)
+            if (seed < 0.5f) continue
+            val ex = tx.coerceIn(0, map.w - 1); val ey = ty.coerceIn(0, map.h - 1)
+            if (!edgeIsWoods(ex, ey)) continue
+            val dist = hypotF(max(max(-tx - 0.5f, tx + 0.5f - map.w), 0f), max(max(-ty - 0.5f, ty + 0.5f - map.h), 0f))
+            val dark = 1f - 0.9f * smooth(dist / r)
+            crown(tx + 0.5f, ty + 0.5f, seed, treeCrowns, CROWN_HEIGHT, CROWN_PARALLAX, 1.6f, dark)
         }
+    }
+
+    /** True when the edge tile and its neighbours along the edge are all trees: where it is not, there is an exit and the ground stays open. */
+    private fun edgeIsWoods(ex: Int, ey: Int): Boolean {
+        for (d in -2..2) {
+            val tile = if (ex == 0 || ex == map.w - 1) map[ex, ey + d] else map[ex + d, ey]
+            if (tile != Tile.TREE) return false
+        }
+        return true
+    }
+
+    private fun smooth(t: Float): Float { val k = t.coerceIn(0f, 1f); return k * k * (3f - 2f * k) }
+
+    private fun crown(x: Float, y: Float, r: Float, art: Array<Sprite>, height: Float, parallax: Float, clear: Float, dark: Float) {
+        if (!inView(x, y, 3f)) return
+        // Leaves thin out over the player, and stir in the wind.
+        var d = Float.MAX_VALUE
+        for (k in 0 until focusCount) d = min(d, hypotF(x - focus[k * 2], y - focus[k * 2 + 1]))
+        sprites.opacity = 0.32f + 0.68f * ((d - clear * 0.6f) / (clear * 0.7f)).coerceIn(0f, 1f)
+        // A gust crosses the map downwind, so neighbouring crowns lean one after another; each also flutters on its own.
+        val gust = Wind.gust(time - (x * Wind.DIR_X + y * Wind.DIR_Y) * 0.35f)
+        val push = windStrength * (0.25f + 0.75f * gust)
+        val flutter = sin(time * (1.7f + r) + x * 3.1f + y * 1.7f) * (0.015f + 0.03f * windStrength)
+        val a = r * 6.28f + sin(time * (0.9f + r * 0.5f) + x) * (0.015f + 0.05f * push)
+        sprites.draw(
+            art[(r * 97f).toInt() % art.size],
+            x + (x - scene.camera.x) * parallax + Wind.DIR_X * push * 0.11f + flutter,
+            y + (y - scene.camera.y) * parallax + Wind.DIR_Y * push * 0.11f + flutter * 0.6f,
+            cos(a), sin(a), 0.88f + 0.24f * ((r * 7.13f) % 1f) * (1f + 0.04f * push), height, tint = (0.9f + 0.2f * ((r * 3.7f) % 1f)) * dark,
+        )
     }
 
     private fun decal(x: Float, y: Float, a: Float, hw: Float, hh: Float, kind: Float, seed: Float, strength: Float, progress: Float, r: Float, g: Float, b: Float) =
@@ -984,6 +1030,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val ROOF_HOLE_R = 5.5f
         const val ROOF_PARALLAX = 0.012f
         const val EAVES = 0.4f
+        /** Tiles of ground and woodland drawn beyond each edge of the map. */
+        const val OUTSIDE = 16
         const val LAMP_FADE_SEC = 0.5f
         /** The soft shade under a person, as half size in tiles and strength; a body, drawn smaller, has a smaller one. */
         const val CONTACT_HALF = 0.9f

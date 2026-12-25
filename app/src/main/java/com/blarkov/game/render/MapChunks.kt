@@ -6,7 +6,8 @@ import android.opengl.GLES30.*
 import android.util.Log
 import com.blarkov.game.core.GameMap
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -30,6 +31,8 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
         var age = 0f
         /** The last frame it was near the view; the loader thread reads it too. */
         @Volatile var lastUsed = 0
+        /** The last frame it was in the view itself, not only in the margin. The loader serves these first. */
+        @Volatile var inView = 0
     }
 
     /** Decoded pictures on their way to the GPU: a chunk, or an atlas page when [chunk] is null. */
@@ -40,7 +43,11 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
     private val ground = Array(cols * rows) { Chunk("ground", it % cols, it / cols) }
     /** Null where there is no roof. */
     private val roof = Array(cols * rows) { i -> Chunk("roof", i % cols, i / cols).takeIf { c -> map.roofs.any { touches(c, it.x, it.y, it.w, it.h) } } }
-    private val requests = LinkedBlockingQueue<Runnable>()
+    /** What the loader thread has to do, in order. Atlas pages (no chunk) and pictures in view are taken before the rest, so a slow phone loads what is on the screen first. */
+    private class Task(val chunk: Chunk?, val run: Runnable)
+    private val requests = ArrayList<Task>()
+    private val requestLock = ReentrantLock()
+    private val requestAdded = requestLock.newCondition()
     private val done = ConcurrentLinkedQueue<Loaded>()
     private val reported = HashSet<String>()
     private val viewBox = IntArray(4)
@@ -61,10 +68,12 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
     @Volatile private var peakPending = 0
     private val pagesTotal = atlas.pages.size
     @Volatile private var closed = false
+    /** How many pictures one frame may upload when something in view is still missing (otherwise one). The tour build raises it. */
+    @JvmField var burst = BURST_PICTURES
     private val worker = Thread({ work() }, "blarkov-loader").apply { priority = Thread.NORM_PRIORITY - 1; isDaemon = true; start() }
 
     init {
-        for ((i, p) in atlas.pages.withIndex()) requests += Runnable { done += Loaded(null, i, source.image("sprites/${p.albedo}"), source.image("sprites/${p.surface}")) }
+        for ((i, p) in atlas.pages.withIndex()) enqueue(Task(null, Runnable { done += Loaded(null, i, source.image("sprites/${p.albedo}"), source.image("sprites/${p.surface}")) }))
     }
 
     /** True once the sprites and everything asked for so far is on the GPU. */
@@ -84,8 +93,17 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
         x < (c.cx + 1) * TILES && x + w > c.cx * TILES && y < (c.cy + 1) * TILES && y + h > c.cy * TILES
 
     private fun work() {
-        while (!closed) try { requests.take().run() } catch (_: InterruptedException) { return } catch (e: Exception) { Log.e(GL_TAG, "loader", e) }
+        while (!closed) try { nextTask().run() } catch (_: InterruptedException) { return } catch (e: Exception) { Log.e(GL_TAG, "loader", e) }
     }
+
+    private fun nextTask(): Runnable = requestLock.withLock {
+        while (requests.isEmpty()) requestAdded.await()
+        val seen = frame - 1
+        val first = requests.indexOfFirst { it.chunk == null || it.chunk.inView >= seen }
+        requests.removeAt(if (first >= 0) first else 0).run
+    }
+
+    private fun enqueue(t: Task) = requestLock.withLock { requests += t; requestAdded.signal() }
 
     /**
      * Asks for what the view needs plus a margin that reaches further the way the camera is moving ([vx], [vy] tiles per second),
@@ -95,15 +113,31 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
         frame++
         val view = reach(left, top, w, h, 0f, 0f, 0f, viewBox)
         val near = reach(left, top, w, h, MARGIN, vx, vy, nearBox)
-        for (y in max(0, view[1])..min(rows - 1, view[3])) for (x in max(0, view[0])..min(cols - 1, view[2])) touch(x, y, dt)
-        for (y in max(0, near[1])..min(rows - 1, near[3])) for (x in max(0, near[0])..min(cols - 1, near[2])) touch(x, y, dt)
-        staged?.let { finish(it); staged = null; return }
-        var l = done.poll() ?: return
+        for (y in max(0, near[1])..min(rows - 1, near[3])) for (x in max(0, near[0])..min(cols - 1, near[2])) {
+            touch(x, y, dt, x in view[0]..view[2] && y in view[1]..view[3])
+        }
+        val hurry = missingInView() > 0
+        repeat(if (hurry) burst else 1) { if (!step(sprites)) return }
+    }
+
+    /** Ground chunks (not roofs) of the view that are not up yet: what a player would see as a hole. */
+    fun missingInView(): Int {
+        var n = 0
+        for (y in max(0, viewBox[1])..min(rows - 1, viewBox[3])) for (x in max(0, viewBox[0])..min(cols - 1, viewBox[2])) {
+            if (ground[y * cols + x].state != State.READY) n++
+        }
+        return n
+    }
+
+    /** Uploads one picture. False when there was nothing to do. */
+    private fun step(sprites: SpriteBatch): Boolean {
+        staged?.let { finish(it); staged = null; return true }
+        var l = done.poll() ?: return false
         // The camera has moved on: asked for again when it is needed. Otherwise a slow phone holds a megabyte for every picture it is behind.
         while (l.dropped || l.chunk?.let(::passed) == true) {
             l.chunk?.state = State.ABSENT; pending--
             l.a?.recycle(); l.s?.recycle()
-            l = done.poll() ?: return
+            l = done.poll() ?: return false
         }
         val c = l.chunk
         if (c == null) {
@@ -111,17 +145,18 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
             pageAlbedo[l.page] = l.a?.let { uploadTexture(it, true, 2) } ?: 0
             pageSurface[l.page] = l.s?.let { uploadTexture(it, false, 2) } ?: 0
             if (--pagesLeft == 0) sprites.setPages(pageAlbedo, pageSurface)
-            return
+            return true
         }
         pending--
         if (l.a == null || l.s == null) {
             c.state = State.MISSING
             if (reported.add(c.dir)) Log.e(GL_TAG, "no map picture map/${c.dir}_a/${c.cx}_${c.cy}.webp (or its _s); drawing a checkerboard. Others are not reported")
             l.a?.recycle(); l.s?.recycle()
-            return
+            return true
         }
         c.albedo = put(l.a, true)
         staged = l
+        return true
     }
 
     /** The second half of a chunk, a frame after the first. */
@@ -132,7 +167,7 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
         c.state = State.READY; c.age = 0f; resident++
     }
 
-    private fun touch(x: Int, y: Int, dt: Float) { need(ground[y * cols + x], dt); roof[y * cols + x]?.let { need(it, dt) } }
+    private fun touch(x: Int, y: Int, dt: Float, visible: Boolean) { need(ground[y * cols + x], dt, visible); roof[y * cols + x]?.let { need(it, dt, visible) } }
 
     /** The texture for a picture, reused if one is spare; the least recently seen chunk gives up its pair when the budget is spent. */
     private fun put(b: Bitmap, srgb: Boolean): Int {
@@ -177,14 +212,15 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
         c.state = State.ABSENT; c.albedo = 0; c.surface = 0; resident--
     }
 
-    private fun need(c: Chunk, dt: Float) {
+    private fun need(c: Chunk, dt: Float, visible: Boolean) {
         c.lastUsed = frame; c.age += dt
+        if (visible) c.inView = frame
         if (c.state != State.ABSENT) return
         c.state = State.LOADING; pending++; if (pending > peakPending) peakPending = pending
-        requests += Runnable {
+        enqueue(Task(c, Runnable {
             done += if (passed(c)) Loaded(c, -1, null, null, dropped = true)
             else Loaded(c, -1, source.image("map/${c.dir}_a/${c.cx}_${c.cy}.webp"), source.image("map/${c.dir}_s/${c.cx}_${c.cy}.webp"))
-        }
+        }))
     }
 
     /** No longer near the view: not asked for in this frame or the one before. */
@@ -207,6 +243,8 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
 
     companion object {
         const val TILES = 8
+        /** Pictures uploaded in one frame while something in view is missing: two chunks. */
+        const val BURST_PICTURES = 4
         /** Tiles asked for beyond the edge of the view, on every side. */
         const val MARGIN = 5f
         /** Seconds of travel the margin is stretched by in the direction the camera moves. */

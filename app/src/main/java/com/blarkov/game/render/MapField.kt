@@ -52,14 +52,15 @@ class MapField(val map: GameMap) {
         walls.forEach(::put)
         for (p in map.props) {
             val list = if (map.indoors(p.x, p.y)) inside else out
-            val round = p.kind in ROUND_PROPS
+            val round = p.kind in ROUND_PROPS || p.kind in THIN_PROPS
+            val thin = if (p.kind in THIN_PROPS) THIN_FILL else 1f
             val sides = if (round) 8 else 4
             var px = 0f; var py = 0f
             for (i in 0..sides) {
                 // A rotated rectangle, or an octagon for barrels and posts.
                 val a = (i + 0.5f) * 2f * PI_F / sides
                 val lx: Float; val ly: Float
-                if (round) { lx = cos(a) * p.w / 2f; ly = sin(a) * p.h / 2f }
+                if (round) { lx = cos(a) * p.w / 2f * thin; ly = sin(a) * p.h / 2f * thin }
                 else { lx = (if (cos(a) > 0) 0.5f else -0.5f) * p.w * PROP_FILL; ly = (if (sin(a) > 0) 0.5f else -0.5f) * p.h * PROP_FILL }
                 val x = p.x + lx * cos(p.rot) - ly * sin(p.rot); val y = p.y + lx * sin(p.rot) + ly * cos(p.rot)
                 if (i > 0) list.edge(px, py, x, y, p.height)
@@ -112,7 +113,7 @@ class MapField(val map: GameMap) {
             val c = cos(p.rot); val s = sin(p.rot); val r = max(p.w, p.h)
             for (py in max(0, ((p.y - r) * PX).toInt()) until min(texH, ((p.y + r) * PX).toInt())) for (px in max(0, ((p.x - r) * PX).toInt()) until min(texW, ((p.x + r) * PX).toInt())) {
                 val dx = (px + 0.5f) / PX - p.x; val dy = (py + 0.5f) / PX - p.y
-                if (abs(dx * c + dy * s) < p.w * PROP_FILL / 2 && abs(-dx * s + dy * c) < p.h * PROP_FILL / 2) height[py * texW + px] = max(height[py * texW + px], p.height)
+                if (underProp(p.kind, p.w, p.h, dx * c + dy * s, -dx * s + dy * c)) height[py * texW + px] = max(height[py * texW + px], p.height)
             }
         }
         val occ = blur(FloatArray(near.size) { if (near[it] > 1.5f) 1f else 0f }, AO_RADIUS)
@@ -227,7 +228,21 @@ class MapField(val map: GameMap) {
         private const val PROP_FILL = 0.9f
         /** Walls whose outside is open air count as outdoor edges. */
         private const val EDGE_PROBE = 0.6f
-        private val ROUND_PROPS = setOf("barrel", "lamp_post", "bollard", "rope_coil", "hand_pump")
+        private val ROUND_PROPS = setOf(
+            "barrel", "lamp_post", "bollard", "rope_coil", "hand_pump",
+            "water_tower", "cable_spool", "vat", "brazier", "stove", "tar_pot", "smoke_box", "water_butt", "tyre_pile",
+        )
+        /** Thin posts in a tile of their own: the footprint is a small round, not the tile. */
+        private val THIN_PROPS = setOf("telegraph_pole", "signpost")
+        private const val THIN_FILL = 0.4f
+
+        /** True when the point [u], [v] (tiles from the centre, along the prop's own width and depth) is under it: an ellipse for round things, a rectangle for the rest. */
+        internal fun underProp(kind: String, w: Float, h: Float, u: Float, v: Float): Boolean {
+            val hw = w * PROP_FILL / 2; val hh = h * PROP_FILL / 2
+            if (kind in THIN_PROPS) return (u * u) / (hw * hw * THIN_FILL * THIN_FILL) + (v * v) / (hh * hh * THIN_FILL * THIN_FILL) < 1f
+            if (kind in ROUND_PROPS) return (u * u) / (hw * hw) + (v * v) / (hh * hh) < 1f
+            return abs(u) < hw && abs(v) < hh
+        }
     }
 }
 

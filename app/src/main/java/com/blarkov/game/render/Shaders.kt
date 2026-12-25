@@ -71,6 +71,10 @@ $SURFACE_OUT
 $RIPPLES
 void main() {
   vec4 field = texture(uMap, vWorld / uMapSize);
+  // Beyond the map the field would repeat its edge: no walls, no water, and the ground gets darker the further out it is.
+  vec2 over = max(max(-vWorld, vWorld - uMapSize), 0.0);
+  float beyond = length(over);
+  if (beyond > 0.0) field = vec4(0.0);
   float height = vP.y + (vP.z > 0.5 ? 0.0 : field.r * 8.0);
   bool fill = uMissing > 1.5;
   if (uMissing > 0.5 && !fill) {
@@ -93,7 +97,7 @@ void main() {
   }
   vec4 al = fill ? vec4(mix(vec3(0.13, 0.12, 0.10), vec3(0.10, 0.12, 0.08), texture(uNoise, vWorld * 0.06).a), 1.0) : texture(uAlbedo, uv);
   vec4 s = fill ? vec4(0.5, 0.5, 0.22, 1.0) : texture(uSurface, uv);
-  vec3 albedo = al.rgb;
+  vec3 albedo = al.rgb * (1.0 - 0.9 * smoothstep(0.0, 16.0, beyond));
   vec2 n = (s.rg * 255.0 - 128.0) / 127.0;
   float gloss = s.b;
   float open = roof ? 1.0 : 1.0 - field.g;

@@ -10,7 +10,7 @@ import org.junit.Test
 class WeatherTest {
     @Test fun lampsEaseInRatherThanJump() {
         val l = LampState(3, dusk = false)
-        l.update(0, wanted = false, dt = 0.016f)
+        l.update(0, wanted = true, dt = 0.016f)
         val levels = ArrayList<Float>()
         repeat(80) { levels += l.update(0, wanted = false, dt = 0.016f) }
         assertEquals(0f, l.level[0], 1e-4f)
@@ -23,10 +23,17 @@ class WeatherTest {
 
     @Test fun lampsDoNotAllChangeTogether() {
         val l = LampState(8, dusk = false)
-        repeat(8) { l.update(it, false, 0.016f) }
+        repeat(8) { l.update(it, true, 0.016f) }
         repeat(10) { for (i in 0 until 8) l.update(i, false, 0.05f) }
         val levels = (0 until 8).map { l.level[it] }.toSet()
         assertTrue("lamps went out in step: $levels", levels.size > 1)
+    }
+
+    @Test fun aLampStartsAsItShouldBeWithoutAFlickerOut() {
+        val l = LampState(2, dusk = false)
+        // Daylight, power off: the lamp never was lit. Daylight, power on: lit from the first frame.
+        assertEquals(0f, l.update(0, wanted = false, dt = 0.016f), 0f)
+        assertEquals(1f, l.update(1, wanted = true, dt = 0.016f), 0f)
     }
 
     @Test fun duskStartsDarkAndComesOnOverSeconds() {
