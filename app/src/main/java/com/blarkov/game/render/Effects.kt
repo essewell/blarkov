@@ -2,6 +2,8 @@ package com.blarkov.game.render
 
 import com.blarkov.game.core.Caliber
 import com.blarkov.game.core.Fx
+import com.blarkov.game.core.GameMap
+import com.blarkov.game.core.Gait
 import com.blarkov.game.core.Surface
 import com.blarkov.game.core.Weather
 import com.blarkov.game.core.World
@@ -45,11 +47,12 @@ class Effects(private val grid: RayGrid) {
     val marks = Pool(360, 12)
     /** delay, x, y, z, vx, vy, vz, angle, spin, kind (0 brass, 1 shell), age */
     val cases = Pool(140, 11)
-    /** life, x, y, strength: a sound heard from something out of sight */
-    val pings = Pool(12, 4)
+    /** life, x, y, angle, strength: a bullet that went past, drawn as a streak where it went by. */
+    val streaks = Pool(10, 5)
     var hitMarker = 0f; private set
     var hitKill = false; private set
     var hitArmor = false; private set
+    var hitHead = false; private set
     var hurt = 0f; private set
     var hurtAngle = 0f; private set
     private val rng = Random(3)
@@ -63,15 +66,75 @@ class Effects(private val grid: RayGrid) {
             is Fx.Impact -> impact(f)
             is Fx.Blood -> blood(f)
             is Fx.Eject -> eject(f, actors)
-            is Fx.Footstep -> { actors.byId(f.actorId)?.footstep(f.leftFoot); step(f, w) }
-            is Fx.BodyFall -> { dust(f.x, f.y, f.surface, 9, 0.9f); if (f.actorId == w.player.id) camera.addTrauma(0.6f) }
+            is Fx.Footstep -> {
+                val v = actors.byId(f.actorId)
+                v?.footstep(f.leftFoot)
+                // What cannot be seen leaves no dust, ripples or prints: they would draw the player a map of where everyone walks.
+                if (v != null && (f.actorId == w.player.id || v.seen > 0.5f)) step(f, w)
+            }
+            is Fx.BodyFall -> { if (f.surface == Surface.SHALLOW_WATER) splash(f.x, f.y, 1.0f) else dust(f.x, f.y, f.surface, 9, 0.9f); if (f.actorId == w.player.id) camera.addTrauma(0.6f) }
             is Fx.DoorEvent -> dust(f.x + 0.5f, f.y + 0.5f, Surface.TIMBER, 3, 0.4f)
-            is Fx.HitMarker -> { hitMarker = HIT_SEC; hitKill = f.kill; hitArmor = f.armor }
+            is Fx.HitMarker -> { hitMarker = if (f.kill) KILL_SEC else HIT_SEC; hitKill = f.kill; hitArmor = f.armor; hitHead = f.head }
             is Fx.PlayerHurt -> { hurt = minOf(1f, hurt + 0.35f + f.amount / 60f); hurtAngle = f.fromAngle; camera.addTrauma(0.3f + f.amount / 120f) }
-            is Fx.NearMiss -> camera.addTrauma(0.12f)
+            is Fx.NearMiss -> nearMiss(f, camera)
+            is Fx.Bell -> actors.byId(f.actorId)?.ring(BELL_SEC)
             else -> {}
         }
+        if (w.mood.weather == Weather.RAIN) drips(camera, dt)
+        if (w.mood.weather == Weather.HAZE || w.mood.weather == Weather.DUSK) motes(camera, dt, w.mood.weather == Weather.DUSK)
         step(dt)
+    }
+
+    /** Where rain collects on a roof edge and falls: x, y of the ground just outside, four floats a point. */
+    private var eaves = FloatArray(0)
+
+    fun setEaves(map: GameMap) {
+        val out = ArrayList<Float>()
+        for (r in map.roofs) {
+            for (i in 0 until r.w) { out += r.x + i + 0.5f; out += r.y - EAVE_OUT; out += r.x + i + 0.5f; out += r.y + r.h + EAVE_OUT }
+            for (j in 0 until r.h) { out += r.x - EAVE_OUT; out += r.y + j + 0.5f; out += r.x + r.w + EAVE_OUT; out += r.y + j + 0.5f }
+        }
+        eaves = FloatArray(out.size) { out[it] }
+    }
+
+    /** Each frame picks a few eaves at random; those near the camera drip. Always the same cost however many roofs there are. */
+    private fun drips(camera: Camera, dt: Float) {
+        val n = eaves.size / 2
+        if (n == 0) return
+        val tries = dt * DRIP_TRIES_PER_SEC + dripCarry
+        dripCarry = tries - tries.toInt()
+        repeat(tries.toInt()) {
+            val k = rng.nextInt(n) * 2
+            val x = eaves[k]; val y = eaves[k + 1]
+            if (hypotF(x - camera.x, y - camera.y) < DRIP_RANGE) {
+                put(RIPPLE, x, y, 0f, 0f, 0f, 0f, r(0.35f, 0.6f), r(0.1f, 0.3f), 0f, 0.62f, 0.68f, 0.7f, 0.45f)
+                repeat(2) { val a = r(0f, 6.28f); val v = r(0.3f, 0.9f); puff(x, y, 0.05f, cos(a) * v, sin(a) * v, 0.1f, r(0.15f, 0.3f), r(0.018f, 0.032f), 0.3f, 0.62f, 0.68f, 0.7f, 0.5f) }
+            }
+        }
+    }
+    private var dripCarry = 0f
+    private var moteCarry = 0f
+
+    /** Pollen and dust lit by the low sun, drifting downwind. A few at a time, each fading as it goes. */
+    private fun motes(camera: Camera, dt: Float, warm: Boolean) {
+        val n = dt * MOTES_PER_SEC + moteCarry
+        moteCarry = n - n.toInt()
+        repeat(n.toInt()) {
+            val a = r(0f, 6.28f); val d = r(0f, MOTE_RANGE)
+            val v = r(0.15f, 0.45f)
+            put(GLOW, camera.x + cos(a) * d, camera.y + sin(a) * d * 0.6f, 1.2f, Wind.DIR_X * v + r(-0.08f, 0.08f), Wind.DIR_Y * v + r(-0.08f, 0.08f), 0f,
+                r(4f, 8f), r(0.07f, 0.15f), 0f, 1f, if (warm) 0.72f else 0.88f, if (warm) 0.45f else 0.66f, r(0.3f, 0.55f))
+        }
+    }
+
+    /** A body or a heavy foot in the river: a ring that opens, a second behind it, and spray. */
+    private fun splash(x: Float, y: Float, strength: Float) {
+        ripple(x, y, 0.55f * strength + 0.25f)
+        put(RIPPLE, x, y, 0f, 0f, 0f, 0f, 0.95f, 0.9f * strength + 0.3f, 0f, 0.6f, 0.66f, 0.68f, 0.3f)
+        repeat((6 * strength).toInt() + 2) {
+            val a = r(0f, 6.28f); val v = r(0.6f, 2.4f) * strength
+            puff(x, y, 0.2f, cos(a) * v, sin(a) * v, 0.1f, r(0.25f, 0.55f), r(0.03f, 0.07f), 0.5f, 0.7f, 0.76f, 0.78f, 0.55f)
+        }
     }
 
     private fun shot(f: Fx.Shot, w: World, actors: ActorViews, camera: Camera) {
@@ -86,8 +149,20 @@ class Effects(private val grid: RayGrid) {
             puff(x, y, 1.2f, cos(f.angle) * s + r(-0.3f, 0.3f), sin(f.angle) * s + r(-0.3f, 0.3f), 0.25f, r(0.5f, 1.3f), r(0.10f, 0.2f), 0.75f, 0.42f, 0.43f, 0.42f, 0.17f)
         }
         repeat(3) { spark(x, y, f.angle + r(-0.35f, 0.35f), r(6f, 13f), r(0.05f, 0.11f), 1f, 0.72f, 0.35f) }
-        if (f.byPlayer) { camera.addTrauma(0.16f + strength * 0.13f); camera.kick(f.angle + PI_F, 0.05f + 0.06f * strength) }
-        else if (!grid.sees(w.player.x, w.player.y, f.x, f.y)) ping(f.x, f.y, 1f)
+        if (f.byPlayer) {
+            // A heavier gun shakes more; the picture's own recoil is in the person.
+            val kick = Recoil.punch(v?.actor?.weapon?.def)
+            camera.addTrauma(0.10f + strength * 0.08f + 0.04f * kick); camera.kick(f.angle + PI_F, 0.035f + 0.035f * strength + 0.012f * kick)
+        }
+    }
+
+    /** A bullet went by: a bright streak where it passed, a ring of disturbed air, a start. */
+    private fun nearMiss(f: Fx.NearMiss, camera: Camera) {
+        camera.addTrauma(0.12f)
+        val i = streaks.take(); val d = streaks.data
+        d[i] = STREAK_SEC; d[i + 1] = f.x; d[i + 2] = f.y; d[i + 3] = f.angle; d[i + 4] = (1.2f - f.distance / 2f).coerceIn(0.4f, 1f)
+        put(RIPPLE, f.x, f.y, 1f, 0f, 0f, 0f, 0.35f, 0.35f + 0.3f * (1f - f.distance), 0f, 0.8f, 0.82f, 0.82f, 0.3f)
+        repeat(2) { puff(f.x, f.y, 1f, cos(f.angle) * r(2f, 5f), sin(f.angle) * r(2f, 5f), 0f, r(0.3f, 0.6f), r(0.05f, 0.1f), 0.5f, 0.62f, 0.62f, 0.6f, 0.2f) }
     }
 
     private fun tracer(f: Fx.Tracer, actors: ActorViews) {
@@ -159,11 +234,10 @@ class Effects(private val grid: RayGrid) {
             d[i] = MARK_FOOT; d[i + 1] = f.x - sin(angle) * side; d[i + 2] = f.y + cos(angle) * side; d[i + 3] = angle; d[i + 4] = 0.19f; d[i + 5] = 0.07f
             d[i + 6] = 0.035f; d[i + 7] = 0.030f; d[i + 8] = 0.022f; d[i + 9] = rng.nextFloat() * 50f; d[i + 10] = if (f.surface == Surface.MUD) 0.55f else 0.3f
         }
-        if (f.surface == Surface.SHALLOW_WATER || wet) ripple(f.x, f.y, if (wet) 0.22f else 0.5f) else dust(f.x, f.y, f.surface, 1, 0.25f)
-        if (!f.byPlayer && !grid.sees(w.player.x, w.player.y, f.x, f.y) && hypotF(f.x - w.player.x, f.y - w.player.y) < STEP_HEARD) ping(f.x, f.y, 0.45f)
+        if (f.surface == Surface.SHALLOW_WATER) splash(f.x, f.y, if (f.gait == Gait.SPRINT) 0.7f else if (f.gait == Gait.CREEP) 0.2f else 0.4f)
+        else if (wet) ripple(f.x, f.y, 0.22f) else dust(f.x, f.y, f.surface, 1, 0.25f)
     }
 
-    private fun ping(x: Float, y: Float, strength: Float) { val i = pings.take(); val d = pings.data; d[i] = PING_SEC; d[i + 1] = x; d[i + 2] = y; d[i + 3] = strength }
 
     private fun dustColor(s: Surface) = when (s) {
         Surface.MUD -> 0.10f; Surface.GRASS -> 0.12f; Surface.GRAVEL -> 0.24f; Surface.CONCRETE -> 0.33f
@@ -218,7 +292,7 @@ class Effects(private val grid: RayGrid) {
         }
         val t = tracers.data; tracers.each { t[it] -= dt }
         val f = flashes.data; flashes.each { f[it] -= dt }
-        val g = pings.data; pings.each { g[it] -= dt }
+        val g = streaks.data; streaks.each { g[it] -= dt }
         val m = marks.data; marks.each { m[it + 11] += dt }
     }
 
@@ -226,6 +300,8 @@ class Effects(private val grid: RayGrid) {
         const val PUFF = 2f
         const val SPARK = 5f
         const val RIPPLE = 6f
+        const val EDGE_RIPPLE = 8f
+        const val GLOW = 7f
         /** Chips are solid, so they are drawn and lit with the ground, not over the picture. */
         const val CHIP = 100f
         const val MARK_BLOOD = 0f
@@ -237,14 +313,20 @@ class Effects(private val grid: RayGrid) {
         const val FLASH_SEC = 0.055f
         const val TRACER_SEC = 0.07f
         const val HIT_SEC = 0.28f
-        const val PING_SEC = 0.9f
+        const val STREAK_SEC = 0.14f
+        const val KILL_SEC = 0.42f
+        const val BELL_SEC = 3.2f
         const val POOL_GROW_SEC = 14f
         /** From the tile edge to the drawn face of a wall. */
         private const val WALL_INSET = (1f - MapField.WALL_THICK) / 2f
         private const val GRAVITY = 9.8f
         private const val CASE_REST_SEC = 2.5f
         private const val FOOT_SIDE = 0.12f
-        private const val STEP_HEARD = 9f
+        private const val EAVE_OUT = 0.18f
+        private const val MOTES_PER_SEC = 7f
+        private const val MOTE_RANGE = 13f
+        private const val DRIP_TRIES_PER_SEC = 520f
+        private const val DRIP_RANGE = 15f
     }
 }
 

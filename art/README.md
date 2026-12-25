@@ -26,6 +26,22 @@ Previews go to `art-build/preview.png` unless you pass `-o`. `$PY art/preview.py
 
 **Always look at the preview before you commit.** Judge the top rows: that is the size on the phone.
 
+## Interface pictures
+
+Scenes and portraits are not sprites: they are lit, full pictures. Blender writes linear light to `art-build/ui`, `finish.py` grades it, cuts the layers and writes WebP to `app/src/main/assets/ui`. How the app puts the layers together: `docs/SCREENS.md` 5.
+
+```bash
+bash art/blender.sh art/ui/title.py                  # title layers; `title.py windows` for the cottage's five views
+bash art/blender.sh art/ui/traders.py                # or: traders.py mira
+bash art/blender.sh art/ui/hideout.py                # the room and every station level, about 25 minutes at UI_SAMPLES=220
+bash art/blender.sh art/ui/sign.py                   # wordmark and launcher icon
+$PY art/ui/finish.py title windows traders hideout wordmark icon
+$PY art/ui/compose.py hideout 3,2,1,3,2 rain         # look at the layers as the app draws them; also: title
+$PY art/ui/textures.py                               # enamel, oxide, steel, brass, timber, paper, cloth
+$PY art/ui/glyphs.py                                 # stencil glyphs, drawable-nodpi/glyph_*.webp
+$PY art/ui/chart.py                                  # tide chart from art/map/brackwater.json: run it after every map change
+```
+
 ## A new prop
 
 ```python

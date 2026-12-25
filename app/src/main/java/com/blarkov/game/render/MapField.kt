@@ -204,8 +204,18 @@ class RayGrid(private val map: GameMap) {
         refresh()
     }
 
+    /** Counts every change of what the rays can pass, so what was cast under an earlier count can be kept while it stays the same. */
+    var version = 0
+        private set
+
     /** Copies door states in. Call once per frame. */
-    fun refresh() { for (d in doors) cell[d.y * w + d.x] = if (d.open) OPEN else HARD }
+    fun refresh() {
+        for (d in doors) {
+            val now = if (d.open) OPEN else HARD
+            val i = d.y * w + d.x
+            if (cell[i] != now) { cell[i] = now; version++ }
+        }
+    }
 
     private fun at(x: Int, y: Int): Byte = if (x < 0 || y < 0 || x >= w || y >= h) HARD else cell[y * w + x]
 

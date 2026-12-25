@@ -54,7 +54,14 @@ data class ArmorSpec(val armorClass: Int, val maxDurability: Float, val speedPen
 
 data class GridSize(val w: Int, val h: Int)
 
-data class MedSpec(val healPool: Int, val stopsBleed: Boolean, val useSec: Float, val fixesBlacked: Boolean = false)
+/**
+ * [staminaBack] is stamina given at once (Flask of tea); [restoresLimb] brings one blacked limb back to that fraction of its
+ * health (Splint). Both go through the same use path as meds.
+ */
+data class MedSpec(
+    val healPool: Int, val stopsBleed: Boolean, val useSec: Float, val fixesBlacked: Boolean = false,
+    val staminaBack: Int = 0, val restoresLimb: Float = 0f,
+)
 
 data class ItemDef(
     val id: String,
@@ -172,11 +179,25 @@ object Catalog {
     val FUEL = add(ItemDef("v_fuel", "Fuel canister", "Fuel", Category.BARTER, 2, 2, 14_000, weight = 6f))
     val WATCH = add(ItemDef("v_watch", "Gold wristwatch", "Watch", Category.VALUABLE, 1, 1, 24_000, rarity = 2))
     val CHAIN = add(ItemDef("v_chain", "Gold chain", "Chain", Category.VALUABLE, 1, 1, 21_000, rarity = 2))
-    val BOARD = add(ItemDef("v_board", "Military circuit board", "Board", Category.VALUABLE, 1, 1, 34_000, rarity = 3))
+    val BOARD = add(ItemDef("v_board", "Relay board", "Board", Category.VALUABLE, 1, 1, 34_000, rarity = 3))
     val INTEL = add(ItemDef("v_intel", "Intelligence folder", "Intel", Category.VALUABLE, 2, 1, 55_000, rarity = 3))
-    val CRYPTO = add(ItemDef("v_crypto", "Cold-storage crypto drive", "Crypto", Category.VALUABLE, 1, 1, 95_000, rarity = 4))
-    val GPU = add(ItemDef("v_gpu", "Graphics card", "GPU", Category.VALUABLE, 2, 1, 120_000, rarity = 4))
-    val SCANNER = add(ItemDef("v_scanner", "Portable med scanner", "Scanner", Category.VALUABLE, 1, 1, 160_000, rarity = 5))
+    val CRYPTO = add(ItemDef("v_crypto", "Punched code cards", "Cards", Category.VALUABLE, 1, 1, 95_000, rarity = 4))
+    val GPU = add(ItemDef("v_gpu", "Chart recorder", "Recorder", Category.VALUABLE, 2, 1, 120_000, rarity = 4))
+    val SCANNER = add(ItemDef("v_scanner", "Barometer", "Barometer", Category.VALUABLE, 1, 1, 160_000, rarity = 5))
+
+    // ── Added for the lock cottage, the Lockkeeper and the tasks (docs/CONTENT.md section 3). Ids are final. ──
+    val KEY_LOCK = add(ItemDef("k_lock", "Lock key", "Lock key", Category.KEY, 1, 1, 35_000, rarity = 4, opensLock = "lock"))
+    val TIDEBOOK = add(ItemDef("v_tidebook", "Tide book", "Tide book", Category.VALUABLE, 1, 2, 210_000, rarity = 5, weight = 1.2f))
+    val BELL = add(ItemDef("v_bell", "Brass handbell", "Bell", Category.VALUABLE, 1, 1, 38_000, rarity = 3, weight = 1.0f))
+    val EELSKINS = add(ItemDef("v_eelskins", "Bundle of eel skins", "Eel skins", Category.BARTER, 1, 1, 6_500, maxStack = 3, weight = 0.8f))
+    val LEDGER = add(ItemDef("v_ledger", "Tally ledger", "Ledger", Category.VALUABLE, 1, 2, 27_000, rarity = 2, weight = 1.0f))
+    val SEXTANT = add(ItemDef("v_sextant", "Sextant", "Sextant", Category.VALUABLE, 1, 1, 46_000, rarity = 4, weight = 1.2f))
+    val ROPE = add(ItemDef("v_rope", "Coil of rope", "Rope", Category.BARTER, 1, 1, 3_200, maxStack = 3, weight = 1.5f))
+    val LAMP = add(ItemDef("v_lamp", "Hurricane lamp", "Lamp", Category.BARTER, 1, 2, 8_000, weight = 1.5f))
+    val FLASK = add(ItemDef("f_flask", "Flask of tea", "Tea", Category.FOOD, 1, 1, 4_500, weight = 0.5f,
+        med = MedSpec(0, false, 1.5f, staminaBack = 40)))
+    val SPLINT = add(ItemDef("m_splint", "Splint", "Splint", Category.MEDS, 1, 1, 5_000, weight = 0.3f,
+        med = MedSpec(0, false, 4f, restoresLimb = 0.2f)))
 
     fun ammoFor(cal: Caliber): List<ItemDef> = all.filter { it.ammo?.caliber == cal }
 }

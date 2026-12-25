@@ -43,7 +43,7 @@ fun itemEffects(s: ItemStack): List<String> {
     }
     d.grid?.let { g -> out += "Holds ${g.w} by ${g.h} cells of kit." }
     d.med?.let { m ->
-        out += "Restores up to ${m.healPool} health, spread over the worst wounds."
+        if (m.healPool > 0) out += "Restores up to ${m.healPool} health, spread over the worst wounds."
         if (m.stopsBleed) out += "Stops bleeding."
         if (m.fixesBlacked) out += "Mends a limb that has gone dead."
         out += "Takes ${"%.1f".format(Locale.ROOT, m.useSec)} s to use, and you cannot fire."

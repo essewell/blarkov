@@ -56,21 +56,30 @@ object Type {
     val Tag = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 12.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
 }
 
-/** Sound and haptic hooks. The audio agent supplies [tick], [thunk] and [seal]; the defaults only vibrate. */
+/**
+ * Sound and haptic hooks. The audio lane fills these in; the defaults only vibrate.
+ * [tick] a press, [thunk] a plate arriving or a key taken, [rustle] paper or cloth, [stamp] a stamp, [hammer] a build, [coin] marks moving.
+ */
 @Immutable
-class Feedback(val tick: () -> Unit = {}, val thunk: () -> Unit = {}, val rustle: () -> Unit = {})
+class Feedback(
+    val tick: () -> Unit = {}, val thunk: () -> Unit = {}, val rustle: () -> Unit = {},
+    val stamp: () -> Unit = {}, val hammer: () -> Unit = {}, val coin: () -> Unit = {},
+)
 
 val LocalFeedback = compositionLocalOf { Feedback() }
 
 /** Haptics as a fallback so the kit is never silent on the hand. Turn down with the system touch-feedback setting. */
 @Composable
-fun ProvideFeedback(extra: Feedback = Feedback(), content: @Composable () -> Unit) {
+fun ProvideFeedback(extra: Feedback = Feedback(), vibrate: Boolean = true, content: @Composable () -> Unit) {
     val haptic = LocalHapticFeedback.current
-    val fb = remember(extra, haptic) {
+    val fb = remember(extra, haptic, vibrate) {
         Feedback(
-            tick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); extra.tick() },
-            thunk = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); extra.thunk() },
+            tick = { if (vibrate) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); extra.tick() },
+            thunk = { if (vibrate) haptic.performHapticFeedback(HapticFeedbackType.LongPress); extra.thunk() },
             rustle = { extra.rustle() },
+            stamp = { if (vibrate) haptic.performHapticFeedback(HapticFeedbackType.LongPress); extra.stamp() },
+            hammer = { extra.hammer() },
+            coin = { extra.coin() },
         )
     }
     CompositionLocalProvider(LocalFeedback provides fb, content = content)

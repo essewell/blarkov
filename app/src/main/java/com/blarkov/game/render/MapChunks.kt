@@ -1,6 +1,7 @@
 package com.blarkov.game.render
 
 import android.graphics.Bitmap
+import android.opengl.GLUtils
 import android.opengl.GLES30.*
 import android.util.Log
 import com.blarkov.game.core.GameMap
@@ -12,7 +13,11 @@ import kotlin.math.min
 
 /**
  * Baked map pictures, 8 x 8 tiles each, streamed round the camera. A loader thread reads and decodes; the game thread
- * uploads at most one chunk per frame, so nothing waits. Also loads the atlas pages, since that is the same work.
+ * uploads one picture per frame (half a chunk), so nothing waits. Also loads the atlas pages, since that is the same work.
+ *
+ * Memory: at most [BUDGET_MB] of chunk textures are kept (and 64 pairs is more than the widest view needs), the least
+ * recently seen go first, and a texture taken off a chunk is reused for the next one instead of freed and made again.
+ * Pictures in view are never taken away, so a view wider than the budget overshoots rather than flickers.
  */
 class MapChunks(private val map: GameMap, private val source: AssetSource, private val atlas: Atlas) {
     enum class State { ABSENT, LOADING, READY, MISSING }
@@ -37,6 +42,14 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
     private val requests = LinkedBlockingQueue<Runnable>()
     private val done = ConcurrentLinkedQueue<Loaded>()
     private val reported = HashSet<String>()
+    private val viewBox = IntArray(4)
+    private val nearBox = IntArray(4)
+    private val spareAlbedo = ArrayDeque<Int>()
+    private val spareSurface = ArrayDeque<Int>()
+    private var madeAlbedo = 0
+    private var madeSurface = 0
+    /** The chunk whose albedo is up and whose surface picture is next. */
+    private var staged: Loaded? = null
     private val pageAlbedo = IntArray(atlas.pages.size)
     private val pageSurface = IntArray(atlas.pages.size)
     private var pagesLeft = atlas.pages.size
@@ -51,7 +64,10 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
     }
 
     /** True once the sprites and everything asked for so far is on the GPU. */
-    val settled get() = pagesLeft == 0 && pending == 0
+    val settled get() = pagesLeft == 0 && pending == 0 && staged == null
+    val status get() = "pages left $pagesLeft, chunks pending $pending, resident $resident, queued ${requests.size}, loader ${if (worker.isAlive) "alive" else "DEAD"}"
+    /** Chunk textures on the GPU, in use or kept for reuse, in megabytes. */
+    val textureMB get() = (madeAlbedo + madeSurface) * PICTURE_BYTES / (1024 * 1024)
 
     private fun touches(c: Chunk, x: Int, y: Int, w: Int, h: Int) =
         x < (c.cx + 1) * TILES && x + w > c.cx * TILES && y < (c.cy + 1) * TILES && y + h > c.cy * TILES
@@ -60,12 +76,17 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
         while (!closed) try { requests.take().run() } catch (_: InterruptedException) { return } catch (e: Exception) { Log.e(GL_TAG, "loader", e) }
     }
 
-    /** Asks for what the view needs plus a margin, uploads one finished picture, drops what has not been used longest. */
-    fun update(left: Float, top: Float, w: Float, h: Float, sprites: SpriteBatch, dt: Float) {
+    /**
+     * Asks for what the view needs plus a margin that reaches further the way the camera is moving ([vx], [vy] tiles per second),
+     * uploads one finished picture, drops what has not been used longest. What is in view is asked for first.
+     */
+    fun update(left: Float, top: Float, w: Float, h: Float, sprites: SpriteBatch, dt: Float, vx: Float = 0f, vy: Float = 0f) {
         frame++
-        val x0 = max(0, floor((left - MARGIN) / TILES).toInt()); val x1 = min(cols - 1, floor((left + w + MARGIN) / TILES).toInt())
-        val y0 = max(0, floor((top - MARGIN) / TILES).toInt()); val y1 = min(rows - 1, floor((top + h + MARGIN) / TILES).toInt())
-        for (y in y0..y1) for (x in x0..x1) { need(ground[y * cols + x], dt); roof[y * cols + x]?.let { need(it, dt) } }
+        val view = reach(left, top, w, h, 0f, 0f, 0f, viewBox)
+        val near = reach(left, top, w, h, MARGIN, vx, vy, nearBox)
+        for (y in max(0, view[1])..min(rows - 1, view[3])) for (x in max(0, view[0])..min(cols - 1, view[2])) touch(x, y, dt)
+        for (y in max(0, near[1])..min(rows - 1, near[3])) for (x in max(0, near[0])..min(cols - 1, near[2])) touch(x, y, dt)
+        staged?.let { finish(it); staged = null; return }
         val l = done.poll() ?: return
         val c = l.chunk
         if (c == null) {
@@ -82,9 +103,61 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
             l.a?.recycle(); l.s?.recycle()
             return
         }
-        c.albedo = uploadTexture(l.a, true, MIPS); c.surface = uploadTexture(l.s, false, MIPS)
-        c.state = State.READY; c.age = 0f
-        if (++resident > MAX_RESIDENT) evict()
+        c.albedo = put(l.a, true)
+        staged = l
+    }
+
+    /** The second half of a chunk, a frame after the first. */
+    private fun finish(l: Loaded) {
+        val c = l.chunk ?: return
+        val s = l.s ?: return
+        c.surface = put(s, false)
+        c.state = State.READY; c.age = 0f; resident++
+    }
+
+    private fun touch(x: Int, y: Int, dt: Float) { need(ground[y * cols + x], dt); roof[y * cols + x]?.let { need(it, dt) } }
+
+    /** The texture for a picture, reused if one is spare; the least recently seen chunk gives up its pair when the budget is spent. */
+    private fun put(b: Bitmap, srgb: Boolean): Int {
+        val spare = if (srgb) spareAlbedo else spareSurface
+        if (spare.isEmpty() && (if (srgb) madeAlbedo else madeSurface) >= MAX_PAIRS) evict()
+        val t = spare.removeLastOrNull() ?: newPicture(srgb)
+        glBindTexture(GL_TEXTURE_2D, t)
+        GLUtils.texSubImage2D(GL_TEXTURE_2D, 0, 0, 0, b, GL_RGBA, GL_UNSIGNED_BYTE)
+        GlStats.uploads++; GlStats.uploadBytes += b.byteCount
+        b.recycle()
+        return t
+    }
+
+    private fun newPicture(srgb: Boolean): Int {
+        val t = newTexture(GL_LINEAR)
+        glTexStorage2D(GL_TEXTURE_2D, 1, if (srgb) GL_SRGB8_ALPHA8 else GL_RGBA8, CHUNK_PX, CHUNK_PX)
+        if (srgb) madeAlbedo++ else madeSurface++
+        return t
+    }
+
+    /** Gives a texture back: kept for the next chunk, or freed if the budget was overshot. */
+    private fun give(t: Int, srgb: Boolean) {
+        if (t == 0) return
+        val over = (if (srgb) madeAlbedo else madeSurface) > MAX_PAIRS
+        if (!over) { (if (srgb) spareAlbedo else spareSurface).addLast(t); return }
+        glDeleteTextures(1, intArrayOf(t), 0)
+        if (srgb) madeAlbedo-- else madeSurface--
+    }
+
+    /** Every chunk picture goes, in view or not. For when the system wants memory back; what is in view loads again. */
+    fun dropAll() {
+        for (i in ground.indices) { if (ground[i].state == State.READY) release(ground[i]); roof[i]?.let { if (it.state == State.READY) release(it) } }
+        val left = ArrayList<Int>(); left += spareAlbedo; left += spareSurface
+        if (left.isNotEmpty()) glDeleteTextures(left.size, left.toIntArray(), 0)
+        spareAlbedo.clear(); spareSurface.clear(); madeAlbedo = 0; madeSurface = 0
+        staged?.let { st -> st.chunk?.let { c -> if (c.albedo != 0) glDeleteTextures(1, intArrayOf(c.albedo), 0); c.albedo = 0; c.state = State.ABSENT }; st.s?.recycle() }
+        staged = null
+    }
+
+    private fun release(c: Chunk) {
+        give(c.albedo, true); give(c.surface, false)
+        c.state = State.ABSENT; c.albedo = 0; c.surface = 0; resident--
     }
 
     private fun need(c: Chunk, dt: Float) {
@@ -96,10 +169,12 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
 
     private fun evict() {
         var old: Chunk? = null
-        for (i in ground.indices) for (c in arrayOf(ground[i], roof[i])) if (c != null && c.state == State.READY && c.lastUsed < frame && (old == null || c.lastUsed < old.lastUsed)) old = c
-        val c = old ?: return
-        glDeleteTextures(2, intArrayOf(c.albedo, c.surface), 0)
-        c.state = State.ABSENT; c.albedo = 0; c.surface = 0; resident--
+        for (i in ground.indices) {
+            val g = ground[i]; val r = roof[i]
+            if (g.state == State.READY && g.lastUsed < frame && (old == null || g.lastUsed < old.lastUsed)) old = g
+            if (r != null && r.state == State.READY && r.lastUsed < frame && (old == null || r.lastUsed < old.lastUsed)) old = r
+        }
+        old?.let { release(it) }
     }
 
     fun ground(cx: Int, cy: Int): Chunk? = if (cx in 0 until cols && cy in 0 until rows) ground[cy * cols + cx] else null
@@ -109,9 +184,26 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
 
     companion object {
         const val TILES = 8
-        private const val MARGIN = 5f
-        private const val MIPS = 3
-        /** About 2.7 MB each. The widest view plus margin touches 32 ground chunks. */
-        private const val MAX_RESIDENT = 56
+        /** Tiles asked for beyond the edge of the view, on every side. */
+        const val MARGIN = 5f
+        /** Seconds of travel the margin is stretched by in the direction the camera moves. */
+        const val LOOK_SEC = 1.2f
+        /** The baked pictures are 64 pixels to the tile. Never smaller than the screen asks for, so they have no mipmaps. */
+        const val CHUNK_PX = TILES * 64
+        const val PICTURE_BYTES = CHUNK_PX * CHUNK_PX * 4
+        /** What the map may hold on the GPU. The whole map would be 560 pictures, over 500 MB. */
+        const val BUDGET_MB = 128
+        /** Chunks (a picture of albedo and one of surface) that fit the budget. The widest view, 21:9 sprinting, touches about 50. */
+        const val MAX_PAIRS = BUDGET_MB * 1024 * 1024 / (2 * PICTURE_BYTES)
+
+        /** Chunk columns and rows x0, y0, x1, y1 that a view touches, [margin] tiles round it and further the way it moves, written to [out]. Not clamped to the map. */
+        fun reach(left: Float, top: Float, w: Float, h: Float, margin: Float, vx: Float, vy: Float, out: IntArray = IntArray(4)): IntArray {
+            val ax = if (margin == 0f) 0f else (vx * LOOK_SEC).coerceIn(-LOOK_MAX, LOOK_MAX)
+            val ay = if (margin == 0f) 0f else (vy * LOOK_SEC).coerceIn(-LOOK_MAX, LOOK_MAX)
+            out[0] = floor((left - margin + min(0f, ax)) / TILES).toInt(); out[1] = floor((top - margin + min(0f, ay)) / TILES).toInt()
+            out[2] = floor((left + w + margin + max(0f, ax)) / TILES).toInt(); out[3] = floor((top + h + margin + max(0f, ay)) / TILES).toInt()
+            return out
+        }
+        private const val LOOK_MAX = 12f
     }
 }
