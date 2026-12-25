@@ -145,6 +145,15 @@ class Actor(val id: Int, val name: String, val faction: Faction, var x: Float, v
     var killedDistance = 0f
     var killedFromAngle = 0f
 
+    /** How far the weapon is up after spotting something, 0..1. Bots take 0.4 to 1.2 s (their tell) before the first shot. */
+    var raise = 0f
+    /** A Wader who dropped his gun and walks away with his hands up. */
+    var surrendered = false
+    /** The Lockkeeper: carries a lantern (a warm light before him), walks and never runs. */
+    var isBoss = false
+    /** Added to the penetration of every round this actor fires. */
+    var penBonus = 0f
+
     var lastDamagedBy: Actor? = null
     var lastDamageTime = -100f
     var killedBy: String? = null
