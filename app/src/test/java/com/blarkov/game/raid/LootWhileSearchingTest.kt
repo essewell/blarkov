@@ -111,5 +111,14 @@ class LootWhileSearchingTest {
         assertEquals(1, died)
     }
 
+    @Test
+    fun theSameMessageTwiceIsShownOnce() {
+        val s = session(2)
+        val rifle = s.box().grid.items[0].stack
+        repeat(3) { s.run(Cmd.Take(rifle)) }
+        repeat(6) { s.step(1f / 60f) } // the HUD is brought up to date 15 times a second
+        assertEquals(listOf("No room"), s.hud.value.messages)
+    }
+
     private fun RaidSession.loot() = world.visibleItems(box()).map { it.stack }
 }

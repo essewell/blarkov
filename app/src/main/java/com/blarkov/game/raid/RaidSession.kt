@@ -11,6 +11,7 @@ import com.blarkov.game.core.ItemStack
 import com.blarkov.game.core.Part
 import com.blarkov.game.core.Placed
 import com.blarkov.game.core.RaidStatus
+import com.blarkov.game.core.RunWatch
 import com.blarkov.game.core.Slot
 import com.blarkov.game.core.Spawner
 import com.blarkov.game.core.Words
@@ -200,6 +201,8 @@ class RaidSession(
     hints: Boolean = true,
     /** The kit is gone for good: called the moment the player dies, is left behind or leaves. On either thread. */
     private val onLost: () -> Unit = {},
+    /** Debug: follows a raid that plays itself, see [RunWatch]. */
+    val watch: RunWatch? = null,
 ) {
     private val coachAi: Coach? = if (world.firstRaid) Coach(hints) else null
     val input = InputState()
@@ -287,12 +290,17 @@ class RaidSession(
         val fxFrom = w.fx.size
         w.update(dt)
         if (!lostTold && (!p.alive || w.status == RaidStatus.MIA)) { lostTold = true; onLost() }
+        watch?.step(w, dt)
         coachAi?.let { coach = it.update(w, dt) }
         ripples.advance(dt)
         ripples.consume(w, fxFrom)
         // After update, so healing that uses a secure-container med is checkpointed too.
         secureSignature().let { if (it != secureSig) { secureSig = it; onSecureChanged(w.player.equipment.secure.items) } }
-        for (f in w.fx) if (f is Fx.Message) { messages.addLast(f.text to 2.5f); lootDirty = true; if (messages.size > 4) messages.removeFirst() }
+        for (f in w.fx) if (f is Fx.Message) {
+            // The same words again (tapping an empty gun) stay up longer instead of filling the screen with copies.
+            messages.removeAll { it.first == f.text }
+            messages.addLast(f.text to 2.5f); lootDirty = true; if (messages.size > 4) messages.removeFirst()
+        }
         for (i in messages.indices) messages[i] = messages[i].first to messages[i].second - dt
         while (messages.isNotEmpty() && messages.first().second <= 0f) messages.removeFirst()
 

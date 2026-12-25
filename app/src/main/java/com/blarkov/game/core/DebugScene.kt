@@ -33,6 +33,8 @@ data class DebugScene(
     val perf: Boolean = false,
     /** Loot scene only: how many of the box's items are already found; the rest are still being searched for. */
     val revealed: Int? = null,
+    /** A whole raid that plays itself, see [Courses]; the other staging extras are ignored. */
+    val course: Course? = null,
 ) {
     companion object {
         const val DEFAULT_SEED = 7
@@ -40,12 +42,13 @@ data class DebugScene(
         const val MAX_RSCALE = 2f
 
         /**
-         * Reads intent extras (`scene`, `mood`, `seed`, `x`, `y`, `rscale`, `god`, `auto`, `perf`, `revealed`). Returns null when there is
-         * no `scene` extra (a normal launch). Throws [IllegalArgumentException] with a readable message for a bad value, so
+         * Reads intent extras (`scene`, `mood`, `seed`, `x`, `y`, `rscale`, `god`, `auto`, `perf`, `revealed`, `course`). Returns null when there is
+         * no `scene` or `course` extra (a normal launch). Throws [IllegalArgumentException] with a readable message for a bad value, so
          * a typo in a test script is caught instead of silently opening the wrong thing.
          */
         fun parse(extras: Map<String, Any?>): DebugScene? {
-            val sceneText = extras["scene"] ?: return null
+            val course = extras["course"]?.let { c -> Courses.byId(c.toString()) ?: throw IllegalArgumentException("unknown course '$c'; use one of ${Courses.all.joinToString { it.id }}") }
+            val sceneText = extras["scene"] ?: if (course != null) SceneName.RAID.id else return null
             val scene = SceneName.byId(sceneText.toString())
                 ?: throw IllegalArgumentException("unknown scene '$sceneText'; use one of ${SceneName.values().joinToString { it.id }}")
             val mood = extras["mood"]?.let { m ->
@@ -60,7 +63,7 @@ data class DebugScene(
             require(revealed == null || revealed >= 0) { "revealed $revealed is below 0" }
             return DebugScene(
                 scene, mood, number(extras, "seed")?.toInt() ?: DEFAULT_SEED, x, y, rscale,
-                flag(extras, "god"), flag(extras, "auto"), flag(extras, "perf"), revealed,
+                flag(extras, "god"), flag(extras, "auto"), flag(extras, "perf"), revealed, course,
             )
         }
 
@@ -98,6 +101,7 @@ object DebugSetup {
 
     fun raidWorld(scene: DebugScene, map: GameMap, player: Actor): World {
         require(scene.scene.inRaid) { "${scene.scene.id} is not a raid scene" }
+        scene.course?.let { return it.world(map, player) }
         val rng = Random(scene.seed)
         val w = Spawner.newRaid(map, player, rng)
         w.mood = scene.mood
