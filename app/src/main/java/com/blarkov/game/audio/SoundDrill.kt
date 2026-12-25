@@ -70,6 +70,7 @@ class SoundDrill private constructor(private val steps: List<Step>) {
     }
 
     companion object {
+        const val WEATHER_STEP_SEC = 14f
         const val WADER_A = 9003; const val WADER_B = 9001; const val WADER = WADER_B; const val WADER_C = 9002; const val RUNNER = 9004; const val RUNNER_B = 9005; const val KEEPER = 9006
         private fun actors() = listOf(
             Actor(WADER_A, "wader a", Faction.SCAV, 0f, 0f), Actor(WADER_B, "wader b", Faction.SCAV, 0f, 0f), Actor(WADER_C, "wader c", Faction.SCAV, 0f, 0f),
@@ -95,6 +96,7 @@ class SoundDrill private constructor(private val steps: List<Step>) {
         fun byName(name: String): SoundDrill? = when {
             name == "all" -> SoundDrill(build(GROUPS))
             name in GROUPS -> SoundDrill(build(listOf(name)))
+            name == "weather" -> SoundDrill(build(listOf(name)))
             else -> null
         }
 
@@ -215,6 +217,22 @@ class SoundDrill private constructor(private val steps: List<Step>) {
                 at("body.well.silence", 4f) { body(1f, 1f, 10f) }
                 at("music.last3.by.clock", 12f) { w.time = w.raidLength - 175f }
                 at("music.death", 6f) { audio.injectNamed("Music(death)") { audio.music("music.death") } }
+            }
+            // Not part of "all": the beds, gulls, ropes and ripples are not events, they follow the mood and the room, so this stands the player
+            // in every kind of room Brackwater has and every mood and counts what starts (see drill_report.py --by-step).
+            if ("weather" in groups) {
+                var savedMood: com.blarkov.game.core.Mood? = null
+                var savedPower = false
+                at("weather.begin", 1f) { savedMood = w.mood; savedPower = w.powerOn }
+                for (m in com.blarkov.game.core.Mood.values()) at("weather.mood.${m.name}", WEATHER_STEP_SEC) { w.mood = m; out(this) }
+                at("weather.rooms.begin", 1f) { w.mood = com.blarkov.game.core.Mood.EBB_RAIN }
+                for (place in Place.values()) at("weather.place.${place.name}", WEATHER_STEP_SEC) {
+                    val spot = audio.spotFor(w, place)
+                    if (spot != null) moveTo(spot[0], spot[1], place.indoors) else audio.mark("weather.place.${place.name}.NOT_ON_THIS_MAP")
+                }
+                at("weather.pumphouse.power", WEATHER_STEP_SEC) { w.powerOn = true; moveTo(92.5f, 59.5f, true) }
+                at("weather.dead_water", WEATHER_STEP_SEC * 2) { w.powerOn = false; w.mood = com.blarkov.game.core.Mood.DEAD_WATER; out(this) }
+                at("weather.restore", 1f) { savedMood?.let { w.mood = it }; w.powerOn = savedPower }
             }
             s += Step(t + 2f, "last") { }
             return s
