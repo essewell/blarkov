@@ -37,11 +37,11 @@ def over(rings, a, b, out, steps=11):
 
 def h_combat():
     """Combat helmet: an olive painted pot with a bolted comb, side rails, a short peak and a neck lip, ear straps and a
-    goggle band. Rag strips tied over it break the outline from above."""
+    goggle band. Three rags tied over it break the outline from above."""
     paint = mats.painted_steel(color='helm_paint', wear=0.8, grime=0.35, rust=0.15, fade=0.3, seed=5, edge=0.006)
     steel = mats.gunmetal(color='pewter', wear=0.7, grime=0.35, seed=4, edge=0.005)
     web, brass, hide = mats.webbing(color='strap_dark', wear=0.3), mats.brass(edge=0.004), mats.leather(wear=0.3)
-    rags = [mats.canvas(color=c, wear=0.5, grime=0.3, seed=11 + i) for i, c in enumerate(('sedge', 'sedge_dry', 'webbing'))]
+    rags = [mats.canvas(color=c, wear=0.5, grime=0.3, seed=11 + i) for i, c in enumerate(('sedge', 'webbing', 'sedge'))]
     dome = [(-0.045, 0.150, 0.142, 0.132, 2.4), (-0.02, 0.152, 0.145, 0.134, 2.4), (0.03, 0.148, 0.14, 0.132, 2.4), (0.08, 0.130, 0.122, 0.118, 2.5),
             (0.12, 0.098, 0.092, 0.088, 2.4), (0.145, 0.052, 0.05, 0.05, 2.2), (0.158, 0.014, 0.014, 0.014, 2)]
     top = crown(dome)
@@ -58,9 +58,8 @@ def h_combat():
     ob.append(model.box((0.05, 0.17, 0.012), paint, at=(-0.145, 0, -0.04), rot=(0, -10, 0), bevel=0.005))               # neck lip
     ob.append(F.strap(dome, [(0.06, p) for p in np.linspace(0, 360, 41)], 0.026, web, 0.004, 0.005, 2))                  # goggle band
     ob.append(model.box((0.03, 0.036, 0.012), brass, at=tuple(F.on_ring(dome, 0.06, 28, 0.008)), rot=(0, 0, 28), bevel=0.003))
-    for k, (x, y, a, ln) in enumerate(((0.075, 0.07, 30, 0.095), (-0.07, -0.05, -20, 0.11), (-0.02, 0.1, 80, 0.09), (0.035, -0.09, -70, 0.1), (-0.12, 0.05, 140, 0.085),
-                                       (0.1, -0.03, 8, 0.07), (-0.05, 0.0, 95, 0.075))):                                    # rag strips
-        ob.append(model.box((ln, 0.024, 0.004), rags[k % 3], at=(x, y, top(x, y) + 0.012), rot=(0, 7, a), bevel=0.001))
+    for k, p in enumerate((38, 165, 285)):                                                                               # three rags, laid over the dome
+        ob.append(F.strap(dome, [(0.04, p - 8), (0.09, p), (0.128, p + 6)], 0.024, rags[k], 0.008, 0.005, 4))
     return ob
 
 

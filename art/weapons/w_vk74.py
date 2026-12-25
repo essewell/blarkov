@@ -57,10 +57,11 @@ def mag():
     a = np.linspace(0, 0.62, 12)
     r = 0.26
     path = np.column_stack([r * (1 - np.cos(a)), r * np.sin(a), np.zeros(12)])
-    ob = [K.swept(path, 0.054, 0.036, K.steel(4))]
-    for k in (2, 4, 6, 8):                                       # pressed ribs
-        ob.append(K.swept(path[k:k + 2], 0.057, 0.040, K.steel(7)))
-    ob.append(K.swept(path[-2:] + (path[-1] - path[-2]) * 0.5, 0.062, 0.044, K.brass()))
+    ob = [K.swept(path, 0.066, 0.040, K.pale(4))]
+    for k in (2, 4, 7):                                          # pressed ribs
+        ob.append(K.swept(path[k:k + 2], 0.069, 0.043, K.steel(7)))
+    ob.append(K.strap(path, 5, 0.071, 0.045))
+    ob.append(K.foot(path, 0.035, 0.075, 0.048))
     return ob
 
 

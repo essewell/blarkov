@@ -58,9 +58,9 @@ def build():
 def mag():
     """Stick magazine of folded steel with a brass foot. Lying flat: it stands in the grip."""
     path = np.array([[0, 0, 0], [0, 0.07, 0], [0, 0.13, 0]])
-    ob = [K.swept(path, 0.031, 0.024, K.steel(6))]
-    ob.append(K.swept(np.array([[0, 0.03, 0], [0, 0.054, 0]]), 0.0335, 0.0265, K.steel(2)))
-    ob.append(K.swept(np.array([[0, 0.126, 0], [0, 0.140, 0]]), 0.040, 0.030, K.brass()))
+    ob = [K.swept(path, 0.034, 0.026, K.pale(6))]
+    ob.append(K.swept(np.array([[0, 0.050, 0], [0, 0.060, 0]]), 0.038, 0.029, K.brass(2)))
+    ob.append(K.swept(np.array([[0, 0.100, 0], [0, 0.140, 0]]), 0.041, 0.031, K.brass()))
     return ob
 
 

@@ -11,11 +11,12 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gear as G  # noqa: E402
 import figure as F  # noqa: E402
+import gear_kit as K  # noqa: E402
 from lib import mats, model  # noqa: E402
 from lib.nodes import hexc  # noqa: E402
 
 # The cap is much lighter than the vest: a head has to stand clear of the shoulders whatever is worn together.
-mats.PAL.update(cap_felt=hexc('#8E8C80'), vest_wool=hexc('#4F5350'))
+mats.PAL.update(cap_felt=hexc('#8E8C80'), vest_wool=hexc('#5B5F5C'))
 
 
 def ar_soft():
@@ -28,10 +29,8 @@ def ar_soft():
     ob = [F.cloth(F.shell(rings, wool, 72), 0.004, 4, False), F.strap(flat, [(-0.298, p) for p in np.linspace(0, 360, 41)], 0.03, bind, 0.0, 0.006, 2)]
     ob.append(F.strap(flat, [(z, 10) for z in (-0.29, -0.15, 0.0, 0.08, 0.12)], 0.036, wool, 0.004, 0.012))
     ob += [model.cylinder(0.011, 0.007, mats.brass(edge=0.004), at=tuple(F.on_ring(flat, z, 10, 0.014)), rot=(0, 80, 10), bevel=0.002, segments=18) for z in (-0.24, -0.15, -0.06, 0.03)]
+    ob += K.armholes(flat, bind, mats.wool(color='runner_mask', rib=0, grime=0))
     for s in (1, -1):
-        hole = [F.on_ring(flat, 0.035 + 0.088 * math.cos(t), s * 90 + 34 * math.sin(t), 0.004) for t in np.linspace(0, 2 * math.pi, 33)[:-1]]
-        ob.append(model.mesh([np.mean(hole, 0), *hole], [[0, i + 1, (i + 1) % 32 + 1][::s] for i in range(32)], mats.wool(color='runner_mask', rib=0, grime=0)))
-        ob.append(model.loft([*hole, hole[0]], 0.009, bind, sides=8))
         ob.append(F.strap(flat, [(0.05, s * 50), (0.125, s * 66), (0.15, s * 90), (0.125, s * 114), (0.05, s * 130)], 0.058, wool, 0.008, 0.012))
         ob.append(model.box((0.03, 0.05, 0.012), mats.brass(edge=0.006), at=tuple(F.on_ring(flat, 0.10, s * 56, 0.016)), rot=(0, 30, s * 24), bevel=0.003))
         for z in (-0.13, -0.22):

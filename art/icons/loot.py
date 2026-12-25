@@ -233,12 +233,13 @@ def v_fuel():
     model.box((w * 0.85, 0.004, 0.012), rib, (0.0, y, h * 0.5 - 0.006), bevel=0.002)
     model.box((w * 0.45, 0.004, 0.05), mats.canvas(color='chalk', wear=0.7, grime=0.6, seed=2, edge=0.002), (-0.02, y - 0.001, h * 0.5 + 0.03), bevel=0.001)
     steel = mats.painted_steel(color='oxide', rust=0.35, wear=0.6, grime=0.5, edge=0.003, seed=7)
-    for x in (-0.105, -0.015, 0.075):                              # three-bar handle across the top
-        model.box((0.014, 0.05, 0.1), steel, (x, 0.0, h - 0.01), bevel=0.003)
-    model.box((0.2, 0.05, 0.012), steel, (-0.015, 0.0, h + 0.078), bevel=0.003)
-    cyl(0.026, 0.026, mats.painted_steel(color='oxide', rust=0.2, wear=0.4), (0.1, 0.0, h - 0.045), 'z', bevel=0.004)
-    cyl(0.021, 0.02, GM(wear=0.3), (0.1, 0.0, h - 0.015), 'z', bevel=0.003, segments=24)
-    model.tube([(0.1, 0.021, h - 0.01), (0.13, 0.04, h - 0.06), (0.13, 0.05, h - 0.12)], 0.003, mats.galvanised(rust=0.4), per=6)
+    for x in (-0.105, -0.015, 0.075):                              # three-bar handle, standing clear of the body so the light passes under it
+        model.box((0.014, 0.05, 0.13), steel, (x, 0.0, h - 0.01), bevel=0.003)
+    model.box((0.2, 0.05, 0.012), steel, (-0.015, 0.0, h + 0.108), bevel=0.003)
+    cap = BRASS(wear=0.25, grime=0.3, seed=5)
+    cyl(0.039, 0.036, mats.painted_steel(color='oxide', rust=0.2, wear=0.4), (0.1, 0.0, h - 0.045), 'z', bevel=0.004)
+    cyl(0.0315, 0.03, cap, (0.1, 0.0, h - 0.012), 'z', bevel=0.004, segments=24)
+    model.tube([(0.1, 0.031, h - 0.006), (0.13, 0.05, h - 0.06), (0.13, 0.06, h - 0.12)], 0.004, mats.galvanised(rust=0.4), per=6)
 
 
 def v_board():
@@ -269,7 +270,7 @@ def v_board():
 
 def k_lock():
     """The Lockkeeper's sluice key: black iron, a tee bow, a stamped brass tag on a short chain."""
-    iron = mats.gunmetal(color='soot', wear=0.45, grime=0.5, edge=0.004)
+    iron = mats.gunmetal(color='pewter', wear=0.8, grime=0.55, edge=0.006)
     bar(-0.085, -0.05, -0.062, 0.05, iron, 0.0, 0.02, 0.005)                        # tee bar
     bar(-0.062, -0.012, 0.09, 0.012, iron, 0.0, 0.02, 0.005)                         # fat shaft
     cyl(0.018, 0.026, iron, (-0.052, 0.0, 0.0), 'z', bevel=0.005, segments=24)       # collar
@@ -277,7 +278,8 @@ def k_lock():
         bar(x0, -y1, x1, -0.01, iron, 0.0, 0.02, 0.003)
     bar(0.03, 0.01, 0.05, 0.03, iron, 0.0, 0.02, 0.003)
     brass = BRASS(wear=0.3, seed=4)
-    poly([(-0.04, 0.025), (-0.01, 0.025), (-0.0, 0.05), (-0.01, 0.075), (-0.04, 0.075), (-0.05, 0.05)], brass, 0.0, 0.006, 0.002, (0.0, 0.0, 0.003))
+    poly([(-0.025 + 1.5 * (x + 0.025), 0.05 + 1.5 * (y - 0.05)) for x, y in ((-0.04, 0.025), (-0.01, 0.025), (-0.0, 0.05), (-0.01, 0.075), (-0.04, 0.075), (-0.05, 0.05))],
+         brass, 0.0, 0.006, 0.002, (0.0, 0.0, 0.003))                                  # the tag, one and a half times its old size
     cyl(0.0045, 0.008, mats.rubber(color='soot'), (-0.025, 0.05, 0.009), 'z', bevel=0.001, segments=12)
     model.tube([(-0.06, 0.012, 0.012), (-0.052, 0.022, 0.008), (-0.048, 0.04, 0.006)], 0.0022, mats.galvanised(wear=0.2), per=6)
 
@@ -341,7 +343,7 @@ def v_ledger():
 
 
 def v_bell():
-    """Brass handbell lying on its side, turned wooden handle, leather loop."""
+    """Brass handbell standing on its lip, turned wooden handle, leather loop."""
     brass = BRASS(wear=0.25, grime=0.3, seed=6)
     shell = model.lathe([(0.008, 0.064), (0.02, 0.06), (0.034, 0.04), (0.047, 0.014), (0.052, 0.0), (0.0585, 0.0), (0.0575, 0.005), (0.0505, 0.018),
                          (0.0365, 0.046), (0.0225, 0.067), (0.0125, 0.077), (0.0, 0.0785)], brass, segments=48, smooth=40)
@@ -353,27 +355,28 @@ def v_bell():
     loop = model.tube([(0.0, 0.0, 0.175), (0.016, 0.0, 0.2), (0.0, 0.0, 0.22), (-0.016, 0.0, 0.2), (0.0, 0.0, 0.175)], 0.0036, mats.leather(wear=0.4), per=8)
     clap = sphere(0.012, GM(wear=0.2), (0, 0, 0.018))
     rod = cyl(0.0022, 0.05, GM(), (0, 0, 0.018), 'z', bevel=0.0005, segments=8)
-    model.group([shell, lip, handle, cap, loop, clap, rod], at=(0.0, 0.0, 0.06), rot=(0, 90, 0))                   # mouth toward -x
+    model.group([shell, lip, handle, cap, loop, clap, rod], at=(0.0, 0.0, 0.0))                                  # standing on its lip, so it fills the cell
 
 
 def v_eelskins():
     """A rolled bundle of eel skins: glossy, olive grey, tied with two turns of cord, ragged at the ends."""
-    skin = mats.custom('eelskin', lambda g: mats.Surf(g.mix(shade(PAL['silt'], 0.62), shade(PAL['eel'], 1.6), g.noise(g.p * (6, 40, 40), 1.0, 3)),
-                                                      g.noise(g.p, 90, 2) * 0.0008, 0.62), wear=0.1, grime=0.5, space='object')
+    sheen = tuple(a * 0.55 + b * 0.45 for a, b in zip(PAL['sedge'], PAL['brass']))                                # bronze green
+    skin = mats.custom('eelskin', lambda g: mats.Surf(g.mix(g.mix(shade(PAL['silt'], 0.62), shade(PAL['eel'], 1.6), g.noise(g.p * (6, 40, 40), 1.0, 3)), sheen,
+                                                             g.noise(g.p * (3, 18, 18), 1.0, 2)), g.noise(g.p, 90, 2) * 0.0008, 0.36), wear=0.1, grime=0.35, space='object')
     belly = mats.custom('eelbelly', lambda g: mats.Surf(g.mix(shade(PAL['pewter'], 0.7), shade(PAL['silt'], 0.9), g.noise(g.p, 20, 3)), 0.0, 0.5),
                         grime=0.5, space='object')
-    cord = mats.rope(wear=0.1, grime=0.3)
+    cord = mats.rope(color='chalk', wear=0.1, grime=0.25)
     for k, (dy, dz, r) in enumerate(((-0.026, 0.0, 0.03), (0.026, 0.0, 0.03), (0.0, 0.03, 0.032), (0.0, -0.002, 0.026))):
         path = [(-0.1, dy * 1.1, 0.04 + dz), (-0.03, dy, 0.042 + dz), (0.05, dy * 0.95, 0.04 + dz), (0.105, dy * 1.3, 0.036 + dz)]
         p = model.smooth_path(path, 6)
         model.loft(p, _taper(p, [r * 0.8, r, r, r * 0.9]), skin if k != 3 else belly, 14)
     for x in (-0.055, 0.045):
         loop = [(x + 0.0035 * math.sin(a * 0.5), 0.062 * math.cos(a), 0.04 + 0.066 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 22, endpoint=False)]
-        ring(loop, 0.0032, cord, closed=True, sides=7)
-    model.tube([(0.045, -0.065, 0.045), (0.06, -0.09, 0.02), (0.085, -0.095, 0.004), (0.11, -0.085, 0.003)], 0.003, cord, per=6)
-    for sy, ex in ((1, 0.13), (-1, 0.12)):                                                                      # loose tails of skin
-        p = model.smooth_path([(0.095, 0.02 * sy, 0.045), (ex - 0.0, 0.06 * sy, 0.02), (ex + 0.03, 0.09 * sy, 0.006)], 8)
-        model.loft(p, _taper(p, [(0.004, 0.016), (0.003, 0.02), (0.002, 0.018)]), skin, 10)
+        ring(loop, 0.0064, cord, closed=True, sides=8)
+    model.tube([(0.045, -0.065, 0.045), (0.06, -0.09, 0.02), (0.085, -0.095, 0.006), (0.11, -0.085, 0.006)], 0.006, cord, per=6)
+    for sy, ex, w in ((1, 0.15, 0.7), (-1, 0.14, 0.6), (0.0, 0.18, 0.5)):                                       # tails of skin, tapering out of one end
+        p = model.smooth_path([(0.09, 0.02 * sy, 0.045), (ex - 0.0, 0.055 * sy, 0.022), (ex + 0.05, 0.085 * sy, 0.006)], 8)
+        model.loft(p, _taper(p, [(0.012 * w + 0.004, 0.026 * w), (0.009 * w, 0.022 * w), (0.0015, 0.004)]), skin, 10)
 
 
 def v_sextant():
@@ -570,11 +573,11 @@ LOOT = {
     'a_556_ap': (a_556_ap, (1, 1), 0, 0), 'a_762_fmj': (a_762_fmj, (1, 1), 0, 0), 'a_762r': (a_762r, (1, 1), 0, 0),
     'money': (money, (1, 1), 25, -25), 'v_cigs': (v_cigs, (1, 1), 25, -30), 'v_bolts': (v_bolts, (1, 1), 25, 0), 'v_wires': (v_wires, (1, 1), 25, 0),
     'f_canned': (f_canned, (1, 1), 40, 0), 'f_water': (f_water, (1, 2), 25, 0), 'v_battery': (v_battery, (2, 2), 40, 0),
-    'v_fuel': (v_fuel, (2, 2), 25, 0), 'v_watch': (v_watch, (1, 1), 25, 0), 'v_chain': (v_chain, (1, 1), 25, 0),
+    'v_fuel': (v_fuel, (2, 2), 25, 28), 'v_watch': (v_watch, (1, 1), 25, 0), 'v_chain': (v_chain, (1, 1), 25, 0),
     'v_board': (v_board, (1, 1), 25, 0), 'v_intel': (v_intel, (2, 1), 25, 0), 'v_crypto': (v_crypto, (1, 1), 25, 0),
     'v_gpu': (v_gpu, (2, 1), 25, 0), 'v_scanner': (v_scanner, (1, 1), 25, 0),
     # new in CONTENT.md section 3
-    'k_lock': (k_lock, (1, 1), 25, -40), 'v_tidebook': (v_tidebook, (1, 2), 25, 0), 'v_bell': (v_bell, (1, 1), 25, 20),
+    'k_lock': (k_lock, (1, 1), 25, -40), 'v_tidebook': (v_tidebook, (1, 2), 25, 0), 'v_bell': (v_bell, (1, 1), 38, 0),
     'v_eelskins': (v_eelskins, (1, 1), 25, 0), 'v_ledger': (v_ledger, (1, 2), 25, 0), 'v_sextant': (v_sextant, (1, 1), 25, 0),
     'v_rope': (v_rope, (1, 1), 25, 0), 'v_lamp': (v_lamp, (1, 2), 40, 0), 'f_flask': (f_flask, (1, 1), 40, 0),
     'm_splint': (m_splint, (1, 1), 25, -30),

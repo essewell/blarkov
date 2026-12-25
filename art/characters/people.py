@@ -1,6 +1,7 @@
 """Poses, and rendering of everything a person is made of.
 
     bash tools/heavy.sh blender bash art/blender.sh art/characters/people.py parts runner        torso, head and over of a look
+    bash tools/heavy.sh blender bash art/blender.sh art/characters/people.py heads wader_c       only the heads of some looks, or all
     bash tools/heavy.sh blender bash art/blender.sh art/characters/people.py arms runner aim     arms and hands of a family
     bash tools/heavy.sh blender bash art/blender.sh art/characters/people.py legs runner walk
     bash tools/heavy.sh blender bash art/blender.sh art/characters/people.py falls runner        arms and legs of the deaths
@@ -103,7 +104,7 @@ def ready(t=0.0):
 
 
 def aim():
-    return rifle((0.205, -0.112, 0.0), 1.32, chest=(0.035, 0.0, 1.25), yaw=-24.0, head=(0.014, -0.052, -0.02), head_yaw=-4.0)
+    return rifle((0.25, -0.112, 0.0), 1.32, chest=(0.035, 0.0, 1.25), yaw=-24.0, head=(0.014, -0.035, -0.02), head_yaw=-4.0)
 
 
 def sprint(t):
@@ -450,13 +451,16 @@ def parts(look):
 
 
 def main(args):
-    if not args or args[0] not in ('parts', 'arms', 'legs', 'falls'):
+    if not args or args[0] not in ('parts', 'heads', 'arms', 'legs', 'falls'):
         raise SystemExit(__doc__)
     kind, who, names = args[0], args[1:2], args[2:]
     render.reset()
     if kind == 'parts':
         for look in who + names or [*O.HEADS, 'player']:
             parts(look)
+    elif kind == 'heads':
+        for look in who + names or O.HEADS:
+            views(f'head/{look}', O.HEADS[look], head=True, contact=0.35)
     else:
         fam = O.FAMILIES[who[0]]()
         {'arms': arms, 'legs': legs, 'falls': falls}[kind](fam, names)

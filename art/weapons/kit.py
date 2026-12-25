@@ -24,7 +24,7 @@ from lib import mats, model, render  # noqa: E402
 from lib.mats import PAL  # noqa: E402
 from lib.nodes import hexc  # noqa: E402
 
-for k, v in dict(gun_bottle='#2B5347', gun_pewter='#6E7678', gun_oxide='#673524', gun_timber='#4C3A2B', gun_dark='#2F3334', gun_brass='#84693A', gun_cord='#9C8A62').items():
+for k, v in dict(gun_bottle='#2B5347', gun_pewter='#6E7678', gun_oxide='#673524', gun_timber='#4C3A2B', gun_dark='#2F3334', gun_brass='#84693A', gun_cord='#9C8A62', gun_pale='#A3A69E', gun_brass_hi='#B99B52').items():
     PAL.setdefault(k, hexc(v))
 
 FORE = (0.27, 0.0)
@@ -37,6 +37,8 @@ steel = lambda seed=0: mats.gunmetal(color='gun_pewter', wear=0.7, grime=0.4, se
 dark = lambda seed=0: mats.gunmetal(color='gun_dark', wear=0.45, grime=0.2, seed=seed, edge=0.005)
 brass = lambda seed=0: mats.brass(color='gun_brass', wear=0.6, grime=0.55, seed=seed, edge=0.006)
 timber = lambda color='gun_timber', axis='x', seed=0: mats.worn_wood(color=color, axis=axis, wear=0.45, grime=0.25, seed=seed, edge=0.008)
+pale = lambda seed=0: mats.gunmetal(color='gun_pale', wear=0.5, grime=0.2, seed=seed, edge=0.006)
+brass_hi = lambda seed=0: mats.brass(color='gun_brass_hi', wear=0.25, grime=0.15, seed=seed, edge=0.006)
 cord = lambda: mats.rope(color='gun_cord', wear=0.2, grime=0.35)
 
 # -- parts -----------------------------------------------------------------------------------------------------------
@@ -101,6 +103,21 @@ def swept(path, wide, tall, mat, taper=1.0):
     f = [[i * 8 + j, i * 8 + (j + 1) % 8, i * 8 + 8 + (j + 1) % 8, i * 8 + 8 + j] for i in range(len(p) - 1) for j in range(8)]
     f += [list(range(8))[::-1], [len(v) - 8 + j for j in range(8)]]
     return model.mesh(v, f, mat, smooth=25, name='swept')
+
+
+def foot(path, length, wide, tall, mat=None):
+    """Brass foot closing the end of a magazine path: the last `length` metres of it, a little proud of the body."""
+    p = np.asarray(path, float)
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+    k = int(np.searchsorted(s, s[-1] - length))
+    u = p[-1] - p[-2]
+    u /= np.linalg.norm(u)
+    return swept(np.vstack([p[max(k - 1, 0):], [p[-1] + u * 0.008]]), wide, tall, mat or brass())
+
+
+def strap(path, k, wide, tall, mat=None):
+    """Brass band round a magazine, one path step wide."""
+    return swept(np.asarray(path)[k:k + 2], wide, tall, mat or brass())
 
 
 def wound(a, b, r, core, cord_r=0.0055):

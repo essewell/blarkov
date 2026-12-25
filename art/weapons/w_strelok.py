@@ -16,7 +16,8 @@ from lib.mats import PAL  # noqa: E402
 from lib.nodes import hexc  # noqa: E402
 
 PAL.setdefault('gun_leather', hexc('#6B4B2F'))
-SCOPE_Y, SCOPE_Z = 0.043, 0.104
+SCOPE_Y, SCOPE_Z = 0.063, 0.104
+SX = 0.080                       # the scope sits this far forward of where it was, so the bell clears the head
 
 
 def build():
@@ -42,17 +43,17 @@ def build():
     ob += [model.box((0.012, 0.040, 0.0045), dark, at=(0.842 + i * 0.020, 0, 0.0598), bevel=0.001) for i in range(3)]
     ob.append(model.box((0.008, 0.008, 0.018), trim, at=(0.78, 0, 0.056), bevel=0.0015))        # foresight
     # telescope on two brackets, to the left of the gun
-    ob.append(K.bar(-0.020, 0.250, SCOPE_Y, SCOPE_Z, 0.0165, trim))
-    ob.append(K.bar(-0.062, -0.018, SCOPE_Y, SCOPE_Z, 0.0225, K.brass(5)))                       # eyepiece
-    ob.append(model.lathe([(0, 0), (0.0245, 0), (0.0245, 0.004), (0.0225, 0.007), (0, 0.007)], dark, at=(-0.0635, SCOPE_Y, SCOPE_Z), rot=(0, -90, 0), segments=28))
-    ob.append(K.bar(0.236, 0.318, SCOPE_Y, SCOPE_Z, 0.0265, K.brass(7)))                          # objective bell
-    ob.append(K.bar(0.316, 0.332, SCOPE_Y, SCOPE_Z, 0.0285, leather))                            # leather cap, shut
-    ob.append(model.box((0.010, 0.012, 0.026), leather, at=(0.322, SCOPE_Y + 0.0285, SCOPE_Z - 0.013), bevel=0.003))   # its strap
-    for x in (0.020, 0.185):
-        ob.append(model.box((0.026, 0.060, 0.012), trim, at=(x, 0.020, 0.072), bevel=0.003))
+    ob.append(K.bar(-0.020 + SX, 0.250 + SX, SCOPE_Y, SCOPE_Z, 0.0165, trim))
+    ob.append(K.bar(-0.062 + SX, -0.018 + SX, SCOPE_Y, SCOPE_Z, 0.0225, K.brass(5)))                       # eyepiece
+    ob.append(model.lathe([(0, 0), (0.0245, 0), (0.0245, 0.004), (0.0225, 0.007), (0, 0.007)], dark, at=(-0.0635 + SX, SCOPE_Y, SCOPE_Z), rot=(0, -90, 0), segments=28))
+    ob.append(K.bar(0.236 + SX, 0.318 + SX, SCOPE_Y, SCOPE_Z, 0.034, K.brass(7)))                          # objective bell
+    ob.append(K.bar(0.316 + SX, 0.332 + SX, SCOPE_Y, SCOPE_Z, 0.0355, leather))                            # leather cap, shut
+    ob.append(model.box((0.010, 0.012, 0.026), leather, at=(0.322 + SX, SCOPE_Y + 0.0355, SCOPE_Z - 0.013), bevel=0.003))   # its strap
+    for x in (0.020 + SX, 0.185 + SX):
+        ob.append(model.box((0.026, 0.084, 0.012), trim, at=(x, 0.028, 0.072), bevel=0.003))
         ob.append(model.box((0.020, 0.020, 0.024), trim, at=(x, SCOPE_Y, 0.074), bevel=0.004))
-    ob.append(model.cylinder(0.0105, 0.020, trim, at=(0.105, SCOPE_Y, SCOPE_Z + 0.014), bevel=0.003, segments=20))            # elevation turret
-    ob.append(model.cylinder(0.0095, 0.018, trim, at=(0.105, SCOPE_Y + 0.016, SCOPE_Z), rot=(-90, 0, 0), bevel=0.003, segments=20))   # windage turret
+    ob.append(model.cylinder(0.0105, 0.020, trim, at=(0.105 + SX, SCOPE_Y, SCOPE_Z + 0.014), bevel=0.003, segments=20))            # elevation turret
+    ob.append(model.cylinder(0.0095, 0.018, trim, at=(0.105 + SX, SCOPE_Y + 0.016, SCOPE_Z), rot=(-90, 0, 0), bevel=0.003, segments=20))   # windage turret
     # skeleton stock: two rods opening out to a hoop, a timber cheek pad, and a wire cheek rest
     for s in (1, -1):
         ob.append(model.tube([(-0.105, s * 0.012, 0.050), (-0.160, s * 0.016, 0.046), (-0.300, s * 0.033, 0.032)], 0.0095, metal, sides=10, per=0))
@@ -70,10 +71,11 @@ def mag():
     a = np.linspace(0, 0.22, 8)
     r = 0.34
     path = np.column_stack([r * (1 - np.cos(a)), r * np.sin(a), np.zeros(8)])
-    ob = [K.swept(path, 0.048, 0.034, K.steel(2))]
-    for k in (2, 4):
-        ob.append(K.swept(path[k:k + 2], 0.051, 0.037, K.steel(6)))
-    ob.append(K.swept(path[-2:] + (path[-1] - path[-2]) * 0.4, 0.056, 0.040, K.brass()))
+    ob = [K.swept(path, 0.052, 0.036, K.pale(2))]
+    for k in (2, 5):
+        ob.append(K.swept(path[k:k + 2], 0.055, 0.039, K.steel(6)))
+    ob.append(K.strap(path, 3, 0.057, 0.041))
+    ob.append(K.foot(path, 0.026, 0.060, 0.042))
     return ob
 
 

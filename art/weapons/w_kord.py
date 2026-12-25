@@ -59,10 +59,11 @@ def build():
 def mag():
     """Straight box of folded steel: pressed ribs and a brass foot."""
     path = np.array([[0, 0, 0], [0, 0.10, 0], [0, 0.20, 0]])
-    ob = [K.swept(path, 0.040, 0.028, K.steel(5))]
-    for y in (0.035, 0.07, 0.105, 0.14):
-        ob.append(K.swept(np.array([[0, y, 0], [0, y + 0.010, 0]]), 0.043, 0.031, K.steel(8)))
-    ob.append(K.swept(np.array([[0, 0.196, 0], [0, 0.216, 0]]), 0.048, 0.034, K.brass()))
+    ob = [K.swept(path, 0.044, 0.030, K.pale(5))]
+    for y in (0.035, 0.07, 0.14):
+        ob.append(K.swept(np.array([[0, y, 0], [0, y + 0.010, 0]]), 0.047, 0.033, K.steel(8)))
+    ob.append(K.swept(np.array([[0, 0.100, 0], [0, 0.112, 0]]), 0.049, 0.035, K.brass(2)))
+    ob.append(K.swept(np.array([[0, 0.172, 0], [0, 0.210, 0]]), 0.052, 0.037, K.brass()))
     return ob
 
 

@@ -110,32 +110,32 @@ def bag_raid():
     brass, steel = mats.brass(edge=0.004), mats.gunmetal(color='pewter', wear=0.6, grime=0.4, seed=9)
     wool, cord = mats.wool(color='roll_wool', rib=0, grime=0.3), mats.rope(color='sedge_dry', wear=0.3)
     cx = -0.335
-    ob = [sack(cx, [(-0.42, 0.105, 0.18, 3.0), (-0.38, 0.13, 0.215, 3.3), (-0.1, 0.145, 0.235, 3.8), (0.12, 0.14, 0.23, 3.8), (0.2, 0.125, 0.205, 3.4)], can, 6)]
-    lid = F.shell([(0.12, 0.148, 0.148, 0.242, 3.6, cx), (0.2, 0.14, 0.14, 0.232, 3.6, cx), (0.255, 0.1, 0.1, 0.2, 3.0, cx), (0.272, 0.05, 0.05, 0.14, 2.8, cx)], can2, 56)
+    ob = [sack(cx, [(-0.42, 0.105, 0.158, 3.0), (-0.38, 0.13, 0.189, 3.3), (-0.1, 0.145, 0.207, 3.8), (0.12, 0.14, 0.202, 3.8), (0.2, 0.125, 0.180, 3.4)], can, 6)]
+    lid = F.shell([(0.12, 0.148, 0.148, 0.213, 3.6, cx), (0.2, 0.14, 0.14, 0.204, 3.6, cx), (0.255, 0.1, 0.1, 0.176, 3.0, cx), (0.272, 0.05, 0.05, 0.123, 2.8, cx)], can2, 56)
     ob.append(F.cloth(lid, 0.01, 12))
-    ob.append(model.box((0.03, 0.3, 0.19), can2, at=(cx - 0.168, 0, -0.34), bevel=0.012, segments=3))                                                  # outside pocket on the back
-    ob.append(model.box((0.034, 0.31, 0.05), can, at=(cx - 0.17, 0, -0.17), bevel=0.012, segments=3))
+    ob.append(model.box((0.03, 0.264, 0.19), can2, at=(cx - 0.168, 0, -0.34), bevel=0.012, segments=3))                                                  # outside pocket on the back
+    ob.append(model.box((0.034, 0.273, 0.05), can, at=(cx - 0.17, 0, -0.17), bevel=0.012, segments=3))
     ob.append(model.box((0.036, 0.05, 0.012), brass, at=(cx - 0.173, 0, -0.205), bevel=0.003))
-    ob.append(model.cylinder(0.075, 0.5, wool, at=(cx - 0.015, 0.25, 0.345), rot=(90, 0, 0), bevel=0.02, segments=36))                                 # bedroll
-    for y in (0.235, -0.235, 0.0):
+    ob.append(model.cylinder(0.075, 0.44, wool, at=(cx - 0.015, 0.22, 0.345), rot=(90, 0, 0), bevel=0.02, segments=36))                                 # bedroll
+    for y in (0.207, -0.207, 0.0):
         ob.append(model.cylinder(0.0775, 0.022, dark, at=(cx - 0.015, y + 0.011, 0.345), rot=(90, 0, 0), bevel=0.004, segments=36))
-    for y in (-0.14, 0.14):
+    for y in (-0.123, 0.123):
         ob.append(model.tube([(cx - 0.015, y, 0.425), (cx + 0.07, y, 0.4), (cx + 0.095, y, 0.34), (cx + 0.1, y, 0.22), (cx + 0.142, y, 0.14), (cx + 0.15, y, -0.02), (cx + 0.15, y, -0.2)], 0.0125, hide, sides=8, per=5))
         ob.append(model.tube([(cx - 0.015, y, 0.425), (cx - 0.1, y, 0.375), (cx - 0.1, y, 0.27), (cx - 0.15, y, 0.12), (cx - 0.152, y, -0.1)], 0.0125, hide, sides=8, per=5))
         ob.append(model.box((0.034, 0.04, 0.014), brass, at=(cx + 0.1, y, 0.215), rot=(0, 60, 0), bevel=0.003))
         for z in (-0.3, -0.2):
             ob.append(model.tube([(cx + 0.14, y, z), (cx + 0.15, y + 0.01, z - 0.01)], 0.01, dark, sides=6, per=0))
-    ob.append(model.tube([(cx - 0.015, 0.24, 0.345 + 0.075), (cx - 0.015, 0.0, 0.345 + 0.075 + 0.005), (cx - 0.015, -0.24, 0.345 + 0.075)], 0.006, cord, sides=6, per=4))
+    ob.append(model.tube([(cx - 0.015, 0.21, 0.345 + 0.075), (cx - 0.015, 0.0, 0.345 + 0.075 + 0.005), (cx - 0.015, -0.21, 0.345 + 0.075)], 0.006, cord, sides=6, per=4))
     for s in (1, -1):
         ob.append(model.group([model.box((0.2, 0.1, 0.2), can2, bevel=0.02, segments=3), model.box((0.215, 0.11, 0.03), can, at=(0, 0, 0.19), bevel=0.01, segments=3),
                                model.box((0.22, 0.034, 0.01), dark, at=(0, 0, 0.222), bevel=0.003), model.cylinder(0.011, 0.007, brass, at=(0.07, 0, 0.223), bevel=0.003, segments=14)],
-                              at=(cx + 0.0, s * 0.3, -0.38), rot=(0, 0, 0)))
-        ob.append(model.tube([(cx - 0.07, s * 0.2, -0.1), (cx - 0.05, s * 0.25, -0.12), (cx + 0.0, s * 0.28, -0.12)], 0.007, dark, sides=6, per=3))
+                              at=(cx + 0.0, s * 0.26, -0.38), rot=(0, 0, 0)))
+        ob.append(model.tube([(cx - 0.07, s * 0.176, -0.1), (cx - 0.05, s * 0.22, -0.12), (cx + 0.0, s * 0.246, -0.12)], 0.007, dark, sides=6, per=3))
         for z in (-0.1, 0.05):
-            ob.append(model.tube([(cx + 0.14, s * 0.1, z), (cx + 0.13, s * 0.2, z), (cx + 0.0, s * 0.235, z), (cx - 0.13, s * 0.2, z), (cx - 0.14, s * 0.1, z)], 0.0095, web, sides=6, per=4))
-    ob.append(model.group([model.cylinder(0.036, 0.09, steel, bevel=0.006, segments=24), model.cylinder(0.026, 0.012, mats.canvas(color='chalk', wear=0.2, grime=0.3), at=(0, 0, 0.088), bevel=0.003, segments=16)],
-                          at=(cx + 0.02, -0.365, -0.2), rot=(0, 0, 0)))                                           # tin cup clipped on the right pouch
-    ob.append(model.tube([(cx - 0.15, 0.2, -0.38), (cx - 0.16, 0.2, 0.0), (cx - 0.16, 0.12, 0.3), (cx - 0.16, -0.12, 0.3), (cx - 0.16, -0.2, 0.0), (cx - 0.15, -0.2, -0.38)], 0.011, steel, sides=8, per=6))    # frame hoop
+            ob.append(model.tube([(cx + 0.14, s * 0.088, z), (cx + 0.13, s * 0.176, z), (cx + 0.0, s * 0.207, z), (cx - 0.13, s * 0.176, z), (cx - 0.14, s * 0.088, z)], 0.0095, web, sides=6, per=4))
+    ob.append(model.group([model.cylinder(0.036, 0.09, steel, bevel=0.006, segments=24), model.cylinder(0.027, 0.012, dark, at=(0, 0, 0.088), bevel=0.003, segments=16)],
+                          at=(cx + 0.02, -0.325, -0.2), rot=(0, 0, 0)))                                           # tin cup clipped on the right pouch
+    ob.append(model.tube([(cx - 0.15, 0.176, -0.38), (cx - 0.16, 0.176, 0.0), (cx - 0.16, 0.106, 0.3), (cx - 0.16, -0.106, 0.3), (cx - 0.16, -0.176, 0.0), (cx - 0.15, -0.176, -0.38)], 0.011, steel, sides=8, per=6))    # frame hoop
     body = F.grown(G.BODY, 0.034)
     ob += shoulders(body, mats.canvas(color='pack_oxide', wear=0.4, grime=0.2, seed=4), 0.07, 0.026, 0.014, web, brass, pack=True)
     if not K.ICON:

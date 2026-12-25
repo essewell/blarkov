@@ -16,9 +16,9 @@ from lib import mats, model, render  # noqa: E402
 from lib.nodes import hexc  # noqa: E402
 
 mats.PAL.update(
-    police_cloth=hexc('#2D4649'), police_band=hexc('#C2B94A'), carrier_canvas=hexc('#5E5B3E'), carrier_plate=hexc('#76714F'),
+    police_cloth=hexc('#2D4649'), police_band=hexc('#B5B4A4'), carrier_canvas=hexc('#5E5B3E'), carrier_plate=hexc('#76714F'),
     heavy_paint=hexc('#4C5654'), heavy_trim=hexc('#4A3626'), helm_paint=hexc('#65705A'), helm_heavy=hexc('#6F7673'),
-    rig_cloth=hexc('#59503B'), pack_green=hexc('#4D5638'), pack_oxide=hexc('#6B4C37'), pack_lid=hexc('#583C2B'), roll_wool=hexc('#9A968A'))
+    rig_cloth=hexc('#59503B'), pack_green=hexc('#4D5638'), pack_oxide=hexc('#6B4C37'), pack_lid=hexc('#583C2B'), roll_wool=hexc('#6F6A5C'))
 
 
 def tilt(n):
@@ -73,11 +73,17 @@ def plate(rings, z0, z1, span, out, thick, mat, phi0=0.0, rows=18, cols=26, beve
 
 
 def armholes(flat, bind, dark, z=0.035, tall=0.088, wide=34):
-    """The dark opening and binding where a sleeve leaves a vest that covers the whole shoulder."""
+    """The dark opening and binding where a sleeve leaves a vest that covers the whole shoulder. The opening's middle sits
+    on the body, not at the mean of its rim, which lies inside the curve and would be covered by cloth."""
+    n = 32
     ob = []
     for s in (1, -1):
-        hole = [F.on_ring(flat, z + tall * math.cos(t), s * 90 + wide * math.sin(t), 0.004) for t in np.linspace(0, 2 * math.pi, 33)[:-1]]
-        ob.append(model.mesh([np.mean(hole, 0), *hole], [[0, i + 1, (i + 1) % 32 + 1][::s] for i in range(32)], dark))
+        rim = lambda k: [F.on_ring(flat, z + tall * k * math.cos(t), s * 90 + wide * k * math.sin(t), 0.009) for t in np.linspace(0, 2 * math.pi, n + 1)[:-1]]
+        hole, mid = rim(1.0), rim(0.5)
+        centre = F.on_ring(flat, z, s * 90, 0.010)
+        verts = [centre, *mid, *hole]
+        faces = [[0, i + 1, (i + 1) % n + 1] for i in range(n)] + [[i + 1, i + 1 + n, (i + 1) % n + 1 + n, (i + 1) % n + 1] for i in range(n)]
+        ob.append(model.mesh(verts, [f[::s] for f in faces], dark))
         ob.append(model.loft([*hole, hole[0]], 0.009, bind, sides=8))
     return ob
 

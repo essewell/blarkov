@@ -25,7 +25,7 @@ def build():
     # timber cheeks on both sides, running on into the handguard
     for s in (1, -1):
         ob.append(model.box((0.392, 0.020, 0.066), wood(2 + s), at=(0.085, s * 0.054, 0.012), bevel=0.011, segments=3))
-    ob.append(model.box((0.220, 0.128, 0.034), wood(9), at=(0.272, 0, 0.044), bevel=0.014, segments=3))
+    ob.append(model.box((0.220, 0.096, 0.030), K.timber('gun_oxide', 'x', 4), at=(0.272, 0, 0.034), bevel=0.014, segments=3))
     ob.append(model.box((0.036, 0.020, 0.018), dark, at=(0.060, -0.062, 0.060), bevel=0.003))        # ejection port
     ob.append(model.box((0.034, 0.004, 0.006), trim, at=(0.060, -0.0645, 0.060), bevel=0.001))
     # three brass straps over the lot, and their rivets
@@ -42,30 +42,31 @@ def build():
     # a carrying hoop of bent rod over the handguard
     ob.append(model.tube([(0.215, 0, 0.082), (0.222, 0, 0.128), (0.330, 0, 0.128), (0.337, 0, 0.082)], 0.0075, metal, sides=10, per=5))
     ob.append(model.cylinder(0.011, 0.100, K.timber('gun_oxide', 'x', 1), at=(0.2775, 0, 0.1235), rot=(0, 90, 0), bevel=0.003, segments=16))
-    # butt: a solid wedge of timber with a brass plate
-    butt = [(-0.125, -0.036), (-0.200, -0.040), (-0.315, -0.058), (-0.315, 0.058), (-0.200, 0.040), (-0.125, 0.036)]
-    ob.append(K.plate(butt, 0.014, 0.080, K.timber('gun_timber', 'x', 7), 0.014))
-    ob.append(model.box((0.014, 0.122, 0.082), trim, at=(-0.322, 0, 0.012), bevel=0.004))
-    ob.append(model.lathe([(0, 0), (0.016, 0), (0.016, 0.003), (0.012, 0.0045), (0, 0.0045)], trim, at=(-0.215, 0, 0.0795), segments=24))
-    # belly of dark timber under the receiver, in front of the magazine, and a heavy grip
-    ob.append(model.box((0.092, 0.072, 0.036), K.timber('gun_oxide', 'x', 4), at=(0.138, 0, -0.022), bevel=0.012, segments=3))
+    # butt: a short keg of lathed timber, two brass hoops and a flat brass end
+    keg = [(0, 0), (0.050, 0), (0.058, 0.035), (0.0615, 0.085), (0.058, 0.135), (0.050, 0.170), (0, 0.170)]
+    ob.append(model.lathe(keg, K.timber('gun_timber', 'x', 7), at=(-0.295, 0, 0.032), rot=(0, 90, 0), segments=40))
+    ob += [model.lathe([(0.044, 0), (0.0625, 0), (0.0625, 0.013), (0.044, 0.013)], trim, at=(-0.295 + h, 0, 0.032), rot=(0, 90, 0), segments=40) for h in (0.030, 0.127)]
+    ob.append(model.cylinder(0.050, 0.010, trim, at=(-0.300, 0, 0.032), rot=(0, 90, 0), bevel=0.003, segments=32))
+    ob.append(model.box((0.060, 0.050, 0.042), K.timber('gun_timber', 'x', 7), at=(-0.140, 0, 0.034), bevel=0.012))
+    # one belly of dark timber from the grip to the front strap, with the magazine let into it
+    ob.append(model.box((0.420, 0.100, 0.040), K.timber('gun_oxide', 'x', 4), at=(0.160, 0, -0.020), bevel=0.016, segments=3))
     ob += [K.grip(K.timber('gun_timber', 'z', 8), x=-0.042, lean=18, long=0.116)] + K.trigger(0.040)
     return ob
 
 
 def mag():
-    """Heavy curved box with pressed ribs, a brass strap and a brass foot."""
-    a = np.linspace(0, 1.75, 18)
+    """A smooth, fat half-moon case that sweeps back under the belly, one brass strap, a round brass boss."""
+    a = np.linspace(0, 1.5, 16)
     r = 0.140
-    path = np.column_stack([r * (1 - np.cos(a)), r * np.sin(a), np.zeros(18)])
-    ob = [K.swept(path, 0.062, 0.044, K.steel(3))]
-    for k in (2, 4, 6, 8, 10, 12, 14):
-        ob.append(K.swept(path[k:k + 2], 0.066, 0.048, K.steel(7)))
-    ob.append(K.swept(path[8:10], 0.068, 0.050, K.brass(2)))
-    ob.append(K.swept(path[-2:] + (path[-1] - path[-2]) * 0.5, 0.076, 0.054, K.brass()))
+    path = np.column_stack([-r * (1 - np.cos(a)), r * np.sin(a), np.zeros(16)])
+    ob = [K.swept(path, 0.085, 0.056, K.pale(3))]
+    ob.append(K.strap(path, 7, 0.089, 0.060))
+    ob.append(K.foot(path, 0.030, 0.092, 0.062))
+    cx, cy = path[10, :2]
+    ob.append(model.cylinder(0.017, 0.006, K.brass(2), at=(cx, cy, 0.030), bevel=0.002, segments=24))
     return ob
 
 
 if __name__ == '__main__':
-    K.main('w_boar', build, dict(muzzle=(0.640, 0), eject=(0.060, -0.062), foregrip=K.FORE, stock=(-0.322, 0)), cells=(4, 2), mag=mag,
-           mag_at=(0.052, 0, 0.008), mag_rot=(-90, 2, 0), tilt=56)
+    K.main('w_boar', build, dict(muzzle=(0.640, 0), eject=(0.060, -0.062), foregrip=K.FORE, stock=(-0.300, 0)), cells=(4, 2), mag=mag,
+           mag_at=(0.135, 0, 0.012), mag_rot=(-90, 2, 0), tilt=56)
