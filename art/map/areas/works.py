@@ -922,6 +922,7 @@ def cold_rack(at=(0, 0), rot=0, seed=0, variant=0, w=4.0, h=1.0, height=2.3, **_
     wood = frosted('wood', 0.3, 0.6, 0.9, 0.3, seed % 3)
     sack_m = frosted('canvas', 0.2, 0.4, 0.95, 0.3, seed % 3)
     muslin = muslin_mat(0.5, 1)
+    deck = frosted('galv', 0.85, 0.5, 0.9, 0.4, seed % 3, rust=0.45)                                      # steel channel decking, rimed over
     cn = max(2, int(round(w / 1.0)) + 1)
     xs = np.linspace(-w / 2 + 0.04, w / 2 - 0.04, cn)
     hy = h / 2 - 0.04
@@ -942,7 +943,7 @@ def cold_rack(at=(0, 0), rot=0, seed=0, variant=0, w=4.0, h=1.0, height=2.3, **_
     n = int((h - 0.14) / 0.14)
     for k in range(n):
         y = -(h - 0.14) / 2 + 0.07 + k * ((h - 0.14) - 0.14) / max(1, n - 1)
-        parts.append(model.box((w - 0.08, 0.1, 0.035), wood, (0, y, zt + 0.03), rng.normal(0, 0.3), 0.005))
+        parts.append(model.box((w - 0.08, 0.1, 0.035), deck, (0, y, zt + 0.03), rng.normal(0, 0.3), 0.005))
     ztop = zt + 0.07
     loose = []
     order = list(rng.permutation(['sack', 'fish2', 'sack', 'crate', 'fish', 'sack', 'fish2', 'gap']))
@@ -1142,6 +1143,11 @@ def condenser(at=(0, 0), rot=0, seed=0, variant=0, w=2.0, h=3.0, height=1.8, **_
     ex = W / 2 + 0.01
     for k in range(3):                                                                                       # headers down one end
         parts.append(_cyl(0.04, D - 0.3, fros_pipe(), (W / 2 - 0.12, 0.0, 0.25 + k * 0.28), 'y', segments=14, bevel=0.003))
+    top_pipe = (W / 2 - 0.1, 0.0, 1.41)                                                                      # hot gas line over the top, with flanges
+    parts.append(_cyl(0.045, D - 0.4, rustm, top_pipe, 'y', segments=14, bevel=0.003))
+    for k in range(4):
+        parts.append(model.cylinder(0.07, 0.03, rustm, (top_pipe[0], -D / 2 + 0.3 + k * (D - 0.6) / 3, 1.41), segments=14, bevel=0.003))
+    parts += _wheel(0.09, 0.012, 4, rustm, (top_pipe[0], D / 4 + 0.1, 1.52), rot=rng.uniform(0, 1))
     for k in range(11):                                                                                      # bird mess
         x, y = rng.uniform(-W / 2 + 0.15, W / 2 - 0.15), rng.uniform(-D / 2 + 0.15, D / 2 - 0.15)
         parts.append(model.cylinder(rng.uniform(0.04, 0.11), 0.006, chalk, (x, y, 1.357 + 0.0), segments=10, bevel=0.001))
