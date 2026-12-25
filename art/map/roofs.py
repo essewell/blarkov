@@ -698,7 +698,7 @@ def slab(bounds, eave, seed, st):
 
 # One landmark per building: its name painted large on the roof, white on a dark board, so no two big roofs look alike from above.
 SIGNS = (('north house', 'HOSTEL N', 'oxide'), ('south house', 'HOSTEL S', 'steel'), ('chandlery', 'CHANDLERY', 'bottle'),
-         ('hut', 'EELS', 'bottle'), ('cannery', 'CANNERY', 'oxide'), ('cold store', 'COLD STORE', 'eel'), ('pump', 'PUMP', 'oxide'))
+         ('cannery', 'CANNERY', 'oxide'), ('cold store', 'COLD STORE', 'eel'), ('pump', 'PUMP', 'oxide'))
 
 
 def _sign_mat(text, size, ground):

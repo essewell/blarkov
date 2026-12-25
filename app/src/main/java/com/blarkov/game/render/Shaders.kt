@@ -130,7 +130,7 @@ void main() {
     bed = mix(bed, vec3(0.075, 0.085, 0.060), 0.5 * (1.0 - deep) * wet);
     // Standing water (ponds, ditches: the current is slow there) lets the baked weed, leaves and oil film show through the dark.
     float moving = smoothstep(0.12, 0.5, length(flow));
-    albedo = mix(bed, river, deep * mix(0.5, 0.9, moving));
+    albedo = mix(bed, river, deep * mix(0.75, 0.92, moving));
     // A dark band under the bank where it overhangs, and the bank's own shade on the water beside it.
     albedo *= 1.0 - 0.45 * wet * (1.0 - smoothstep(0.02, 0.4, depth));
     // Foam: collars and wakes at piles and hard shores, torn into streaks that run with the current. No line round the bank: the
