@@ -47,7 +47,37 @@ sealed class Fx {
     data class Message(val text: String) : Fx()
     object ReloadDone : Fx()
     object DryFire : Fx()
+
+    // ── Added for the finished game (docs/CONTENT.md). Presentation may rely on all of them. ──
+    /** A wordless voice. Fired by bots when they spot, hear, lose, reload, hurt, lose a friend, search, give up or gasp. */
+    data class Bark(val actorId: Int, val x: Float, val y: Float, val kind: BarkKind) : Fx()
+    /** The Lockkeeper's handbell: heard over the whole map. [actorId] rings it. Later task: the simulation fires it. */
+    data class Bell(val x: Float, val y: Float, val actorId: Int) : Fx()
+    /** The Lockkeeper opened the sluice: lamps near the Pump House go out. Later task: the simulation fires it. */
+    data class SluiceOpen(val x: Float, val y: Float) : Fx()
+    /** An actor sprinted until the last stamina was gone. Fired by [World]. */
+    data class StaminaOut(val actorId: Int) : Fx()
+    /** A badly hurt Wader dropped his gun and walked away. Later task: the simulation fires it. */
+    data class GiveUp(val actorId: Int) : Fx()
+    /** The player stepped into an open exit; [seconds] is how long to stay. */
+    data class ExtractStarted(val exitId: String, val name: String, val seconds: Float) : Fx()
+    /** The player left the exit zone before the time was up. */
+    data class ExtractAborted(val exitId: String) : Fx()
+    /** The countdown finished; [status] is how the raid ends. */
+    data class ExtractFinished(val exitId: String, val name: String, val status: RaidStatus) : Fx()
+    /** Something landed on the ground: dropped by [actorId] (-1 when nobody in particular, such as spilled ammo). */
+    data class ItemDropped(val actorId: Int, val itemId: String, val count: Int, val x: Float, val y: Float) : Fx()
+    /** The player opened a box ([x], [y] is the box). Fired once per opening, not per search step. */
+    data class ContainerOpened(val boxId: Int, val kind: ContainerKind, val x: Float, val y: Float, val fullySearched: Boolean) : Fx()
+    data class ContainerClosed(val boxId: Int, val kind: ContainerKind, val x: Float, val y: Float) : Fx()
+    /** An actor switched between primary and holster. */
+    data class WeaponSwap(val actorId: Int, val fromId: String, val toId: String) : Fx()
+    /** A worn plate or helmet lost its last durability. */
+    data class ArmorBroken(val actorId: Int, val itemId: String, val slot: Slot) : Fx()
 }
+
+/** What a bark says, for the voice to pick. See `docs/CONTENT.md` section 1. */
+enum class BarkKind { SPOTTED, HEARD, LOST, RELOADING, HURT, ALLY_DOWN, SEARCHING, GIVE_UP, BREATHLESS }
 
 class Bullet(
     var x: Float, var y: Float, val vx: Float, val vy: Float,
@@ -122,6 +152,10 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
 
     var kills = ArrayList<String>()
     var xp = 0
+    /** What this raid did that progression counts: kills, areas, searches, the wheel, the exit. */
+    val log = RaidLog()
+    /** From the forecast: the Lockkeeper walks this raid (a later task spawns him). */
+    var keeperOut = false
     private var nextId = 1
     private var nextWaveAt = 240f
 
@@ -141,6 +175,13 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             ExtractKind.CHANCE -> rng.nextFloat() < e.chance
             else -> true
         }
+    }
+
+    /** Opens exactly the chance exits the radio promised, and takes the Lockkeeper's day from it. */
+    fun applyForecast(f: Forecast) {
+        for (e in map.extracts) extractActive[e.id] = if (e.kind == ExtractKind.CHANCE) e.id in f.openChanceExits else true
+        mood = f.mood
+        keeperOut = f.keeperOut
     }
 
     fun extractOpen(e: ExtractDef): Boolean = extractActive[e.id] == true && when (e.kind) {
@@ -165,7 +206,11 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         updateExtraction(dt)
         if (time >= nextWaveAt) { nextWaveAt += 300f; Spawner.scavWave(this) }
         if (!player.alive) status = RaidStatus.KIA
-        else if (timeLeft <= 0f && status == RaidStatus.IN_PROGRESS) status = RaidStatus.MIA
+        else {
+            map.areaAt(player.x, player.y)?.let { log.areasVisited += it }
+            if (timeLeft <= 0f && status == RaidStatus.IN_PROGRESS) status = RaidStatus.MIA
+        }
+        if (status != RaidStatus.IN_PROGRESS) log.carriedKg = player.equipment.totalWeight()
     }
 
     private fun updateActor(a: Actor, dt: Float) {
@@ -173,7 +218,14 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         val len = hypot(a.moveX, a.moveY)
         val mx = if (len > 1f) a.moveX / len else a.moveX
         val my = if (len > 1f) a.moveY / len else a.moveY
-        val sp = a.maxSpeed()
+        val wasSprinting = a.sprinting
+        if (Stamina.update(a, a.sprintHeld && len > MOVING, dt)) fx += Fx.StaminaOut(a.id)
+        if (wasSprinting && !a.sprinting) a.fireCooldown = maxOf(a.fireCooldown, Tuning.GUN_UP_SEC)
+        if (a.breathless) {
+            a.breathTimer -= dt
+            if (a.breathTimer <= 0f) { a.breathTimer = Tuning.BREATH_NOISE_INTERVAL_SEC; noises += Noise(a.x, a.y, Tuning.BREATH_NOISE_RADIUS, a, false) }
+        }
+        val sp = a.maxSpeed() * (if (a.sprinting) Tuning.SPRINT_MULT else 1f)
         a.speedNow = hypot(mx, my) * sp
         val ox = a.x; val oy = a.y
         val nx = a.x + mx * sp * dt
@@ -211,7 +263,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         }
 
         // Trigger.
-        if (a.triggerHeld && wep != null && spec != null && !a.reloading && !a.healing) {
+        if (a.triggerHeld && wep != null && spec != null && !a.reloading && !a.healing && !a.sprinting) {
             val auto = wep.fireMode == FireMode.AUTO
             if ((auto || !a.triggerWasHeld) && a.fireCooldown <= 0f) {
                 if (wep.magCount > 0) fire(a, wep, spec)
@@ -320,7 +372,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         if (wep.magAmmo !== ammo && wep.magCount > 0) {
             // Unload the old type back into the inventory before switching.
             val old = ItemStack(wep.magAmmo!!, wep.magCount)
-            if (a.equipment.pickUp(old) > 0) dropOnGround(a.x, a.y, old)
+            if (a.equipment.pickUp(old) > 0) dropOnGround(a.x, a.y, old, a.id)
             wep.magCount = 0
         }
         val got = a.equipment.takeAmmo(ammo, spec.magSize - wep.magCount)
@@ -333,7 +385,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
 
     fun swapWeapon(a: Actor) {
         val other = if (a.activeSlot == Slot.PRIMARY) Slot.HOLSTER else Slot.PRIMARY
-        if (a.equipment[other] == null) return
+        val to = a.equipment[other] ?: return
+        fx += Fx.WeaponSwap(a.id, a.weapon?.def?.id ?: "", to.def.id)
         a.activeSlot = other
         a.clearReload()
         a.fireCooldown = 0.4f
@@ -424,6 +477,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             val chance = Combat.penChance(b.ammo.penetration, aspec.armorClass, durFrac)
             blocked = rng.nextFloat() > chance
             armor.durability = (armor.durability - b.ammo.armorDamage * (if (blocked) 10f else 6f)).coerceAtLeast(0f)
+            if (armor.durability <= 0f && armorSlot != null) fx += Fx.ArmorBroken(v.id, armor.def.id, armorSlot)
             dmg = if (blocked) dmg * 0.22f else dmg * (0.85f - 0.05f * aspec.armorClass).coerceAtLeast(0.5f)
         }
         if (!blocked && rng.nextFloat() < b.ammo.bleedChance) v.health.bleeding = true
@@ -437,11 +491,11 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         if (b.owner.isPlayer) fx += Fx.HitMarker(killed, part == Part.HEAD, blocked)
         if (v.isPlayer) fx += Fx.PlayerHurt(ang + PI.toFloat(), dmg)
         v.brain?.onDamaged(this, v, b.owner)
-        if (killed) kill(v, b.owner, part, shotAngle = ang)
+        if (killed) kill(v, b.owner, part, shotAngle = ang, weaponId = b.weaponId)
     }
 
     /** [shotAngle] is the way the killing bullet travelled; null when they bled out. */
-    fun kill(v: Actor, by: Actor?, part: Part, bleed: Boolean = false, shotAngle: Float? = null) {
+    fun kill(v: Actor, by: Actor?, part: Part, bleed: Boolean = false, shotAngle: Float? = null, weaponId: String = "") {
         if (!v.alive) return
         v.alive = false
         v.triggerHeld = false
@@ -451,8 +505,14 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         fx += Fx.BodyFall(v.id, v.x, v.y, v.deathAngle, part, fall, Load.ofKg(v.equipment.totalWeight()), v.surface, v.indoors, v.faction)
         v.killedBy = when { bleed && by == null -> "Blood loss"; by == null -> "Unknown"; else -> by.name }
         v.killedPart = part
+        if (by != null) {
+            v.killedWeapon = weaponId.ifEmpty { null }
+            v.killedDistance = dist(by.x, by.y, v.x, v.y)
+            v.killedFromAngle = atan2(by.y - v.y, by.x - v.x)
+        }
         if (by != null && by.isPlayer && !v.isPlayer) {
-            val base = if (v.faction == Faction.PMC) 450 else 150
+            log.kills += KillRecord(v.name, v.faction, weaponId, map.areaAt(v.x, v.y), dist(by.x, by.y, v.x, v.y), part)
+            val base = if (v.faction == Faction.PMC || v.faction == Faction.KEEPER) 450 else 150
             xp += if (part == Part.HEAD) (base * 1.5f).toInt() else base
             kills += "${v.name} (${part.label})"
             fx += Fx.Message("Killed ${v.name}")
@@ -468,7 +528,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         val needsHp = Part.values().any { a.health[it] < a.health.max[it.ordinal] }
         val pick = when {
             a.health.bleeding && !needsHp -> a.equipment.findMed { it.stopsBleed && it.healPool == 0 } ?: a.equipment.findMed { it.stopsBleed }
-            Part.values().any { a.health.blacked(it) } -> a.equipment.findMed { it.fixesBlacked } ?: a.equipment.findMed { it.healPool > 0 }
+            Part.values().any { a.health.blacked(it) } -> a.equipment.findMed { it.restoresLimb > 0f } ?: a.equipment.findMed { it.fixesBlacked } ?: a.equipment.findMed { it.healPool > 0 }
             needsHp -> a.equipment.findMed { it.healPool > 0 }
             else -> null
         } ?: (if (a.health.bleeding) a.equipment.findMed { it.stopsBleed } else null)
@@ -494,6 +554,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         fx += Fx.HealEnd(a.id, item.def.id, true)
         if (med.stopsBleed) a.health.bleeding = false
         a.health.heal(med.healPool.toFloat(), med.fixesBlacked)
+        if (med.restoresLimb > 0f) a.health.restoreLimb(med.restoresLimb)
+        if (med.staminaBack > 0) a.stamina = minOf(a.staminaMax, a.stamina + med.staminaBack)
         if (a.isPlayer) fx += Fx.Message("Used ${item.def.short}")
     }
 
@@ -526,9 +588,12 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     fun interact(a: Actor = player) {
         when (val i = nearestInteractable(a)) {
             is Interactable.DoorI -> toggleDoor(a, i.door)
-            is Interactable.BoxI -> { openBox = i.box; openBody = null }
+            is Interactable.BoxI -> {
+                if (openBox !== i.box) fx += Fx.ContainerOpened(i.box.id, i.box.kind, i.box.x, i.box.y, i.box.fullySearched)
+                openBox = i.box; openBody = null
+            }
             is Interactable.BodyI -> { openBody = i.body; openBox = null }
-            is Interactable.PowerI -> { powerOn = true; fx += Fx.Message("Sluice wheel turned: the Sluice Gate is open"); fx += Fx.PowerOn(map.powerSwitch.first, map.powerSwitch.second); noises += Noise(map.powerSwitch.first, map.powerSwitch.second, Tuning.SWITCH_NOISE_RADIUS, a, true) }
+            is Interactable.PowerI -> { powerOn = true; log.wheelTurned = true; fx += Fx.Message("Sluice wheel turned: the Sluice Gate is open"); fx += Fx.PowerOn(map.powerSwitch.first, map.powerSwitch.second); noises += Noise(map.powerSwitch.first, map.powerSwitch.second, Tuning.SWITCH_NOISE_RADIUS, a, true) }
             is Interactable.PayI -> pay(a, i.extract)
             null -> {}
         }
@@ -564,13 +629,20 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         fx += Fx.Message("Paid. Wait at ${e.name}")
     }
 
-    fun closeLoot() { openBox = null; openBody = null }
+    fun closeLoot() {
+        openBox?.let { fx += Fx.ContainerClosed(it.id, it.kind, it.x, it.y) }
+        openBox = null; openBody = null
+    }
+
+    private fun countSearched(b: LootBox) {
+        if (b.kind != ContainerKind.GROUND && b.fullySearched) log.noteSearched(b.id, map.areaAt(b.x, b.y))
+    }
 
     private fun updateSearch(dt: Float) {
         openBody?.let { if (dist(player.x, player.y, it.x, it.y) > Tuning.LOOT_CLOSE_RADIUS) closeLoot() }
         val b = openBox ?: return
         if (dist(player.x, player.y, b.x, b.y) > Tuning.LOOT_CLOSE_RADIUS || !player.alive) { closeLoot(); return }
-        if (b.fullySearched) return
+        if (b.fullySearched) { countSearched(b); return }
         b.searchProgress += dt
         val per = b.kind.searchPerItem
         while (b.searchProgress >= per && !b.fullySearched) {
@@ -579,6 +651,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             xp += Tuning.SEARCH_XP_PER_ITEM
             fx += Fx.SearchReveal(b.id, b.kind, b.grid.items[b.revealed - 1].stack.def.id, b.revealed - 1, b.x, b.y)
         }
+        countSearched(b)
     }
 
     /** Visible items of a box: only the revealed ones. */
@@ -591,8 +664,10 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         if (box != null) {
             if (box.grid.items.indexOfFirst { it.stack === stack }.let { it < 0 || it >= box.revealed }) return false
             val before = stack.count
+            val wasFir = stack.foundInRaid
+            if (box.kind != ContainerKind.GROUND) stack.foundInRaid = true
             val left = player.equipment.pickUp(stack)
-            if (left == before) { fx += Fx.Message("No room"); return false }
+            if (left == before) { stack.foundInRaid = wasFir; fx += Fx.Message("No room"); return false }
             if (left == 0) { box.grid.remove(stack); box.revealed-- }
             return true
         }
@@ -600,9 +675,12 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             if (!body.equipment.allStacks().any { it === stack }) return false
             val before = stack.count
             val wasSlot = body.equipment.slots.entries.firstOrNull { it.value === stack }?.key
+            val wasFir = stack.foundInRaid
+            stack.foundInRaid = true
             body.equipment.removeAnywhere(stack)
             val left = player.equipment.pickUp(stack)
             if (left == 0) return true
+            if (left == before) stack.foundInRaid = wasFir
             // Put back whatever did not fit.
             if (wasSlot != null && left == before) body.equipment.slots[wasSlot] = stack
             else if (body.equipment.carryGrids(true).none { it.add(stack) == 0 }) dropOnGround(body.x, body.y, stack)
@@ -626,11 +704,12 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             return true
         }
         if (!player.equipment.removeAnywhere(stack)) return false
-        dropOnGround(player.x, player.y, stack)
+        dropOnGround(player.x, player.y, stack, player.id)
         return true
     }
 
-    fun dropOnGround(x: Float, y: Float, stack: ItemStack) {
+    fun dropOnGround(x: Float, y: Float, stack: ItemStack, byId: Int = -1) {
+        fx += Fx.ItemDropped(byId, stack.def.id, stack.count, x, y)
         val near = boxes.firstOrNull { it.kind == ContainerKind.GROUND && dist(it.x, it.y, x, y) < 1.2f }
         val box = near ?: LootBox(newId(), ContainerKind.GROUND, x, y).also { boxes += it }
         if (box.grid.add(stack) > 0) { val extra = LootBox(newId(), ContainerKind.GROUND, x + 0.3f, y + 0.3f); boxes += extra; extra.grid.add(stack); extra.revealed = extra.grid.items.size }
@@ -675,6 +754,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     fun useItem(stack: ItemStack) {
         val med = stack.def.med ?: return
         if (player.healing || player.reloading) return
+        if (med.restoresLimb > 0f && Part.values().none { !it.isVital && player.health.blacked(it) }) { fx += Fx.Message("No broken limb"); return }
+        if (med.staminaBack > 0 && player.stamina >= player.staminaMax) { fx += Fx.Message("You are not tired"); return }
         player.healItem = stack
         player.healTotal = med.useSec
         player.healLeft = med.useSec
@@ -685,17 +766,28 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
 
     private fun updateExtraction(dt: Float) {
         val e = map.extracts.firstOrNull { it.contains(player.x, player.y) && extractOpen(it) }
-        if (e == null) { extractingAt = null; extractTimer = 0f; return }
-        if (extractingAt !== e) { extractingAt = e; extractTimer = 0f }
+        if (e == null) {
+            extractingAt?.let { fx += Fx.ExtractAborted(it.id) }
+            extractingAt = null; extractTimer = 0f; return
+        }
+        if (extractingAt !== e) {
+            extractingAt?.let { fx += Fx.ExtractAborted(it.id) }
+            extractingAt = e; extractTimer = 0f
+            fx += Fx.ExtractStarted(e.id, e.name, extractSeconds)
+        }
         extractTimer += dt
         if (extractTimer >= extractSeconds) {
             status = if (time >= Tuning.SURVIVE_TIME_SEC || xp >= Tuning.SURVIVE_XP) RaidStatus.SURVIVED else RaidStatus.RUN_THROUGH
             if (status == RaidStatus.SURVIVED) xp += 300
+            log.exitId = e.id
+            fx += Fx.ExtractFinished(e.id, e.name, status)
         }
     }
 
     companion object {
         private const val NO_ROOM_THERE = "No room there"
+        /** A stick or move vector shorter than this is not moving. */
+        private const val MOVING = 0.1f
 
         fun angleDiff(a: Float, b: Float): Float {
             var d = (a - b) % (2 * PI.toFloat())

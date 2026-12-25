@@ -56,11 +56,16 @@ data class Placed(val stack: ItemStack, val x: Int, val y: Int)
  * A Tetris-style grid. Small (at most a few hundred cells), so occupancy is
  * computed by scanning items: O(n) per query, n = items in the grid.
  */
-class Grid(val w: Int, val h: Int) {
+class Grid(w: Int, h: Int) {
+    var w: Int = w; private set
+    var h: Int = h; private set
     private val _items = ArrayList<Placed>()
     val items: List<Placed> get() = _items
 
     fun isEmpty() = _items.isEmpty()
+
+    /** Makes the grid at least [newW] x [newH]. Never shrinks, so nothing placed is ever left outside. */
+    fun grow(newW: Int, newH: Int) { w = maxOf(w, newW); h = maxOf(h, newH) }
 
     fun fits(sw: Int, sh: Int, x: Int, y: Int, ignore: ItemStack? = null): Boolean {
         if (x < 0 || y < 0 || x + sw > w || y + sh > h) return false
@@ -86,7 +91,8 @@ class Grid(val w: Int, val h: Int) {
         if (stack.def.maxStack > 1) {
             for (p in _items) {
                 val s = p.stack
-                if (s.def === stack.def && s.count < s.def.maxStack) {
+                // Found-in-raid is part of what an item is: a task wants the ones from the raid, not the ones from a trader.
+                if (s.def === stack.def && s.count < s.def.maxStack && s.foundInRaid == stack.foundInRaid) {
                     val moved = minOf(stack.count, s.def.maxStack - s.count)
                     s.count += moved; stack.count -= moved
                     if (stack.count == 0) return 0
@@ -132,6 +138,23 @@ class Grid(val w: Int, val h: Int) {
     }
 
     fun count(def: ItemDef): Int = _items.filter { it.stack.def === def }.sumOf { it.stack.count }
+
+    /** Found-in-raid units of [def] in this grid. */
+    fun countFir(def: ItemDef): Int = _items.filter { it.stack.def === def && it.stack.foundInRaid }.sumOf { it.stack.count }
+
+    /** Like [take], but only found-in-raid units. */
+    fun takeFir(def: ItemDef, n: Int): Int {
+        var left = n
+        val it = _items.iterator()
+        while (it.hasNext() && left > 0) {
+            val s = it.next().stack
+            if (s.def !== def || !s.foundInRaid) continue
+            val t = minOf(left, s.count)
+            s.count -= t; left -= t
+            if (s.count == 0) it.remove()
+        }
+        return n - left
+    }
 
     fun clear() = _items.clear()
 
@@ -253,6 +276,7 @@ class Equipment {
 
     /** Moves everything from [o] onto this (empty) equipment, keeping grid positions. */
     fun moveAllFrom(o: Equipment) {
+        secure.grow(o.secure.w, o.secure.h)
         slots.putAll(o.slots); o.slots.clear()
         for (p in o.pockets.items) pockets.placeAt(p.stack, p.x, p.y)
         for (p in o.secure.items) secure.placeAt(p.stack, p.x, p.y)

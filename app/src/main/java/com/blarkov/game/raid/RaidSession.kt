@@ -12,6 +12,13 @@ import com.blarkov.game.core.RaidStatus
 import com.blarkov.game.core.Slot
 import com.blarkov.game.core.Spawner
 import com.blarkov.game.core.Words
+import com.blarkov.game.core.Ripple
+import com.blarkov.game.core.RippleTracker
+import com.blarkov.game.core.Forecast
+import com.blarkov.game.core.KillRecord
+import com.blarkov.game.core.RaidLog
+import com.blarkov.game.core.TaskChange
+import com.blarkov.game.core.Tuning
 import com.blarkov.game.core.World
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +51,15 @@ data class HudState(
     val messages: List<String> = emptyList(),
     val lootOpen: Boolean = false,
     val status: RaidStatus = RaidStatus.IN_PROGRESS,
+    /** Stamina as a share of the player's maximum, 0..1. */
+    val stamina: Float = 1f,
+    val sprinting: Boolean = false,
+    /** Out of breath: no sprinting until stamina is back. */
+    val breathless: Boolean = false,
+    /** Sounds from outside sight as faint pulses at the screen edge, strongest first. */
+    val ripples: List<Ripple> = emptyList(),
+    /** A line from the Coach (first raid only), or null. Set through [RaidSession.coach]. */
+    val coach: String? = null,
 )
 
 /** One exit for the compass strip: bearing from the player (radians, +y south), distance in tiles. */
@@ -104,7 +120,19 @@ data class RaidResult(
     /** The player's equipment at the end (everything if alive, only the secure container if dead). */
     val survivor: Actor,
     val lootValue: Int,
+    /** What the raid did, for tasks and the result screen. */
+    val log: RaidLog = RaidLog(),
+    /** Who or what finished the player, when [status] is KIA. */
+    val killer: KillerInfo? = null,
+    /** Task progress this raid changed. Filled in by the app after [com.blarkov.game.core.Profile.applyRaid]. */
+    val taskChanges: List<TaskChange> = emptyList(),
 )
+
+/**
+ * The death screen's facts. [angle] is the bearing from the player to the killer in radians (+y south); [distance] is in
+ * tiles; [weaponId] is an item id, empty when unknown (bleeding out, for instance); [part] is the part hit last.
+ */
+data class KillerInfo(val name: String, val weaponId: String, val distance: Float, val angle: Float, val part: String)
 
 /**
  * Owns one raid. [step] and [world] access happen only on the render/game
@@ -132,6 +160,9 @@ class RaidSession(
     private var lootDirty = true
     private val messages = ArrayDeque<Pair<String, Float>>()
     private var ended = false
+    private val ripples = RippleTracker()
+    /** The Coach's line shown on the HUD until cleared (null) or replaced. Set from the game thread only. */
+    var coach: String? = null
     private val startValue = player.equipment.totalValue()
     private var secureSig = secureSignature()
 
@@ -170,8 +201,13 @@ class RaidSession(
             if (input.aimX * input.aimX + input.aimY * input.aimY > 0.04f) p.aim = kotlin.math.atan2(input.aimY, input.aimX)
             else if (p.moveX * p.moveX + p.moveY * p.moveY > 0.04f && !input.buttonFire) p.aim = kotlin.math.atan2(p.moveY, p.moveX)
             p.triggerHeld = input.stickFire || input.buttonFire
+            p.sprintHeld = kotlin.math.hypot(input.moveX, input.moveY) > Tuning.SPRINT_STICK
         }
+        if (!p.alive || looting) p.sprintHeld = false
+        val fxFrom = w.fx.size
         w.update(dt)
+        ripples.advance(dt)
+        ripples.consume(w, fxFrom)
         // After update, so healing that uses a secure-container med is checkpointed too.
         secureSignature().let { if (it != secureSig) { secureSig = it; onSecureChanged(w.player.equipment.secure.items) } }
         for (f in w.fx) if (f is Fx.Message) { messages.addLast(f.text to 2.5f); if (messages.size > 4) messages.removeFirst() }
@@ -222,6 +258,11 @@ class RaidSession(
             messages = messages.map { it.first },
             lootOpen = w.openBox != null || w.openBody != null || invOpen,
             status = w.status,
+            stamina = (p.stamina / p.staminaMax).coerceIn(0f, 1f),
+            sprinting = p.sprinting,
+            breathless = p.breathless,
+            ripples = ripples.snapshot(),
+            coach = coach,
         )
     }
 
@@ -288,6 +329,10 @@ class RaidSession(
                 status = w.status, seconds = w.time.toInt(), xp = w.xp, kills = w.kills.toList(),
                 killedBy = p.killedBy, killedPart = p.killedPart?.label, survivor = p,
                 lootValue = (endValue - startValue).coerceAtLeast(0),
+                log = w.log,
+                killer = if (!p.alive) KillerInfo(
+                    p.killedBy ?: "Nothing you saw", p.killedWeapon ?: "", p.killedDistance, p.killedFromAngle, p.killedPart?.label ?: "",
+                ) else null,
             )
         )
     }
