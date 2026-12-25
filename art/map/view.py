@@ -63,6 +63,9 @@ def build(args):
         rect = tuple(float(v) for v in args.rect.split(','))
         w, h = rect[2] - rect[0], rect[3] - rect[1]
         ground = bake / 'ground' / args.name
+        if args.stitch:                             # any tile rectangle, cut from the baked chunks (whole map too)
+            crop(bake, 'ground', rect, ROOT / 'art-build' / 'view' / 'ground')
+            ground = ROOT / 'art-build' / 'view' / 'ground'
     else:
         cx, cy = (float(v) for v in args.center.split(','))
         h = 13.0
@@ -74,7 +77,7 @@ def build(args):
         w, h = rect[2] - rect[0], rect[3] - rect[1]
         crop(bake, 'ground', rect, ROOT / 'art-build' / 'view' / 'ground')
         ground = ROOT / 'art-build' / 'view' / 'ground'
-    sc = preview.Scene(w, h, preview.GAME_PPT, ground=ground)
+    sc = preview.Scene(w, h, args.ppt, ground=ground)
     X = lambda x: x - rect[0]
     Y = lambda y: y - rect[1]
     # wall heights, so walls shade their surroundings
@@ -116,6 +119,8 @@ def main():
     ap.add_argument('--mood', default='lowtide')
     ap.add_argument('--rect', default=None, help='x0,y0,x1,y1 tiles of a rectangle baked with bake.py --rect')
     ap.add_argument('--name', default='rect', help='name given to bake.py --name')
+    ap.add_argument('--stitch', action='store_true', help='with --rect: cut the rectangle from the baked chunks, e.g. the whole map')
+    ap.add_argument('--ppt', type=float, default=preview.GAME_PPT, help='pixels per tile of the picture, default is in-game size')
     ap.add_argument('--roof', action='store_true')
     ap.add_argument('--no-water', action='store_true', help='do not tint the water as the renderer will')
     ap.add_argument('--bake', default=str(ROOT / 'art-build' / 'map'))
