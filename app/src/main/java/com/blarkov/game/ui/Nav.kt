@@ -43,6 +43,9 @@ class NavStack(start: Dest) {
         return true
     }
 
+    /** Swaps the screen on top for [d]: from one trader to the next, back still goes to the cottage. */
+    fun replace(d: Dest) { path[path.lastIndex] = d }
+
     /** Starts the path again, for example after a raid. */
     fun reset(vararg d: Dest) { path.clear(); path.addAll(d) }
 

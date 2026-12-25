@@ -86,7 +86,6 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onGo: (
     val close = remember { Animatable(0f) }
     LaunchedEffect(going) {
         if (!going) return@LaunchedEffect
-        game.raidStarted(forecast.mood)
         if (!reduce) close.animateTo(1f, tween(LAMP_OUT_MS, easing = LinearEasing)) else close.snapTo(1f)
         if (!reduce) delay(BLACK_HOLD_MS)
         onGo()

@@ -6,7 +6,8 @@ import kotlin.random.Random
 /** Screens a debug launch can open. [id] is the text used on the command line. */
 enum class SceneName(val id: String) {
     TITLE("title"), HIDEOUT("hideout"), STASH("stash"), TRADERS("traders"), RAID("raid"), LOOT("loot"),
-    MAP("map"), DEATH("death"), EXTRACT("extract"), RESULT("result");
+    MAP("map"), DEATH("death"), EXTRACT("extract"), RESULT("result"),
+    DEPLOY("deploy"), TASKS("tasks"), SETTINGS("settings"), CHART("chart");
 
     /** Scenes that play out in a raid world; the rest are menu screens or the results screen. */
     val inRaid get() = this == RAID || this == LOOT || this == DEATH || this == EXTRACT

@@ -97,5 +97,6 @@ class Router(start: Dest) {
 
     fun push(d: Dest) { nav.push(d); rev++ }
     fun back(): Boolean = nav.back().also { rev++ }
+    fun replace(d: Dest) { nav.replace(d); rev++ }
     fun reset(vararg d: Dest) { nav.reset(*d); rev++ }
 }

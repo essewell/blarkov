@@ -26,6 +26,12 @@ class NavTest {
         assertEquals(2, n.depth)
     }
 
+    @Test fun replaceSwapsTheTopSoBackSkipsIt() {
+        val n = NavStack(Dest.Hideout); n.push(Dest.Trader("gravik")); n.replace(Dest.Trader("mira", TraderTab.TASKS))
+        assertEquals(Dest.Trader("mira", TraderTab.TASKS), n.top); assertEquals(2, n.depth)
+        n.back(); assertEquals(Dest.Hideout, n.top)
+    }
+
     @Test fun resetStartsTheWayAgain() {
         val n = NavStack(Dest.Title); n.push(Dest.Hideout); n.push(Dest.Deploy)
         n.reset(Dest.Hideout)
