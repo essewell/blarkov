@@ -102,7 +102,14 @@ shoot_all() {
   fi
   for s in "${list[@]}"; do
     echo "capture.sh: $s" >&2
-    bash tools/emu.sh lock bash tools/capture.sh --one "$s" || { echo "capture.sh: $s failed" >&2; exit 1; }
+    # A lock wait that runs out (25 min) looks like a failed picture; only then try again.
+    for attempt in 1 2 3 4 5 6; do
+      t0=$SECONDS
+      bash tools/emu.sh lock bash tools/capture.sh --one "$s" && continue 2
+      [ $((SECONDS - t0)) -ge 1400 ] || break
+      echo "capture.sh: $s waited too long for the phone, trying again" >&2
+    done
+    echo "capture.sh: $s failed" >&2; exit 1
   done
 }
 
