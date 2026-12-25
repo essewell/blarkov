@@ -281,12 +281,15 @@ class RaidSession(
         if (p.alive && looting) { p.moveX = 0f; p.moveY = 0f; p.triggerHeld = false }
         else if (p.alive) {
             p.moveX = input.moveX; p.moveY = input.moveY
-            if (input.aimX * input.aimX + input.aimY * input.aimY > 0.04f) p.aim = kotlin.math.atan2(input.aimY, input.aimX)
+            // The gun comes up with the aim stick, before the first shot; the picture raises the arms from this.
+            val aiming = input.aimX * input.aimX + input.aimY * input.aimY > 0.04f
+            p.raise = if (aiming) 1f else 0f
+            if (aiming) p.aim = kotlin.math.atan2(input.aimY, input.aimX)
             else if (p.moveX * p.moveX + p.moveY * p.moveY > 0.04f && !input.buttonFire) p.aim = kotlin.math.atan2(p.moveY, p.moveX)
             p.triggerHeld = input.stickFire || input.buttonFire
             p.sprintHeld = kotlin.math.hypot(input.moveX, input.moveY) > Tuning.SPRINT_STICK
         }
-        if (!p.alive || looting) p.sprintHeld = false
+        if (!p.alive || looting) { p.sprintHeld = false; p.raise = 0f }
         val fxFrom = w.fx.size
         w.update(dt)
         if (!lostTold && (!p.alive || w.status == RaidStatus.MIA)) { lostTold = true; onLost() }

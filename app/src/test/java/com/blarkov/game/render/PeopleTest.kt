@@ -345,4 +345,32 @@ class PeopleTest {
         assertFalse("the strip at the eaves is covered-people's", RaidScene.deepInside(5.6f, 10f, 5f, 5f, 15f, 15f))
         assertFalse(RaidScene.deepInside(20f, 10f, 5f, 5f, 15f, 15f))
     }
+
+    @Test fun backwardsStartsLateAndEndsEarly() {
+        val enter = 1.9f; val leave = 1.45f
+        assertFalse("1.7 rad off the aim is still a strafe", stillBackwards(false, 1.7f, 0f, enter, leave))
+        assertTrue(stillBackwards(false, 2.0f, 0f, enter, leave))
+        assertTrue("once backwards he stays so down to the leave angle", stillBackwards(true, 1.7f, 0f, enter, leave))
+        assertFalse(stillBackwards(true, 1.4f, 0f, enter, leave))
+        // The sweep that used to swap the feet every few frames: wobbling about the old single limit changes nothing now.
+        var back = false; var swaps = 0
+        for (m in floatArrayOf(1.85f, 1.95f, 1.85f, 1.95f, 1.8f, 1.92f)) { val now = stillBackwards(back, m, 0f, enter, leave); if (now != back) swaps++; back = now }
+        assertEquals(1, swaps)
+    }
+
+    @Test fun aHitShowsOnAManWhoseGunIsUpOnlyForTheFirstMoments() {
+        val i = PoseInput()
+        i.raised = 1f; i.flinching = true
+        assertEquals("a gun that is up stays up", Pose.AIM, Pose.choose(i))
+        i.freshHit = true
+        assertEquals(Pose.HIT, Pose.choose(i))
+        i.pistol = true; assertEquals(Pose.PISTOL_HIT, Pose.choose(i))
+        i.freshHit = false; assertEquals(Pose.PISTOL_AIM, Pose.choose(i))
+    }
+
+    @Test fun theGunComesUpWithTheAimStick() {
+        assertEquals(1f, raisedTarget(false, 1f, false), 0f)
+        assertEquals(0f, raisedTarget(false, 0f, false), 0f)
+        assertEquals("healing lowers it", 0f, raisedTarget(true, 1f, true), 0f)
+    }
 }

@@ -19,6 +19,8 @@ class PoseInput {
     /** 0 at rest, 1 raised to shoot. */
     var raised = 0f
     var flinching = false
+    /** Within the first moments of a hit: a bot flinches with his arms even when his gun is up. */
+    var freshHit = false
     /** Seconds left of the move from running to ready. */
     var raiseLeft = 0f
 }
@@ -56,7 +58,7 @@ object Pose {
         i.reloading && i.armed -> if (i.pistol) RELOAD_PISTOL else if (i.pump) RELOAD_SHELL else RELOAD
         !i.armed -> if (i.sprinting) EMPTY_SPRINT else EMPTY
         i.raiseLeft > 0f && !i.sprinting -> if (i.pistol) PISTOL_RAISE else RAISE
-        i.flinching && i.raised < RAISED_AT -> if (i.pistol) PISTOL_HIT else HIT
+        i.flinching && (i.raised < RAISED_AT || i.freshHit) -> if (i.pistol) PISTOL_HIT else HIT
         i.sprinting && i.raised < RAISED_AT -> if (i.pistol) PISTOL_SPRINT else SPRINT
         i.raised >= RAISED_AT -> if (i.pistol) PISTOL_AIM else AIM
         i.breathless -> BREATHLESS
@@ -110,3 +112,6 @@ fun legsKind(creeping: Boolean, sprinting: Boolean, moving: Float): Int = when {
 
 /** Walking backwards from the aim: the legs keep facing the body and run in reverse. */
 fun isBackwards(moveAngle: Float, aim: Float, limit: Float) = abs(wrapAngle(moveAngle - aim)) > limit
+
+/** Backwards with a memory: it starts past [enter] and stops short of [leave] (smaller), so a strafe near the limit does not swap the feet every few frames. */
+fun stillBackwards(was: Boolean, moveAngle: Float, aim: Float, enter: Float, leave: Float) = isBackwards(moveAngle, aim, if (was) leave else enter)

@@ -555,6 +555,13 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             val v = scene.actors.of(a)
             if (v.seen > 0.5f && inView(v.x, v.y, 3f)) { focus[n++] = v.x; focus[n++] = v.y }
         }
+        // Bodies the player has found and is near enough to loot: a crown must not close over what he came for.
+        for (i in 0 until world.actors.size) {
+            val a = world.actors[i]
+            if (a.alive || n >= focus.size) continue
+            val v = scene.actors.of(a)
+            if (v.foundDead && hypotF(v.x - p.x, v.y - p.y) < BODY_FOCUS_RANGE) { focus[n++] = v.x; focus[n++] = v.y }
+        }
         focusCount = n / 2
     }
 
@@ -568,13 +575,19 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             val v = scene.actors.of(a)
             if (v.seen <= 0.5f || !inView(v.x, v.y, 2f)) continue
             var under = false
+            // Deep inside, the roof is about to lift over him: he comes through as it opens, and is not drawn standing on it while it is shut. Only the strip at the eaves keeps its steady half.
+            var shown = 0f
             for (k in scene.roofShown.indices) {
                 if (scene.roofShown[k] < 0.1f) continue
                 val r = map.roofs[k]; val m = EAVES + 0.5f
-                if (v.x > r.x - m && v.x < r.x + r.w + m && v.y > r.y - m && v.y < r.y + r.h + m) { under = true; break }
+                if (v.x > r.x - m && v.x < r.x + r.w + m && v.y > r.y - m && v.y < r.y + r.h + m) {
+                    under = true
+                    if (RaidScene.deepInside(v.x, v.y, r.x.toFloat(), r.y.toFloat(), (r.x + r.w).toFloat(), (r.y + r.h).toFloat())) shown = scene.roofShown[k]
+                    break
+                }
             }
             if (!under) continue
-            sprites.opacity = COVERED_OPACITY * v.seen; sprites.lift = if (a.hostileTo(p)) HOSTILE_LIFT * v.seen else 0f
+            sprites.opacity = COVERED_OPACITY * v.seen * (1f - shown); sprites.lift = if (a.hostileTo(p)) HOSTILE_LIFT * v.seen else 0f
             people.draw(v, sprites)
             any = true
         }
@@ -917,19 +930,26 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             val dx = cos(dir); val dy = sin(dir)
             var k = Float.MAX_VALUE
             if (dx > 0.001f) k = min(k, (left + viewW - EDGE_PRESS - v.x) / dx) else if (dx < -0.001f) k = min(k, (left + EDGE_PRESS - v.x) / dx)
+            val kx = k
             if (dy > 0.001f) k = min(k, (top + viewH - EDGE_PRESS - v.y) / dy) else if (dy < -0.001f) k = min(k, (top + EDGE_PRESS - v.y) / dy)
+            // The side wall is the one touched when the x limit was not beaten by the y limit.
+            val side = k == kx
             val life = age / Tuning.RIPPLE_LIFE_SEC
             val fade = (1f - life) * min(1f, age * 14f)
-            val long = when (kind) { RippleKind.SHOT -> 0.9f; RippleKind.BELL -> 1.3f; RippleKind.BARK -> 0.7f; else -> 0.55f }
+            val shot = kind == RippleKind.SHOT
+            val long = when (kind) { RippleKind.SHOT -> 1.6f; RippleKind.BELL -> 1.3f; RippleKind.BARK -> 0.7f; else -> 0.55f }
             val (r, g, b) = when (kind) {
                 RippleKind.SHOT -> EDGE_SHOT; RippleKind.BELL -> EDGE_BELL; RippleKind.BARK -> EDGE_BARK; else -> EDGE_CHALK
             }
             // A flat bar pressed to the screen edge, its middle pushed out toward the sound; louder is thicker.
             val x = v.x + dx * k; val y = v.y + dy * k
-            val along = atan2(dy, dx) + PI_F / 2f
-            val thick = 0.04f + 0.06f * strength.coerceIn(0f, 1.3f)
+            // Flat to the edge it touches, so a heard shot is a bar on the frame and not a tilted scratch; only a shot is made heavier than a step.
+            val along = if (shot) (if (side) PI_F / 2f else 0f) else atan2(dy, dx) + PI_F / 2f
+            val thick = (0.04f + 0.06f * strength.coerceIn(0f, 1.3f)) * (if (shot) 1.6f else 1f)
             over(x, y, along, long * (0.85f + 0.3f * life), thick, BAR, 0f, r, g, b, 0.7f * min(1f, strength) * fade)
             over(x + dx * thick, y + dy * thick, along, long * 0.45f, thick * 1.1f, BAR, 0f, r, g, b, 0.6f * min(1f, strength) * fade)
+            // A shot is one crack: a second bar for the first moment makes it flash where a step only creeps.
+            if (shot && age < SHOT_DOUBLE_SEC) over(x - dx * thick * 2f, y - dy * thick * 2f, along, long * 0.6f, thick * 0.7f, BAR, 0f, r, g, b, 0.5f * min(1f, strength) * fade)
         }
     }
 
@@ -960,6 +980,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val CROWN_SEEN = 0.82f
         const val CROWN_SEEN_INDOORS = 0.35f
         const val COVERED_OPACITY = 0.6f
+        const val BODY_FOCUS_RANGE = 5f
         const val RETICLE_LINE = 0.006f
         const val KEY_GAIN = 1.7f
         const val LAMP_GAIN = 2.2f
@@ -989,7 +1010,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val CONTACT_HALF = 0.9f
         const val CONTACT_HALF_DEAD = 0.82f
         const val CONTACT_SHADE = 1f
-        const val EDGE_PRESS = 0.35f
+        const val EDGE_PRESS = 0.5f
+        const val SHOT_DOUBLE_SEC = 0.3f
         /** The roof shades everything below this. Just under the wall tops, which stay in the sun. */
         const val ROOF_SHADE = 2.8f
         const val ROOM_IN = 0.5f

@@ -85,8 +85,12 @@ class RaidScene(val map: GameMap) {
             val r = map.roofs[i]
             val mine = under && p.x > r.x - UNDER_EAVES && p.x < r.x + r.w + UNDER_EAVES && p.y > r.y - UNDER_EAVES && p.y < r.y + r.h + UNDER_EAVES
             val other = if (mine) null else seenInside(w, r)
-            // Where the roof opens: over the player, or over the man who is seen inside.
-            roofHoleX[i] = other?.x ?: Float.NaN; roofHoleY[i] = other?.y ?: Float.NaN
+            // Where the roof opens: over the player, or over the man who is seen inside. It stays where it was until the roof has closed again, and slides to the next man.
+            if (mine) { roofHoleX[i] = Float.NaN; roofHoleY[i] = Float.NaN }
+            else if (other != null) {
+                if (roofHoleX[i].isNaN()) { roofHoleX[i] = other.x; roofHoleY[i] = other.y }
+                else { val k = (dt * HOLE_SLIDE).coerceAtMost(1f); roofHoleX[i] += (other.x - roofHoleX[i]) * k; roofHoleY[i] += (other.y - roofHoleY[i]) * k }
+            } else if (roofShown[i] >= 1f) { roofHoleX[i] = Float.NaN; roofHoleY[i] = Float.NaN }
             val inside = mine || other != null
             roofShown[i] = (roofShown[i] + (if (inside) -dt else dt) * ROOF_RATE).coerceIn(0f, 1f)
         }
@@ -94,10 +98,13 @@ class RaidScene(val map: GameMap) {
 
     /** A person the player can see, deep inside the roof: the roof lifts, so he is not drawn standing on it. Only the strip at the eaves is [WorldRenderer]'s covered-people case. */
     private fun seenInside(w: World, r: com.blarkov.game.core.Roof): com.blarkov.game.core.Actor? {
-        for (i in 0 until w.actors.size) {
+        // The living first. A man who has just died there keeps the roof open for a moment, so his fall is seen.
+        for (pass in 0..1) for (i in 0 until w.actors.size) {
             val a = w.actors[i]
-            if (!a.alive || a.isPlayer) continue
-            if (actors.of(a).seen > SEEN_INSIDE && deepInside(a.x, a.y, r.x.toFloat(), r.y.toFloat(), (r.x + r.w).toFloat(), (r.y + r.h).toFloat())) return a
+            if (a.isPlayer || a.alive != (pass == 0)) continue
+            val v = actors.of(a)
+            if (!a.alive && !(v.foundDead && v.deadFor in 0f..DEAD_HOLE_SEC)) continue
+            if (v.seen > SEEN_INSIDE && deepInside(a.x, a.y, r.x.toFloat(), r.y.toFloat(), (r.x + r.w).toFloat(), (r.y + r.h).toFloat())) return a
         }
         return null
     }
@@ -127,6 +134,9 @@ class RaidScene(val map: GameMap) {
         private const val SWING_RATE = 4.5f
         private const val UNDER_EAVES = 1.2f
         private const val SEEN_INSIDE = 0.5f
+        /** How long the roof stays open over a man who died inside it, and how fast the hole slides to the next one. */
+        private const val DEAD_HOLE_SEC = 2.5f
+        private const val HOLE_SLIDE = 8f
         /** More than the eaves and half a tile in from the wall: far enough that the roof, not the strip at its edge, is over him. */
         const val DEEP_IN = WorldRenderer.EAVES + 0.5f
         fun deepInside(x: Float, y: Float, x0: Float, y0: Float, x1: Float, y1: Float) = x > x0 + DEEP_IN && x < x1 - DEEP_IN && y > y0 + DEEP_IN && y < y1 - DEEP_IN
