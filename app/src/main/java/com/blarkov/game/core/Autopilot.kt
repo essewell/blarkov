@@ -91,6 +91,9 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
     var ticksFighting = 0
         private set
     var bodiesLooted = 0
+    /** Price of what it picked up, from boxes and from bodies (for the balance report). */
+    var valueFromBoxes = 0
+    var valueFromBodies = 0
         private set
     /** Why it turned for the exit ("" while it has not). */
     var leaveReason = ""
@@ -348,7 +351,7 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
     private fun workBox(w: World, p: Actor, dt: Float) {
         val box = w.openBox ?: return
         if (!box.fullySearched) return
-        if (!tapNext(p, dt, { w.visibleItems(box).map { it.stack } }) { w.takeFromOpen(it) }) return
+        if (!tapNext(p, dt, { w.visibleItems(box).map { it.stack } }) { valueFromBoxes += it.totalValue(); w.takeFromOpen(it) }) return
         lootQueue = null
         w.closeLoot()
         searched += box.id
@@ -374,7 +377,7 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
             val loose = body.equipment.carryGrids(true).flatMap { g -> g.items.map { it.stack } }
             val worn = body.equipment.slots.values.filter { it.grid?.isEmpty() != false }
             (loose + worn).filter { it.totalValue() >= BODY_MIN_VALUE }
-        }) { w.takeFromOpen(it) }
+        }) { valueFromBodies += it.totalValue(); w.takeFromOpen(it) }
         if (!done) return
         lootQueue = null
         w.closeLoot()
@@ -539,17 +542,17 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
     }
 
     companion object {
-        const val BOXES_MIN = 14
+        const val BOXES_MIN = 18
         const val BOXES_SPREAD = 14
         const val TAKE_DENSITY_MIN = 1_500f
         const val TAKE_DENSITY_PER_FILL = 9_000f
-        /** Players go when the raid has gone about this long: between 8 and 13 minutes. */
-        const val LEAVE_MIN_SEC = 480f
+        /** Players go when the raid has gone about this long: between 10 and 15 minutes. */
+        const val LEAVE_MIN_SEC = 600f
         const val LEAVE_SPREAD_SEC = 300f
         /** After this long it heads for the exit whatever it was doing. */
         const val HARD_LEAVE_SEC = 1080f
         const val LEAVE_HURT_HP = 0.4f
-        const val LEAVE_ROUNDS = 20
+        const val LEAVE_ROUNDS = 12
         /** What fits on the screen: farther than this he does not see an enemy. */
         const val SEE_TILES = 22f
         const val SHOT_BY_MEMORY_SEC = 3f

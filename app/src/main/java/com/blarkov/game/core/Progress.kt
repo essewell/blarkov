@@ -121,13 +121,22 @@ data class Forecast(
          * The first raid is Low Tide at the west road with the Storm Drain open. Later ones roll the mood, each chance exit,
          * and the Lockkeeper; he always walks while [keeperTaskActive] (the task "Slack water").
          */
+        /** The first landing from [from] on that is far enough from the Pump House for the bell not to ring in the first minute. */
+        private fun awayFromPumpHouse(map: GameMap, from: Int): Int {
+            val house = map.areas.firstOrNull { it.name == BossPlan.HOUSE } ?: return from
+            val hx = house.x + house.w / 2f; val hy = house.y + house.h / 2f
+            val n = map.playerSpawns.size
+            return (0 until n).map { (from + it) % n }.firstOrNull { dist(map.playerSpawns[it].first, map.playerSpawns[it].second, hx, hy) >= Tuning.KEEPER_SPAWN_MIN_TILES } ?: from
+        }
+
         fun roll(rng: Random, map: GameMap, raidsDone: Int, keeperTaskActive: Boolean): Forecast {
             val chance = map.extracts.filter { it.kind == ExtractKind.CHANCE }
             if (raidsDone == 0) return Forecast(rng.nextInt(), Mood.LOW_TIDE, chance.map { it.id }.toSet(), false, 0, first = true)
             val mood = Mood.roll(rng, false)
             val open = chance.filter { rng.nextFloat() < it.chance }.map { it.id }.toSet()
             val keeper = keeperTaskActive || (raidsDone >= KEEPER_FIRST_RAID_INDEX && rng.nextFloat() < KEEPER_CHANCE)
-            return Forecast(rng.nextInt(), mood, open, keeper, rng.nextInt(map.playerSpawns.size))
+            val spawn = rng.nextInt(map.playerSpawns.size)
+            return Forecast(rng.nextInt(), mood, open, keeper, if (keeper) awayFromPumpHouse(map, spawn) else spawn)
         }
     }
 }

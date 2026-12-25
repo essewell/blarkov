@@ -515,7 +515,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             blocked = rng.nextFloat() > chance
             armor.durability = (armor.durability - b.ammo.armorDamage * (if (blocked) 10f else 6f)).coerceAtLeast(0f)
             if (armor.durability <= 0f && armorSlot != null) fx += Fx.ArmorBroken(v.id, armor.def.id, armorSlot)
-            dmg = if (blocked) dmg * 0.22f else dmg * (0.85f - 0.05f * aspec.armorClass).coerceAtLeast(0.5f)
+            dmg = if (blocked) dmg * Tuning.BLOCKED_DAMAGE else dmg * (0.85f - 0.05f * aspec.armorClass).coerceAtLeast(0.5f)
         }
         if (!blocked && rng.nextFloat() < b.ammo.bleedChance) v.health.bleeding = true
         v.lastDamagedBy = b.owner

@@ -27,6 +27,7 @@ object ProfileCodec {
         appendLine("stats ${p.xp} ${p.raids} ${p.survived} ${p.deaths} ${p.kills}")
         appendLine("hideout " + Station.values().joinToString(" ") { p.hideout.level(it).toString() })
         if (p.meal > 0) appendLine("meal ${p.meal}")
+        if (!p.hints) appendLine("hints 0")
         p.forecast?.let { f -> appendLine("forecast ${f.seed} ${f.mood.id} ${f.spawnIndex} ${if (f.keeperOut) 1 else 0} ${f.openChanceExits.sorted().joinToString(",").ifEmpty { "-" }} ${if (f.first) 1 else 0}") }
         for (st in p.taskLog.states.values) appendLine("task ${st.id} ${st.status.name} ${st.progress.joinToString(",")}")
         if (p.taskLog.filledOrders.isNotEmpty()) appendLine("filled " + p.taskLog.filledOrders.sorted().joinToString(" "))
@@ -81,6 +82,7 @@ object ProfileCodec {
                 "money" -> p.roubles = t.getOrNull(1)?.toLongOrNull() ?: p.roubles
                 "stats" -> { p.xp = t[1].toInt(); p.raids = t[2].toInt(); p.survived = t[3].toInt(); p.deaths = t[4].toInt(); p.kills = t[5].toInt() }
                 "meal" -> p.meal = t.getOrNull(1)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                "hints" -> p.hints = t.getOrNull(1) != "0"
                 "forecast" -> readForecast(p, t)
                 "task" -> readTask(p, t)
                 "filled" -> p.taskLog.filledOrders += t.drop(1).filter { it.isNotEmpty() }

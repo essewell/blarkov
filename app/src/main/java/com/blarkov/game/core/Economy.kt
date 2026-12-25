@@ -20,6 +20,8 @@ class Profile {
     val taskLog = TaskLog()
     /** Stamina bonus from a meal at the stove, spent on the next raid (see [takeMeal]). */
     var meal = 0
+    /** The first raid's Coach speaks while this is on. A setting, saved. */
+    var hints = true
     /** The next raid, rolled before it starts so the radio tells the truth. Null until [nextForecast] rolls it. */
     var forecast: Forecast? = null
     /** Story pages and the like the player has earned, by key. */

@@ -52,13 +52,30 @@ class BalanceReport {
         line("")
         line("=== ${kit.label} kit: ${o.size} raids ===")
         line("  survival      ${pct(alive.size, o.size)}   (got out ${pct(o.count { it.status == RaidStatus.SURVIVED }, o.size)}, left early ${pct(o.count { it.status == RaidStatus.RUN_THROUGH }, o.size)}, lost ${pct(dead.size, o.size)}, left behind ${pct(o.count { it.status == RaidStatus.MIA }, o.size)})")
-        line("  raid length   all ${spread(o.map { it.seconds / 60f })} min;  survived ${spread(alive.map { it.seconds / 60f })} min;  lost ${spread(dead.map { it.seconds / 60f })} min")
-        line("  loot out      survived raids: ${money(alive.map { it.foundValue })}")
+        line("  raid length   mean ${fmt(o.map { it.seconds / 60.0 }.average())} min (survived ${fmt(alive.map { it.seconds / 60.0 }.average())});  all ${spread(o.map { it.seconds / 60f })} min;  survived ${spread(alive.map { it.seconds / 60f })} min;  lost ${spread(dead.map { it.seconds / 60f })} min")
+        line("  loot out      survived raids: ${money(alive.map { it.foundValue })}; without the Lockkeeper's Tide book: ${money(alive.map { it.foundValue - (it.lootBy[Catalog.TIDEBOOK.id] ?: 0) })}")
         run {
             val by = HashMap<String, Long>(); alive.forEach { r -> r.lootBy.forEach { (k, v) -> by.merge(k, v.toLong(), Long::plus) } }
             val total = by.values.sum().coerceAtLeast(1)
             line("  loot made of  " + by.entries.sortedByDescending { it.value }.take(8).joinToString(", ") { "${Catalog.find(it.key)?.short ?: it.key} ${(100 * it.value / total)}%" })
         }
+        run {
+            val sales = o.map { r -> r.lootBy.entries.sumOf { RaidSim.sale(it.key, it.value) } }
+            val perRaid = sales.average()
+            val kitLoss = RaidSim.resale(kit.equipment())
+            val net = perRaid - dead.size.toDouble() / o.size * kitLoss
+            val level1 = Hideout.cost(Station.SHELVES, 1).marks
+            val all = Station.values().sumOf { s -> (1..Hideout.MAX_LEVEL).sumOf { Hideout.cost(s, it).marks } }
+            val last = Station.values().sumOf { Hideout.cost(it, Hideout.MAX_LEVEL).marks }
+            line("  economy       a survived raid sells for ${money(alive.map { r -> r.lootBy.entries.sumOf { RaidSim.sale(it.key, it.value) } })} (= ${fmt(alive.map { r -> r.lootBy.entries.sumOf { RaidSim.sale(it.key, it.value) } }.average() / level1)} level 1 stations); " +
+                "every raid brings ${String.format(Locale.ROOT, "%,d", perRaid.roundToInt())} mk, ${String.format(Locale.ROOT, "%,d", net.roundToInt())} mk after losing the ${String.format(Locale.ROOT, "%,d", kitLoss)} mk kit on a death")
+            line("  task supply   items lying in a raid (boxes and bots) per hand-in, so raids of supply per item: " + listOf("v_ledger" to 2, "v_scanner" to 1, "m_bandage" to 3, "m_kit" to 1, "v_eelskins" to 2).joinToString(", ") { (id, n) ->
+                val per = o.sumOf { r -> r.supply[id] ?: 0 }.toDouble() / o.size
+                "${Catalog.get(id).short} x$n ${if (per <= 0.0) "never" else fmt(n / per)} raids"
+            } + "; 6 Waders ${fmt(6 / o.map { it.waderKills }.average())}, 3 Runners ${fmt(3 / o.map { it.runnerKills }.average())}, 6 boxes in the Chandlery ${fmt(6 / o.map { it.chandlerySearched }.average())}, 35 kg out ${pct(o.count { it.alive && it.carriedKg > 35f }, o.size)} of raids")
+            line("  pace          the three level 3 builds ($last mk) take ${fmt(last / perRaid)} raids, every build ($all mk) ${fmt(all / perRaid)} raids (before losses)")
+        }
+        line("  picked up     per raid ${money(o.map { it.fromBoxes })} from boxes; ${money(o.map { it.fromBodies })} from bodies (price, whether or not he got out with it)")
         line("  kills         per raid ${fmt(o.map { it.kills }.average())} (Waders ${fmt(o.map { it.waderKills }.average())}, Runners ${fmt(o.map { it.runnerKills }.average())}); boxes searched ${fmt(o.map { it.boxesLooted }.average())}")
         val byFaction = dead.groupingBy { it.killerFaction?.label ?: "bleeding out" }.eachCount().entries.sortedByDescending { it.value }
         line("  deaths by     ${byFaction.joinToString(", ") { "${it.key} ${pct(it.value, dead.size)}" }.ifEmpty { "none" }}")
@@ -73,6 +90,8 @@ class BalanceReport {
         val k = o.filter { it.keeperOut }
         line("  Lockkeeper    out in ${k.size} raids: met ${k.count { it.keeperMet }}, killed ${k.count { it.keeperKilled }}, killed the player ${k.count { it.killedByKeeper }}; bells ${o.sumOf { it.bells }}, sluice opened ${o.sumOf { it.sluices }}, Waders gave up ${o.sumOf { it.giveUps }}")
         line("  why it left   " + alive.groupingBy { it.leave }.eachCount().entries.sortedByDescending { it.value }.joinToString(", ") { "${it.key} ${it.value}" } + ";  bodies looted ${fmt(o.map { it.bodiesLooted }.average())} per raid")
+        val early = dead.filter { it.seconds < 150f }
+        line("  early deaths  ${early.size} under 2.5 min (${pct(early.size, dead.size)} of deaths): ${early.groupingBy { it.diedAt }.eachCount().entries.sortedByDescending { it.value }.take(6).joinToString(", ") { "${it.key} ${it.value}" }}; by ${early.groupingBy { it.killerFaction?.label ?: "blood" }.eachCount().entries.joinToString(", ") { "${it.key} ${it.value}" }}")
         val stuck = o.filter { it.stuck }
         line("  stuck raids   ${stuck.size}")
         for (s in stuck.take(8)) line("    seed ${s.seed} (${s.status}): ${s.stuckNote}")

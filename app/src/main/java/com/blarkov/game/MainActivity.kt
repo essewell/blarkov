@@ -167,7 +167,7 @@ class MainActivity : ComponentActivity() {
             // Called on the game thread; hop to the UI thread.
             runOnUiThread { onRaidEnd(result) }
         }
-        val session = RaidSession(map, player, ::saveLostRaid, world, onEnd)
+        val session = RaidSession(map, player, ::saveLostRaid, world, onEnd, hints = profile.hints)
         screen = Screen.Raid(session)
     }
 
