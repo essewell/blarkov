@@ -21,7 +21,7 @@ for k, v in dict(
         runner_cloth='#3E4442', runner_yoke='#666E65', runner_pad='#5A615D', runner_sleeve='#4F5754', runner_boot='#2B2C2A', runner_glove='#B0A48C', runner_trim='#77735F',
         runner_hood='#A39D88', runner_mask='#2A2C2B', strap_dark='#282A27',
         # rivals, the Runners you meet: black boards over canvas dipped in red lead, the paint that keeps a hull dry
-        rival_lead='#735040', rival_board='#2B2E2F', rival_jacket='#343736', rival_glove='#6E6C63',
+        rival_lead='#735040', rival_board='#2B2E2F', rival_jacket='#343736', rival_glove='#6E6C63', rival_cap='#8F8874',
         # keepers: Authority Bottle
         keeper_coat='#2B4A41', keeper_dark='#22382F', keeper_hat='#47655A', cap_black='#26292A',
         canvas_dark='#4C4F45', vest_blue='#34404A', cap_green='#5F6E5B',
@@ -420,8 +420,8 @@ def head_rival():
 
 
 def head_rival_b():
-    """A tight black cap with a red-lead band."""
-    return [shell(grown(HOOD, -0.012), mats.wool(color='runner_mask', rib=0.016, grime=0.1), 44), neck(mats.wool(color='runner_mask', rib=0.016, grime=0.1)),
+    """A tight pale cap with a red-lead band, over a black neck."""
+    return [shell(grown(HOOD, -0.012), mats.wool(color='rival_cap', rib=0.016, grime=0.1), 44), neck(mats.wool(color='runner_mask', rib=0.016, grime=0.1)),
             loop(0.112, 0.102, 0.03, (0.02, 0.008), mats.canvas(color='rival_lead', wear=0.5), 10)] + goggles(z=-0.012, x=0.106)
 
 
