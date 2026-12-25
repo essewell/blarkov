@@ -150,7 +150,7 @@ A tag for a station that can be built now carries `glyph_take` and says "Build s
 - Top bar 48: back, "Stash", marks, then "Sort" (96) and, last, weight: `glyph_weight` "14.2 kg", and in words "Heavy" or "Overloaded".
 - Primary, lower right over the stash: "Go to Brackwater", 176 x 56. It hides while an item is held.
 - **Tap** moves an item to where it belongs. **Hold** lifts it: 1.08 larger, shadow 10 dp, one finger's height above the finger; the cells it would fill lighten, or hatch and show `glyph_close` if it does not fit. **Turn** (72 x 56) appears beside the other thumb while an item is held.
-- **Second tap or info:** paper slip, 280 wide, over the *other* column: name in full, three facts at most, value, then "Move", "Open", "Sell 5 for...", "Throw away" (Oxide, asks once: "Throw away the Harrier? You cannot get it back.").
+- **Second tap or info:** paper slip, 280 wide, over the *other* column: name in full, three facts at most, value, then "Move", "Open", "Sell 5 for...", "Throw away" (Oxide, asks once: "Throw away the Harrier? You cannot get it back."). The Sell key on a stack a task still needs asks once on the slip itself: "A task needs this. Sell anyway?" and sells on the second press. The facts scroll with an edge fade when the comparison rows run past the keys.
 - Empty slot: the stencil of what goes there, and its name. Empty stash: "Nothing on the shelves yet."
 - Stash full: "Stash is full." on an enamel strip at the foot for 2.5 s. All refusals in all menus use this strip.
 
