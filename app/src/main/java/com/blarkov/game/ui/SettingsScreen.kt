@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -68,7 +69,7 @@ fun SettingsPlate(game: GameState, onClose: () -> Unit, onStartOver: () -> Unit,
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)) {
         SafeFrame {
             Plate(
-                Modifier.align(Alignment.CenterStart).width(420.dp).fillMaxHeight().arrives()
+                Modifier.align(Alignment.CenterStart).widthIn(max = 640.dp).fillMaxWidth(0.9f).fillMaxHeight().arrives()
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
                 contentPadding = PaddingValues(16.dp),
             ) {
@@ -77,11 +78,16 @@ fun SettingsPlate(game: GameState, onClose: () -> Unit, onStartOver: () -> Unit,
                         IconKey("back", "Close settings", onClose)
                         Text("Settings", style = Type.Heading)
                     }
-                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 8.dp)) {
+                    val scroll = rememberScrollState()
+                    // Two columns of whole rows: sliders left, switches and the way out right, so nothing is cut across the foot.
+                    Row(Modifier.weight(1f).edgeFade(scroll).verticalScroll(scroll).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Column(Modifier.weight(1f)) {
                         SlideRow("Sound", s.sound) { game.update(s.copy(sound = it)) }
                         SlideRow("Music", s.music) { game.update(s.copy(music = it)) }
                         SlideRow("Vibration", s.vibration) { game.update(s.copy(vibration = it)) }
                         SlideRow("Shake", s.shake) { game.update(s.copy(shake = it)) }
+                    }
+                    Column(Modifier.weight(1f)) {
                         SwitchRow("Left-handed layout", s.leftHanded) { game.update(s.copy(leftHanded = it)) }
                         // Not in a raid: the Coach reads it when the raid starts, and saving the profile while the gear is out of it would write an empty lockbox.
                         if (allowStartOver) SwitchRow("Hints", game.profile.hints) { game.setHints(it) }
@@ -94,6 +100,7 @@ fun SettingsPlate(game: GameState, onClose: () -> Unit, onStartOver: () -> Unit,
                                 com.blarkov.game.ui.theme.EnamelButton("Keep it", { asking = false }, Modifier.height(48.dp), texture = Tex.Steel)
                             }
                         }
+                    }
                     }
                 }
             }

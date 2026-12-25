@@ -22,6 +22,7 @@ import com.blarkov.game.core.RaidLog
 import com.blarkov.game.core.TaskChange
 import com.blarkov.game.core.Tuning
 import com.blarkov.game.core.World
+import kotlin.math.hypot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -78,6 +79,8 @@ data class HudState(
     val taskTicks: List<TaskTick> = emptyList(),
     /** A limb is gone (hit points at zero): the body figure says which. */
     val brokenLimb: String? = null,
+    /** Something hostile is seen, or has hit you or been shot at lately: the keys stay at full strength. */
+    val threat: Boolean = false,
 )
 
 /** "Stock take, 4 of 6": [done] when the objective is met. */
@@ -224,10 +227,19 @@ class RaidSession(
     private val ripples = RippleTracker()
     /** The Coach's line shown on the HUD until cleared (null) or replaced. Set from the game thread only. */
     var coach: String? = null
+    /** How far the picture has got in loading, 0..1; written by the view's render thread, read by the loading card. */
+    @Volatile var loadFrac = 0f
     private val startValue = player.equipment.totalValue()
     private var secureSig = secureSignature()
 
     private fun secureSignature() = world.player.equipment.secure.items.map { Triple(it.stack.uid, it.stack.count, it.x * 100 + it.y) }
+
+    private fun underThreat(w: World, p: Actor): Boolean {
+        val recent = HudRules.THREAT_MEMORY_SEC
+        if (w.log.hitsOnPlayer.lastOrNull()?.let { w.time - it.time < recent } == true) return true
+        if (w.log.engagements.lastOrNull()?.let { w.time - it.time < recent } == true) return true
+        return w.actors.any { a -> a.alive && !a.surrendered && p.hostileTo(a) && hypot(a.x - p.x, a.y - p.y) < HudRules.THREAT_SIGHT_TILES && w.map.hasLos(p.x, p.y, a.x, a.y) }
+    }
 
     fun send(c: Cmd) { cmds.add(c) }
 
@@ -333,6 +345,7 @@ class RaidSession(
             breathless = p.breathless,
             ripples = ripples.snapshot(),
             coach = coach,
+            threat = underThreat(w, p),
             ready = stepped,
             hasModes = (spec?.modes?.size ?: 0) > 1,
             canSwap = p.equipment[if (p.activeSlot == Slot.PRIMARY) Slot.HOLSTER else Slot.PRIMARY] != null,
@@ -366,7 +379,7 @@ class RaidSession(
     private fun exitState(w: World, e: com.blarkov.game.core.ExtractDef) = when {
         w.extractActive[e.id] != true -> "closed"
         e.kind == ExtractKind.POWER && !w.powerOn -> "needs power"
-        e.kind == ExtractKind.PAID && e.id !in w.extractPaid -> Words.marksShort(e.cost)
+        e.kind == ExtractKind.PAID && e.id !in w.extractPaid -> Words.marks(e.cost)
         else -> "open"
     }
 

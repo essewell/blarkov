@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -209,3 +210,18 @@ fun Modifier.dim(on: Boolean) = if (on) this.alpha(0.45f) else this
 
 /** Marks as the player reads them. The balance is a Long; the text helper takes an Int, and nobody holds two billion marks. */
 fun marksText(n: Long): String = Words.marks(n.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
+
+/** The one 16 dp fade at the top and foot of anything that scrolls, shown only on the edge that has more beyond it. */
+fun Modifier.edgeFade(state: androidx.compose.foundation.ScrollState, edge: Dp = 16.dp): Modifier =
+    graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+        drawContent()
+        val e = edge.toPx()
+        if (state.canScrollForward) drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - e, endY = size.height),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+        if (state.canScrollBackward) drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = e),
+            blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+        )
+    }

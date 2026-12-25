@@ -44,6 +44,10 @@ class GameState(
     var cutShort by mutableStateOf(persist && prefs.getBoolean(KEY_CUT_SHORT, false))
         private set
 
+    /** The raid cut short was the first: Gravik fishes the kit out, so the slip must not say it is lost. */
+    var cutShortReturned by mutableStateOf(persist && prefs.getBoolean(KEY_CUT_RETURNED, false))
+        private set
+
     val notices = Notices()
 
     /** Call after every change to [profile]. */
@@ -72,12 +76,18 @@ class GameState(
         val mood = forecast.mood
         raidForecast = forecast
         lastMood = mood
-        if (persist) prefs.edit().putString(KEY_MOOD, mood.id).putBoolean(KEY_CUT_SHORT, true).apply()
+        cutShortReturned = current.firstRaidRescue(emptyList()) != null
+        if (persist) prefs.edit().putString(KEY_MOOD, mood.id).putBoolean(KEY_CUT_SHORT, true).putBoolean(KEY_CUT_RETURNED, cutShortReturned).apply()
     }
 
-    fun raidEnded() {
+    /** The last raid ended in a loss (killed, or left behind): the traders greet you differently. */
+    var lastRaidLost by mutableStateOf(persist && prefs.getBoolean(KEY_LAST_LOST, false))
+        private set
+
+    fun raidEnded(lost: Boolean) {
         raidForecast = null
-        if (persist) prefs.edit().putBoolean(KEY_CUT_SHORT, false).apply()
+        lastRaidLost = lost
+        if (persist) prefs.edit().putBoolean(KEY_CUT_SHORT, false).putBoolean(KEY_LAST_LOST, lost).apply()
     }
 
     fun cutShortSeen() {
@@ -97,6 +107,8 @@ class GameState(
         const val KEY_SETTINGS = "ui_settings"
         const val KEY_MOOD = "ui_last_mood"
         const val KEY_CUT_SHORT = "ui_cut_short"
+        const val KEY_CUT_RETURNED = "ui_cut_returned"
+        const val KEY_LAST_LOST = "ui_last_lost"
     }
 }
 

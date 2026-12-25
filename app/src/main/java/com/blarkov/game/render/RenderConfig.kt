@@ -10,8 +10,8 @@ object RenderConfig {
     @Volatile var shake = 1f
     /** Writes pass timings to logcat tag `BlarkovPerf`. */
     @Volatile var perf = false
-    /** Debug: ground chunks that were never baked are drawn as plain silt instead of a checkerboard, so weather and water can be judged anywhere. */
-    @Volatile var fillMissing = false
+    /** Ground chunks that were never baked are drawn as plain silt, never a checkerboard; a debug launch can turn this off to find holes in the bake. */
+    @Volatile var fillMissing = true
 
     /** Lets the renderer draw at 0.7 to 1.0 of the screen when frames run long. Off on the emulator unless asked for, because there every frame runs long. */
     @Volatile var dynamicResolution = true

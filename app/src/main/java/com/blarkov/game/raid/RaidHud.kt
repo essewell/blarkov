@@ -87,7 +87,7 @@ fun rememberGlyphBitmap(name: String): ImageBitmap? {
 
 private val Edge = 12.dp
 private const val PLATE_ALPHA = 0.85f
-private const val FADED_ALPHA = 0.55f
+private const val FADED_ALPHA = 0.75f
 
 /**
  * Everything drawn over the world in a raid (docs/SCREENS.md 11). Sizes follow [settings]; the layout mirrors for the
@@ -354,23 +354,27 @@ private fun CompassStrip(hud: HudState, width: Dp) {
                     val len = if (deg % 90 == 0) 8.dp.toPx() else if (deg % 45 == 0) 5.dp.toPx() else 3.dp.toPx()
                     drawLine(Ink.Pewter, Offset(xOf(d), size.height - 2.dp.toPx()), Offset(xOf(d), size.height - 2.dp.toPx() - len), 1.dp.toPx())
                 }
+                val g = 22.dp.toPx()
+                val marks = HudRules.stripMarks(hud.exits, hud.aim, half, cx, span, size.width, g, 1.dp.toPx())
                 // east is 0 on the map, south 90 (y runs down)
                 for ((deg, name) in listOf(0 to "E", 90 to "S", 180 to "W", 270 to "N")) {
                     val d = HudRules.delta(Math.toRadians(deg.toDouble()).toFloat(), hud.aim)
-                    if (abs(d) > half) continue
+                    if (abs(d) > half || marks.any { abs(it.x - xOf(d)) < g }) continue
                     val t = measurer.measure(name, small)
                     drawText(t, topLeft = Offset(xOf(d) - t.size.width / 2f, size.height - 12.dp.toPx() - t.size.height))
                 }
                 drawLine(Ink.Chalk, Offset(cx, size.height), Offset(cx, size.height - 6.dp.toPx()), 2.dp.toPx())
-                val g = 22.dp.toPx()
-                for (e in hud.exits) {
-                    val d = HudRules.delta(e.bearing, hud.aim)
-                    val off = abs(d) > half
-                    val x = if (off) (if (d > 0) size.width - 12.dp.toPx() else 12.dp.toPx()) else xOf(d)
+                for (m in marks) {
+                    val e = m.exit
+                    val x = m.x
                     val bmp = if (e.open) exit else shut
                     val tint = if (e.open) Ink.Signal else Ink.Pewter
-                    if (bmp != null) drawImage(bmp, dstOffset = IntOffset((x - g / 2).roundToInt(), (4.dp.toPx()).roundToInt()), dstSize = IntSize(g.roundToInt(), g.roundToInt()), alpha = if (off) 0.6f else 1f, colorFilter = ColorFilter.tint(tint))
-                    if (e === nearest && !off) drawLine(tint, Offset(x - g / 2, 4.dp.toPx() + g + 1.dp.toPx()), Offset(x + g / 2, 4.dp.toPx() + g + 1.dp.toPx()), 1.5.dp.toPx())
+                    if (bmp != null) drawImage(bmp, dstOffset = IntOffset((x - g / 2).roundToInt(), (4.dp.toPx()).roundToInt()), dstSize = IntSize(g.roundToInt(), g.roundToInt()), alpha = if (m.atEdge) 0.6f else 1f, colorFilter = ColorFilter.tint(tint))
+                    if (m.atEdge && m.count > 1) {
+                        val t = measurer.measure(m.count.toString(), small.copy(color = tint))
+                        drawText(t, topLeft = Offset(x - t.size.width / 2f, 4.dp.toPx() + g - t.size.height / 2f))
+                    }
+                    if (e === nearest && !m.atEdge) drawLine(tint, Offset(x - g / 2, 4.dp.toPx() + g + 1.dp.toPx()), Offset(x + g / 2, 4.dp.toPx() + g + 1.dp.toPx()), 1.5.dp.toPx())
                 }
             }
         }
@@ -408,15 +412,15 @@ private fun BodyFigure(hud: HudState) {
     }
 }
 
-/** Draws the body figure into a 44 by 88 box; [marked] is filled and ringed with a bullet mark (the result screen uses it for the hit). */
+/**
+ * Draws the body figure into a 44 by 88 box: one standing silhouette cut into the seven parts, so it reads as a person and not
+ * as blocks. [marked] is filled and ringed with a bullet mark (the result screen uses it for the hit).
+ */
 fun DrawScope.drawBody(hp: List<Float>, marked: Part?) {
     val u = size.width / 44f
-    fun part(p: Part, x: Float, y: Float, w: Float, h: Float, round: Boolean = false) {
+    fun part(p: Part, path: Path) {
         val f = hp[p.ordinal].coerceIn(0f, 1f)
-        val tl = Offset(x * u, y * u); val sz = Size(w * u, h * u)
-        val path = Path().apply {
-            if (round) addOval(Rect(tl, sz)) else addRoundRect(RoundRect(Rect(tl, sz), CornerRadius(2f * u)))
-        }
+        val tl = path.getBounds().topLeft; val sz = path.getBounds().size
         drawPath(path, Ink.Soot)
         // The hit part is filled, not only ringed: it must read at a glance and without the colour.
         if (p == marked) drawPath(path, Ink.Arterial)
@@ -443,13 +447,34 @@ fun DrawScope.drawBody(hp: List<Float>, marked: Part?) {
             drawLine(Ink.Chalk, c - Offset(0f, 9f * u), c + Offset(0f, 9f * u), 1.5f * u)
         }
     }
-    part(Part.HEAD, 15f, 0f, 14f, 14f, round = true)
-    part(Part.THORAX, 12f, 16f, 20f, 24f)
-    part(Part.STOMACH, 13f, 41f, 18f, 14f)
-    part(Part.LARM, 2f, 16f, 8f, 34f)
-    part(Part.RARM, 34f, 16f, 8f, 34f)
-    part(Part.LLEG, 12f, 57f, 9f, 30f)
-    part(Part.RLEG, 23f, 57f, 9f, 30f)
+    // Drawn in 44 by 88 units, the left side of the person; the right side is the same mirrored about x = 22.
+    fun shape(mirror: Boolean, build: Path.(Float) -> Unit): Path {
+        val m = if (mirror) -1f else 1f
+        val path = Path().apply { build(m) }
+        val matrix = androidx.compose.ui.graphics.Matrix().apply { scale(u, u) }
+        path.transform(matrix)
+        return path
+    }
+    fun Path.pt(m: Float, x: Float, y: Float, first: Boolean = false) {
+        val px = if (m < 0f) 44f - x else x
+        if (first) moveTo(px, y) else lineTo(px, y)
+    }
+    fun Path.curve(m: Float, cx: Float, cy: Float, x: Float, y: Float) {
+        quadraticBezierTo(if (m < 0f) 44f - cx else cx, cy, if (m < 0f) 44f - x else x, y)
+    }
+    part(Part.HEAD, Path().apply { addOval(Rect(Offset(15.5f * u, 0.5f * u), Size(13f * u, 14f * u))) })
+    part(Part.THORAX, shape(false) { m ->
+        pt(m, 14f, 16.5f, true); pt(m, 30f, 16.5f); curve(m, 33.5f, 16.5f, 33.5f, 20f); pt(m, 32f, 40f); pt(m, 12f, 40f); pt(m, 10.5f, 20f); curve(m, 10.5f, 16.5f, 14f, 16.5f); close()
+    })
+    part(Part.STOMACH, shape(false) { m ->
+        pt(m, 12.5f, 41.5f, true); pt(m, 31.5f, 41.5f); pt(m, 31f, 53f); curve(m, 22f, 58f, 13f, 53f); close()
+    })
+    for (arm in listOf(Part.LARM to false, Part.RARM to true)) part(arm.first, shape(arm.second) { m ->
+        pt(m, 9.5f, 17.5f, true); curve(m, 5.5f, 17.5f, 4.5f, 22f); pt(m, 2.5f, 46f); curve(m, 2.2f, 50f, 5.5f, 50f); curve(m, 8.8f, 50f, 8.8f, 46.5f); pt(m, 10.2f, 25f); close()
+    })
+    for (leg in listOf(Part.LLEG to false, Part.RLEG to true)) part(leg.first, shape(leg.second) { m ->
+        pt(m, 13f, 55f, true); pt(m, 21.3f, 55f); pt(m, 20.8f, 81f); curve(m, 21.3f, 87.5f, 17f, 87.5f); pt(m, 14.5f, 87.5f); curve(m, 11.5f, 87.5f, 12.2f, 81f); close()
+    })
 }
 
 // ── Keys ───────────────────────────────────────────────────────────────────
@@ -468,14 +493,15 @@ private fun HudKey(label: String, glyph: String, size: Dp, deep: Boolean = false
     LaunchedEffect(pulse) { if (pulse && !reduce) { beat.animateTo(1.14f, tween(160)); beat.animateTo(1f, tween(260)) } }
     Plate(
         Modifier.defaultMinSize(minWidth = size, minHeight = size).graphicsLayer { scaleX = beat.value; scaleY = beat.value }
-            .offset(y = if (down) 2.dp else 0.dp).alpha(if (dimmed) 0.5f else PLATE_ALPHA)
+            .offset(y = if (down) 2.dp else 0.dp).alpha(PLATE_ALPHA)
             .semantics { role = Role.Button; contentDescription = label; onClick { cb(); true } }
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); down = true; fb.tick(); cb(); waitForUpOrCancellation(); down = false } },
         deep = deep, fixings = false, pressed = down, contentPadding = PaddingValues(2.dp),
     ) {
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Glyph(glyph, size = 24.dp)
-            Text(label, style = Type.Tag, maxLines = 1, softWrap = false)
+            // A key that cannot be used now keeps its strength: the glyph and the word go Pewter instead.
+            Glyph(glyph, size = 24.dp, tint = if (dimmed) Ink.Pewter else Ink.Chalk)
+            Text(label, style = if (dimmed) Type.Tag.copy(color = Ink.Pewter) else Type.Tag, maxLines = 1, softWrap = false)
         }
     }
 }

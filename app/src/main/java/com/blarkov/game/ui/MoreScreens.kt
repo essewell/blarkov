@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,6 +51,8 @@ import com.blarkov.game.core.Tasks
 import com.blarkov.game.ui.theme.Glyph
 import com.blarkov.game.ui.theme.Ink
 import com.blarkov.game.ui.theme.Paper
+import com.blarkov.game.ui.theme.PaperPlate
+import com.blarkov.game.ui.theme.TideGauge
 import com.blarkov.game.ui.theme.Plate
 import com.blarkov.game.ui.theme.Tex
 import com.blarkov.game.ui.theme.Type
@@ -62,7 +66,34 @@ import kotlin.math.roundToInt
 
 private const val INTRO_MS = 3200L
 
-/** The first start: black, one line, the mood's name. Then the first raid. A tap skips the wait. */
+/**
+ * The picture of the title under the mood's light and a half-black veil, with a paper slip at the lower left: the one card the
+ * intro and the loading of a raid share. [gauge] is how far the loading has got (null for none).
+ */
+@Composable
+fun ScenicCard(mood: Mood, title: String, line: String, hint: String, modifier: Modifier = Modifier, gauge: Float? = null) {
+    val far = rememberUiBitmap("ui/title_far.webp")
+    val mist = rememberUiBitmap("ui/mist.webp")
+    Box(modifier.fillMaxSize().background(Color.Black)) {
+        TitleScene(far, null, null, mist, null)
+        Box(Modifier.fillMaxSize().background(Color(0xFF000000L or mood.skyColor.toLong()).copy(alpha = 0.18f)))
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
+        SafeFrame {
+            Column(Modifier.align(Alignment.BottomStart).width(360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PaperPlate(Modifier.fillMaxWidth(), turn = -0.4f, contentPadding = PaddingValues(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(title, style = Type.Heading.copy(color = Ink.Soot))
+                        Text(line, style = Paper.Body)
+                        if (gauge != null) TideGauge(gauge, Modifier.fillMaxWidth().height(8.dp), still = true)
+                    }
+                }
+                Text(hint, style = Type.Note.copy(color = Ink.PewterLight))
+            }
+        }
+    }
+}
+
+/** The first start: the marsh in its light, one line on a slip, then the first raid. A tap skips the wait. */
 @Composable
 fun IntroScreen(onGo: () -> Unit) {
     val reduce = rememberReduceMotion()
@@ -72,14 +103,8 @@ fun IntroScreen(onGo: () -> Unit) {
         delay(INTRO_MS)
         onGo()
     }
-    Box(
-        Modifier.fillMaxSize().background(Color.Black).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onGo() },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(Modifier.graphicsLayer { alpha = a.value }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Go in, come out. That is all I want to see.", style = Type.Heading)
-            Text(Mood.LOW_TIDE.title, style = Type.Body.copy(color = Ink.PewterLight))
-        }
+    Box(Modifier.fillMaxSize().background(Color.Black).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onGo() }) {
+        ScenicCard(Mood.LOW_TIDE, "Go in, come out.", "That is all I want to see.", "Tap to go on.", Modifier.graphicsLayer { alpha = a.value })
     }
 }
 
@@ -125,7 +150,7 @@ fun ChartScreen(game: GameState, onClose: () -> Unit) {
             val density = androidx.compose.ui.platform.LocalDensity.current.density
             val cw = meta?.getJSONArray("size")?.getDouble(0)?.toFloat() ?: 2200f
             val ch = meta?.getJSONArray("size")?.getDouble(1)?.toFloat() ?: 1600f
-            val fit = wPx / cw                       // the chart fills the width
+            val fit = minOf(wPx / cw, hPx / ch)      // opens whole: the chart's full height is on the screen
             fun clamp(o: Offset, s: Float): Offset {
                 val w = cw * fit * s; val h = ch * fit * s
                 val x = if (w <= wPx) (wPx - w) / 2 else o.x.coerceIn(wPx - w, 0f)
@@ -141,7 +166,7 @@ fun ChartScreen(game: GameState, onClose: () -> Unit) {
             Box(
                 Modifier.fillMaxSize().pointerInput(Unit) {
                     detectTransformGestures { centroid, drag, zoom, _ ->
-                        val ns = (scale * zoom).coerceIn(1f, 2.5f)
+                        val ns = (scale * zoom).coerceIn(1f, 2.5f * maxOf(1f, wPx / (cw * fit)))
                         val k = ns / scale
                         pan = clamp(Offset(centroid.x - (centroid.x - pan.x) * k, centroid.y - (centroid.y - pan.y) * k) + drag, ns)
                         scale = ns
@@ -173,7 +198,8 @@ fun ChartScreen(game: GameState, onClose: () -> Unit) {
         }
         SafeFrame {
             IconKey("back", "Close the chart", onClose, Modifier.align(Alignment.TopStart))
-            Plate(Modifier.align(Alignment.TopCenter), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+            // Its own margin, clear of the back key and of the notches.
+            Plate(Modifier.align(Alignment.TopCenter).padding(horizontal = 64.dp, vertical = 4.dp), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                 Text("You are not on it. Look for the river.", style = Paper.Small)
             }
         }

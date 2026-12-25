@@ -163,7 +163,7 @@ class MainActivity : ComponentActivity() {
         val status = when (kind) { "early" -> RaidStatus.RUN_THROUGH; "lost" -> RaidStatus.KIA; "left" -> RaidStatus.MIA; else -> RaidStatus.SURVIVED }
         val lostStacks = player.equipment.allStacks().filter { s -> player.equipment.secure.items.none { it.stack === s } }
         val result = RaidResult(
-            status, 18 * 60 + 40, xp, listOf("Grisha (Wader) (Thorax)"), if (status == RaidStatus.KIA) "Boar" else null, if (status == RaidStatus.KIA) "Head" else null,
+            status, 18 * 60 + 40, xp, listOf("Grisha (Wader) (Chest)"), if (status == RaidStatus.KIA) "Boar" else null, if (status == RaidStatus.KIA) "Head" else null,
             player, 54_000, taskChanges = tasks, exitName = "Storm Drain",
             killer = if (status == RaidStatus.KIA) KillerInfo("Boar", "harrier", 14.2f, 0f, "Head") else null,
             timedOut = status == RaidStatus.MIA,
@@ -225,7 +225,7 @@ class MainActivity : ComponentActivity() {
         val changes = profile.applyRaid(result.survivor.equipment, result.status, result.xp, result.log)
         val returned = profile.gearReturned
         profile.gearReturned = false
-        game.raidEnded()
+        game.raidEnded(lost = result.status != RaidStatus.SURVIVED && result.status != RaidStatus.RUN_THROUGH)
         game.changed()
         val alive = result.status == RaidStatus.SURVIVED || result.status == RaidStatus.RUN_THROUGH
         screen = Screen.PostRaid(ResultData(result.copy(taskChanges = changes, gearReturned = returned), home, lost, xpBefore, profile.xp), firstLoss = returned)

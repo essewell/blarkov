@@ -56,6 +56,9 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
     private var frame = 0
     private var resident = 0
     private var pending = 0
+    /** The most chunks that were waiting at once: the other half of how far loading has got. */
+    @Volatile private var peakPending = 0
+    private val pagesTotal = atlas.pages.size
     @Volatile private var closed = false
     private val worker = Thread({ work() }, "blarkov-loader").apply { priority = Thread.NORM_PRIORITY - 1; isDaemon = true; start() }
 
@@ -65,6 +68,13 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
 
     /** True once the sprites and everything asked for so far is on the GPU. */
     val settled get() = pagesLeft == 0 && pending == 0 && staged == null
+    /** 0..1: sprite pages up, then the chunks asked for. Read from the screen while the GL thread loads. */
+    val loadFrac: Float get() = if (settled) 1f else {
+        val pages = (pagesTotal - pagesLeft) / pagesTotal.coerceAtLeast(1).toFloat()
+        val peak = peakPending
+        val chunksDone = if (peak == 0) 0f else (peak - pending).coerceAtLeast(0) / peak.toFloat()
+        (pages * 0.5f + chunksDone * 0.5f).coerceIn(0f, 0.99f)
+    }
     val status get() = "pages left $pagesLeft, chunks pending $pending, resident $resident, queued ${requests.size}, loader ${if (worker.isAlive) "alive" else "DEAD"}"
     /** Chunk textures on the GPU, in use or kept for reuse, in megabytes. */
     val textureMB get() = (madeAlbedo + madeSurface) * PICTURE_BYTES / (1024 * 1024)
@@ -163,7 +173,7 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
     private fun need(c: Chunk, dt: Float) {
         c.lastUsed = frame; c.age += dt
         if (c.state != State.ABSENT) return
-        c.state = State.LOADING; pending++
+        c.state = State.LOADING; pending++; if (pending > peakPending) peakPending = pending
         requests += Runnable { done += Loaded(c, -1, source.image("map/${c.dir}_a/${c.cx}_${c.cy}.webp"), source.image("map/${c.dir}_s/${c.cx}_${c.cy}.webp")) }
     }
 
