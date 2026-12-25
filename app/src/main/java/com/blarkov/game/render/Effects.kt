@@ -1,6 +1,7 @@
 package com.blarkov.game.render
 
 import com.blarkov.game.core.Caliber
+import com.blarkov.game.core.Catalog
 import com.blarkov.game.core.Fx
 import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Gait
@@ -36,13 +37,13 @@ class Pool(val capacity: Int, private val fields: Int) {
  * Everything short-lived: smoke, dust, sparks, chips, spent cases, tracers, flashes, and the marks they leave.
  * Fed by simulation events, holds no GL objects, so it survives a lost context.
  */
-class Effects(private val grid: RayGrid) {
+class Effects(private val grid: RayGrid, private val surfaceAt: (Float, Float) -> Surface = { _, _ -> Surface.CONCRETE }) {
     /** life, total, x, y, z, vx, vy, vz, size, growth, r, g, b, opacity, kind, seed */
     val particles = Pool(420, 16)
-    /** life, x0, y0, x1, y1 */
-    val tracers = Pool(48, 5)
-    /** life, x, y, angle, strength, seed */
-    val flashes = Pool(10, 6)
+    /** life, x0, y0, x1, y1, short (1: a pellet, drawn as a short streak that runs along the line) */
+    val tracers = Pool(48, 6)
+    /** life, x, y, angle, strength, seed, length scale, width scale (see [FlashLook]) */
+    val flashes = Pool(10, 8)
     /** kind, x, y, angle, half length, half width, r, g, b, seed, strength, age */
     val marks = Pool(360, 12)
     /** delay, x, y, z, vx, vy, vz, angle, spin, kind (0 brass, 1 shell), age */
@@ -56,6 +57,8 @@ class Effects(private val grid: RayGrid) {
     var hurt = 0f; private set
     var hurtAngle = 0f; private set
     private val rng = Random(3)
+    private var clock = 0f
+    private val missGate = Gate(8, NEAR_MISS_GAP_SEC)
 
     private fun r(a: Float, b: Float) = a + rng.nextFloat() * (b - a)
 
@@ -144,6 +147,8 @@ class Effects(private val grid: RayGrid) {
         val strength = (f.loud / 45f).coerceIn(0.35f, 1.3f)
         val i = flashes.take(); val d = flashes.data
         d[i] = FLASH_SEC; d[i + 1] = x; d[i + 2] = y; d[i + 3] = f.angle; d[i + 4] = strength; d[i + 5] = rng.nextFloat()
+        val look = FlashLook.of(Catalog.find(f.weaponId)?.weapon?.caliber ?: v?.actor?.weapon?.def?.weapon?.caliber)
+        d[i + 6] = look.length; d[i + 7] = look.width
         repeat(5) {
             val s = r(0.4f, 2.6f)
             puff(x, y, 1.2f, cos(f.angle) * s + r(-0.3f, 0.3f), sin(f.angle) * s + r(-0.3f, 0.3f), 0.25f, r(0.5f, 1.3f), r(0.10f, 0.2f), 0.75f, 0.42f, 0.43f, 0.42f, 0.17f)
@@ -156,12 +161,12 @@ class Effects(private val grid: RayGrid) {
         }
     }
 
-    /** A bullet went by: a bright streak where it passed, a ring of disturbed air, a start. */
+    /** A bullet went by: a bright streak where it passed, and a start. A volley (a shotgun's pellets) counts once. */
     private fun nearMiss(f: Fx.NearMiss, camera: Camera) {
+        if (!missGate.allow(f.shooterId, clock)) return
         camera.addTrauma(0.12f)
         val i = streaks.take(); val d = streaks.data
         d[i] = STREAK_SEC; d[i + 1] = f.x; d[i + 2] = f.y; d[i + 3] = f.angle; d[i + 4] = (1.2f - f.distance / 2f).coerceIn(0.4f, 1f)
-        put(RIPPLE, f.x, f.y, 1f, 0f, 0f, 0f, 0.35f, 0.35f + 0.3f * (1f - f.distance), 0f, 0.8f, 0.82f, 0.82f, 0.3f)
         repeat(2) { puff(f.x, f.y, 1f, cos(f.angle) * r(2f, 5f), sin(f.angle) * r(2f, 5f), 0f, r(0.3f, 0.6f), r(0.05f, 0.1f), 0.5f, 0.62f, 0.62f, 0.6f, 0.2f) }
     }
 
@@ -178,18 +183,22 @@ class Effects(private val grid: RayGrid) {
         }
         val i = tracers.take(); val d = tracers.data
         d[i] = TRACER_SEC; d[i + 1] = x0; d[i + 2] = y0; d[i + 3] = f.x1; d[i + 4] = f.y1
+        d[i + 5] = if ((Catalog.find(f.weaponId)?.weapon?.pellets ?: 1) > 1) 1f else 0f
     }
 
     private fun impact(f: Fx.Impact) {
         // Bullets stop at the tile edge, but walls are drawn thinner than a tile: carry the hit to what is seen.
         val x = f.x + cos(f.angle) * WALL_INSET; val y = f.y + sin(f.angle) * WALL_INSET
         val back = f.angle + PI_F
+        // Water takes the bullet without a hole or a spark: a splash and that is all.
+        if (f.surface == Surface.SHALLOW_WATER) { splash(x, y, 0.35f); return }
         val metal = f.surface == Surface.METAL
         val c = dustColor(f.surface)
         val i = marks.take(); val d = marks.data
         d[i] = MARK_HOLE; d[i + 1] = x; d[i + 2] = y; d[i + 3] = f.angle; val s = r(0.06f, 0.1f); d[i + 4] = s; d[i + 5] = s
         d[i + 6] = c * 0.5f; d[i + 7] = c * 0.49f; d[i + 8] = c * 0.46f; d[i + 9] = rng.nextFloat() * 50f; d[i + 10] = 0.9f
-        repeat(if (metal) 9 else 3) { spark(x, y, back + r(-1.1f, 1.1f), r(3f, 11f), r(0.08f, 0.22f), 1f, 0.75f, 0.4f) }
+        // Only hard things throw sparks; timber and earth throw splinters and dust.
+        repeat(if (metal) 9 else if (f.surface == Surface.CONCRETE) 4 else 0) { spark(x, y, back + r(-1.1f, 1.1f), r(3f, 11f), r(0.08f, 0.22f), 1f, 0.75f, 0.4f) }
         if (!metal) repeat(5) {
             val a = back + r(-0.9f, 0.9f); val v = r(0.6f, 3f)
             puff(x, y, 1.1f, cos(a) * v, sin(a) * v, 0.2f, r(0.4f, 1.1f), r(0.08f, 0.17f), 0.8f, c, c * 0.97f, c * 0.9f, 0.45f)
@@ -199,6 +208,7 @@ class Effects(private val grid: RayGrid) {
 
     private fun blood(f: Fx.Blood) {
         if (f.blocked) { repeat(4) { spark(f.x, f.y, f.angle + PI_F + r(-1f, 1f), r(3f, 8f), r(0.06f, 0.14f), 1f, 0.8f, 0.5f) }; return }
+        if (surfaceAt(f.x, f.y) == Surface.SHALLOW_WATER) return
         val len = r(0.35f, 0.75f)
         val i = marks.take(); val d = marks.data
         d[i] = MARK_BLOOD; d[i + 1] = f.x + cos(f.angle) * (0.35f + len * 0.6f); d[i + 2] = f.y + sin(f.angle) * (0.35f + len * 0.6f); d[i + 3] = f.angle + r(-0.2f, 0.2f)
@@ -210,6 +220,7 @@ class Effects(private val grid: RayGrid) {
 
     /** A pool that spreads from under a body. */
     fun pool(x: Float, y: Float) {
+        if (surfaceAt(x, y) == Surface.SHALLOW_WATER) return
         val i = marks.take(); val d = marks.data
         d[i] = MARK_POOL; d[i + 1] = x; d[i + 2] = y; d[i + 3] = r(0f, 6f); val s = r(0.75f, 1.05f); d[i + 4] = s; d[i + 5] = s * r(0.75f, 1f)
         setBlood(d, i + 6); d[i + 9] = rng.nextFloat() * 50f; d[i + 10] = 0.96f
@@ -264,6 +275,7 @@ class Effects(private val grid: RayGrid) {
     }
 
     private fun step(dt: Float) {
+        clock += dt
         hitMarker = (hitMarker - dt).coerceAtLeast(0f); hurt = (hurt - dt * 0.8f).coerceAtLeast(0f)
         val slow = exp(-3.2f * dt)
         val p = particles.data
@@ -314,6 +326,8 @@ class Effects(private val grid: RayGrid) {
         const val TRACER_SEC = 0.07f
         const val HIT_SEC = 0.28f
         const val STREAK_SEC = 0.14f
+        /** One near miss per shooter in this time: a shotgun's pellets arrive together and are one event to the eye and to the camera. */
+        const val NEAR_MISS_GAP_SEC = 0.1f
         const val KILL_SEC = 0.42f
         const val BELL_SEC = 3.2f
         const val POOL_GROW_SEC = 14f
@@ -331,3 +345,30 @@ class Effects(private val grid: RayGrid) {
 }
 
 fun List<com.blarkov.game.core.Actor>.firstOrNullById(id: Int): com.blarkov.game.core.Actor? { for (i in indices) if (this[i].id == id) return this[i]; return null }
+
+/** At most one yes per key in [gap] seconds, for a few keys at a time; when all slots are in use the oldest is replaced. */
+class Gate(slots: Int, private val gap: Float) {
+    private val keys = IntArray(slots) { Int.MIN_VALUE }
+    private val at = FloatArray(slots) { -1e9f }
+
+    fun allow(key: Int, now: Float): Boolean {
+        var oldest = 0
+        for (i in keys.indices) {
+            if (keys[i] == key) { if (now - at[i] < gap) return false; at[i] = now; return true }
+            if (at[i] < at[oldest]) oldest = i
+        }
+        keys[oldest] = key; at[oldest] = now
+        return true
+    }
+}
+
+/** How long and how wide a muzzle flash is, by the kind of gun (art/weapons/flash.py classes), compared with a rifle's. */
+class FlashLook(val length: Float, val width: Float) {
+    companion object {
+        private val PISTOL = FlashLook(0.55f, 0.8f)
+        private val RIFLE = FlashLook(1f, 1f)
+        private val SHOTGUN = FlashLook(1.15f, 1.5f)
+        private val LONG = FlashLook(1.4f, 0.8f)
+        fun of(c: Caliber?): FlashLook = when (c) { Caliber.C9 -> PISTOL; Caliber.C12 -> SHOTGUN; Caliber.C762R -> LONG; else -> RIFLE }
+    }
+}

@@ -32,6 +32,7 @@ Cue names are dotted lower case and never change once the engine uses them. The 
 
 - **Variations**: pick at random, never the same file twice in a row (steps: alternate so left and right feet differ).
 - **Decoding**: decode loops fully to PCM and loop in PCM. Vorbis can add or drop up to 128 samples at the ends, so cut every file to its `samples`. Loops are written with 512 extra samples of their own continuation and are periodic, so cutting to `samples` gives a seamless loop.
+- **`gainDb` is history, not an instruction.** It is the gain the build applied to the raw synthesis to reach the file's level, so the file is already there (music files measure -22 LUFS integrated). Do not apply it again. The one level the engine adds for music is the meta key `play_db` (title and hideout 0, stings -3, `music.last3` -9); see `docs/SOUND_ENGINE.md`.
 - **Levels**: files are levelled by group (peak for point sounds, LUFS for beds), so the engine only applies distance gain, bus gain and the sound/music sliders. Gun files are all at the same -1 dBTP; the engine attenuates by distance from `ref_m` (tiles at which the file is at its recorded loudness): near 8, far 80, indoor 6. Use inverse distance, rolled off by about 6 dB per doubling.
 - **Voices**: each group has a `priority` and `maxVoices`. When full, steal the lowest priority, then the quietest, then the oldest.
 - **Buses**: `sfx`, `foley`, `voice`, `world`, `ui`, `music`, each with one gain. While the player is hurt (Fx.PlayerHurt) duck `world` and `foley` by 6 dB for 0.8 s; while a `bell` plays duck everything but `bell` by 3 dB for 1.5 s.
@@ -273,5 +274,5 @@ Nobody has heard any of it. Judged by spectrogram, loudness over time, pitch pea
 ## What is not verified
 
 - Nobody has heard any of it. Measurements: crack attack under 1 ms on all Harrier versions, near/far/indoor spectra as designed (highs die first, far loses its top octaves), variations differ (wave difference 0.7, spectral 2.9 dB), concrete and the other surfaces each have their own spectrum and decay, and the wind bed loops without a seam (jump 0.6 times typical, head to tail within 0.2 dB). Whether it sounds good needs ears; guns in particular may need their blast and tail balance trimmed by ear.
-- The engine is written (`docs/SOUND_ENGINE.md`) and tested on the JVM, not on a phone. The numbers above (ref_m, selection table, ducking) are implemented as proposed but not yet heard in game.
+- The engine is written (`docs/SOUND_ENGINE.md`), tested on the JVM, and driven on the test phone by a scripted drill that logs every cue it starts (`docs/SOUND_EVENTS.md`), and rendered offline and measured (`art/audio/scene_report.py`). The numbers above (ref_m, selection table, ducking) are implemented as proposed and checked by measurement, not yet heard in game.
 - Most of the cue list below is planned, not built. The Built column says which.

@@ -90,6 +90,14 @@ fun RaidScreen(session: RaidSession, game: GameState) {
     // The pause plate stands the raid still. Whatever happens to this screen, the raid is let go again.
     LaunchedEffect(over) { session.paused = over == Over.PAUSE || over == Over.SETTINGS }
     DisposableEffect(session) { onDispose { session.paused = false } }
+    // A call, another player's sound or pulled headphones take the sound away: the raid stands still until the player lets it go.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val liveNow by rememberUpdatedState(live)
+    DisposableEffect(Unit) {
+        val engine = com.blarkov.game.audio.AudioEngine.get(context.applicationContext)
+        engine.onInterrupt = { if (liveNow && over == Over.NONE) over = Over.PAUSE }
+        onDispose { engine.onInterrupt = null }
+    }
     // Coming back to the app finds the raid standing still, not a fight already going on.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (HudRules.live(session.hud.value)) { over = Over.PAUSE; session.paused = true } }
     // Keys sink to 75% after four quiet seconds, never under fire; any touch brings them back in one frame.
@@ -158,7 +166,7 @@ fun RaidScreen(session: RaidSession, game: GameState) {
                             Box(Modifier.align(Alignment.TopEnd)) { RaidClock(hud) }
                         }
                     }
-                    Over.PAUSE -> PausePlate(hud, onGo = { over = Over.NONE }, onSettings = { over = Over.SETTINGS }, onLeave = { over = Over.NONE; session.abandon() })
+                    Over.PAUSE -> PausePlate(hud, onGo = { com.blarkov.game.audio.AudioEngine.get(context.applicationContext).retakeFocus(); over = Over.NONE }, onSettings = { over = Over.SETTINGS }, onLeave = { over = Over.NONE; session.abandon() })
                     Over.SETTINGS -> SettingsPlate(game, onClose = { over = Over.PAUSE }, onStartOver = {}, allowStartOver = false)
                     Over.NONE -> {}
                 }

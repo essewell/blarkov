@@ -170,14 +170,15 @@ fun FadeIn(ms: Int = 320, content: @Composable () -> Unit) {
 /** A paper slip that slides in from the right in 240 ms. Tapping the dimmed room dismisses it. */
 @Composable
 fun PaperSheet(onDismiss: () -> Unit, width: Dp = 280.dp, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    androidx.activity.compose.BackHandler(onBack = onDismiss)
-    val reduce = rememberReduceMotion()
     val fb = LocalFeedback.current
+    val leave = { fb.leave(); onDismiss() }
+    androidx.activity.compose.BackHandler(onBack = leave)
+    val reduce = rememberReduceMotion()
     val a = remember { Animatable(if (reduce) 1f else 0f) }
     LaunchedEffect(Unit) { fb.rustle(); if (!reduce) a.animateTo(1f, tween(240, easing = FastOutSlowInEasing)) }
     Box(
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f * a.value))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = leave),
         contentAlignment = Alignment.CenterEnd,
     ) {
         Box(

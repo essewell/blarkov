@@ -171,7 +171,7 @@ private fun PaperSide(d: ResultData, tasks: Int, beat: Int, firstLoss: Boolean, 
             }
         }
         Box(Modifier.fillMaxWidth().height(STAMP_STRIP), contentAlignment = Alignment.BottomEnd) {
-            if (beat >= PAPER_BEATS + tasks) Stamp(r.status.label, stampColor, Modifier.padding(bottom = 12.dp), stampAngle, scale = STAMP_SCALE)
+            if (beat >= PAPER_BEATS + tasks) Stamp(r.status.label, stampColor, Modifier.padding(bottom = 12.dp), stampAngle, scale = STAMP_SCALE, sound = if (r.status == RaidStatus.SURVIVED || r.status == RaidStatus.RUN_THROUGH) "extract" else "dead")
         }
       }
     }

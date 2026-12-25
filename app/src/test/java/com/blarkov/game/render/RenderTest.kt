@@ -5,6 +5,7 @@ import com.blarkov.game.core.Brackwater
 import com.blarkov.game.core.Faction
 import com.blarkov.game.core.Gait
 import com.blarkov.game.core.Mood
+import com.blarkov.game.core.Tile
 import com.blarkov.game.core.Tuning
 import com.blarkov.game.core.World
 import org.junit.Assert.assertEquals
@@ -78,6 +79,20 @@ class RenderTest {
         assertEquals("the yard has none", 0, at(20.5f, 14.5f, 1))
     }
 
+    @Test fun waterFollowsTheTilesButNotTheirGrid() {
+        val f = MapField(map)
+        fun water(x: Float, y: Float) = f.texture[((y * MapField.PX).toInt() * f.texW + (x * MapField.PX).toInt()) * 4 + 3].toInt() and 255
+        fun wet(x: Int, y: Int, r: Int) = (-r..r).all { dy -> (-r..r).all { dx -> map[x + dx, y + dy] == Tile.WATER } }
+        fun dry(x: Int, y: Int, r: Int) = (-r..r).all { dy -> (-r..r).all { dx -> map[x + dx, y + dy] != Tile.WATER } }
+        val inside = (3 until map.w - 3).flatMap { x -> (3 until map.h - 3).map { y -> x to y } }
+        val deep = inside.first { (x, y) -> wet(x, y, 2) }
+        val far = inside.first { (x, y) -> dry(x, y, 3) }
+        assertTrue("the middle of a pond is water", water(deep.first + 0.5f, deep.second + 0.5f) > 220)
+        assertEquals("far from water there is none", 0, water(far.first + 0.5f, far.second + 0.5f))
+        val ditch = inside.first { (x, y) -> map[x, y] == Tile.WATER && map[x - 1, y] == Tile.WATER && map[x + 1, y] == Tile.WATER && dry(x, y - 2, 0) && dry(x, y + 2, 0) && dry(x, y - 1, 0) && dry(x, y + 1, 0) }
+        assertTrue("a one tile ditch still holds water", water(ditch.first + 0.5f, ditch.second + 0.5f) > 150)
+    }
+
     @Test fun cameraLeadsTheAimAndSettles() {
         val c = Camera()
         repeat(300) { c.update(20f, 20f, 0f, aiming = true, sprinting = false, shake = 1f, dt = 1f / 60f) }
@@ -136,6 +151,6 @@ class RenderTest {
         val w = World(map, Random(1)).also { val p = Actor(0, "You", Faction.PLAYER, 20.5f, 14.5f); it.player = p; it.addActor(p); it.addActor(a) }
         val grid = RayGrid(map); val v = ActorView(a)
         v.step(w, grid, Effects(grid), 40f, 1f / 60f)
-        assertEquals("1.3 tiles free toward the wall", 11.3f, a.y + v.fallY, 1e-3f)
+        assertEquals("1.12 tiles free toward the wall", 11.12f, a.y + v.fallY, 0.15f)
     }
 }

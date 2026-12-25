@@ -62,7 +62,9 @@ fun StationSheet(game: GameState, s: Station, plateOnRight: Boolean, onClose: ()
     // The tide line fills for 700 ms, the hammer falls, then the new picture is baked and fades in.
     LaunchedEffect(building) {
         if (!building) { buildGauge.snapTo(0f); return@LaunchedEffect }
+        fb.progress(true)
         if (!reduce) buildGauge.animateTo(1f, tween(BUILD_MS.toInt(), easing = LinearEasing)) else buildGauge.snapTo(1f)
+        fb.progress(false)
         fb.hammer()
         val err = p.hideout.upgrade(p, s)
         if (err != null) notices.say(err) else game.changed()
@@ -160,7 +162,7 @@ private fun BenchRows(game: GameState) {
                 }
                 EnamelButton("Mend, ${Words.marks(cost)}", {
                     val err = Bench.repair(p, s)
-                    if (err != null) notices.say(err) else { game.changed(); fb.coin() }
+                    if (err != null) notices.say(err) else { game.changed(); fb.buy() }
                 }, Modifier.height(48.dp), enabled = p.roubles >= cost)
             }
         }

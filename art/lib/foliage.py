@@ -131,8 +131,8 @@ def crown(kind, radius, height, leaf_mat, dark_mat, bark, seed=0):
     R = radius
     spec = dict(alder=dict(limbs=(7, 9), dead=0.08, small=0.075, big=0.2, big_share=0.4, twigs=(3, 5), leaves=1.0, narrow=0.55,
                            droop=0.1, wiggle=0.15, spread=1.0, lean=1.25),
-                willow=dict(limbs=(6, 8), dead=0.0, small=0.14, big=0.32, big_share=0.35, twigs=(4, 6), leaves=0.9, narrow=0.22,
-                            droop=0.9, wiggle=0.12, spread=0.28, lean=1.0),
+                willow=dict(limbs=(10, 12), dead=0.0, small=0.14, big=0.32, big_share=0.35, twigs=(4, 6), leaves=0.9, narrow=0.22,
+                            droop=0.9, wiggle=0.12, spread=0.7, lean=1.0),
                 thorn=dict(limbs=(8, 10), dead=0.6, small=0.06, big=0.14, big_share=0.3, twigs=(3, 6), leaves=0.55, narrow=0.5,
                            droop=0.2, wiggle=0.45, spread=1.1, lean=1.35),
                 bare=dict(limbs=(8, 10), dead=1.0, small=0.06, big=0.1, big_share=0.3, twigs=(4, 7), leaves=0.0, narrow=0.5,
@@ -142,13 +142,15 @@ def crown(kind, radius, height, leaf_mat, dark_mat, bark, seed=0):
     for i in range(n_limbs):
         a = i / n_limbs * 2 * math.pi + rng.normal(0, 0.3)
         reach = R * rng.uniform(0.7, 1.0)
-        z0 = height * 0.8
-        path = _bough(rng, a, reach, z0, height + rng.uniform(-0.2, 0.5), spec['droop'] * rng.uniform(0.5, 1.3), spec['wiggle'])
+        z0 = height * rng.uniform(0.6, 0.9)                                 # limbs leave the trunk at different heights and off the middle
+        b = rng.uniform(0, 2 * math.pi)
+        start = np.array([math.cos(b), math.sin(b), 0.0]) * R * rng.uniform(0.0, 0.25)
+        path = _bough(rng, a, reach, z0, height + rng.uniform(-0.2, 0.5), spec['droop'] * rng.uniform(0.5, 1.3), spec['wiggle']) + start
         objs.append(model.loft(path, np.linspace(0.026, 0.007, len(path)) * R, bark, 7, name='limb'))
         dead = rng.random() < spec['dead']
         twigs = [path]
         for _ in range(int(rng.integers(*spec['twigs']))):
-            u = rng.uniform(0.3, 0.9)
+            u = rng.uniform(0.1, 0.9)
             j = int(u * (len(path) - 1))
             side = rng.choice((-1, 1)) * rng.uniform(0.4, 1.0)
             h = math.atan2(path[j + 1][1] - path[j][1], path[j + 1][0] - path[j][0]) + side
@@ -164,7 +166,13 @@ def crown(kind, radius, height, leaf_mat, dark_mat, bark, seed=0):
             for t in twigs:
                 n = int(spec['leaves'] * (260 if t is path else 190) * rng.uniform(0.7, 1.3) * (np.linalg.norm(t[-1] - t[0]) / R) ** 0.8)
                 leafy.append(_sprays(rng, t, n, spec['small'] * 1.5, spec['big'] * 1.5, spec['big_share'], spec['spread'], spec['lean'],
-                                     spec['narrow'], 0.2 if t is path else 0.0))
+                                     spec['narrow'], 0.05 if t is path else 0.0))
+    if spec['leaves'] > 0:                                                  # a leafy leader over the middle: no pale star of bare limbs
+        for _ in range(3):
+            lead = _bough(rng, rng.uniform(0, 2 * math.pi), R * rng.uniform(0.3, 0.45), height * 0.95, height + rng.uniform(0.2, 0.5), spec['droop'], spec['wiggle'])
+            objs.append(model.loft(lead, np.linspace(0.016, 0.007, len(lead)) * R, bark, 6, name='leader'))
+            leafy.append(_sprays(rng, lead, int(spec['leaves'] * 150 * rng.uniform(0.8, 1.2)), spec['small'] * 1.5, spec['big'] * 1.5, spec['big_share'],
+                                 spec['spread'], spec['lean'], spec['narrow'], 0.0, 0.9))
     if leafy:
         root, head, size, width, lean = _gather(leafy)
         inner = np.hypot(root[:, 0], root[:, 1]) < R * 0.5

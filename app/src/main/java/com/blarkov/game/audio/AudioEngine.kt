@@ -2,6 +2,7 @@ package com.blarkov.game.audio
 
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.Intent
 import android.content.IntentFilter
 import android.media.AudioAttributes
@@ -17,6 +18,7 @@ import com.blarkov.game.core.World
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.max
+import kotlin.math.pow
 
 /**
  * One per app. Owns the mixer, the sample bank and the output thread, and speaks [AudioOut] to the game. The output thread
@@ -35,6 +37,8 @@ class AudioEngine private constructor(context: Context) : AudioOut {
         manifest.sampleRate, IntArray(manifest.groups.size) { manifest.groups[it].priority }, IntArray(manifest.groups.size) { manifest.groups[it].maxVoices },
     )
     private val music = MusicStreamer(app, mixer) { Log.w(TAG, it) }
+    /** Debug builds write one line per sound started to logcat (tag BlarkovAudio): cue, gain, pan, filter, voices. Release builds never do. */
+    val debug = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     private val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val lock = ReentrantLock()
@@ -72,16 +76,36 @@ class AudioEngine private constructor(context: Context) : AudioOut {
     }
 
     /** What a raid needs. Call [RaidAudio.close] when the raid view goes away. */
-    fun raid(world: World) = RaidAudio(this, cues, haptics, world)
+    /** [drill] is the debug launch extra `--es sounddrill all` (see [SoundDrill]); release builds ignore it. */
+    fun raid(world: World, drill: String? = null): RaidAudio {
+        val r = RaidAudio(this, cues, haptics, world, trace = if (debug) { line -> Log.i(TRACE_TAG, line) } else null)
+        if (debug && drill != null) SoundDrill.byName(drill)?.let { r.drill = it; Log.i(TRACE_TAG, "drill $drill armed") }
+        return r
+    }
+
+    /** Told, on the main thread, when sound has been taken away from the player (a call, another player, headphones pulled): a raid should stand still. */
+    @Volatile var onInterrupt: (() -> Unit)? = null
 
     // ───────────────────────────── AudioOut ─────────────────────────────
     override fun play(cue: CueDef, gain: Float, pan: Float, lowpassHz: Float, send: Float, pitch: Float, delaySec: Float, startSec: Float, fadeInSec: Float, loop: Boolean, side: Int): Int {
-        if (!foreground || !focusOk) return 0
-        val s = bank.pick(cue, side) ?: return 0
+        if (!foreground || !focusOk) { if (debug) skip(cue, if (!foreground) "background" else "no audio focus"); return 0 }
+        val s = bank.pick(cue, side)
+        if (s == null) { if (debug) skip(cue, "not decoded yet"); return 0 }
         // the Lockkeeper's bell must stay above everything it ducks, so it sits on the interface bus
         val bus = if (cue.group.name == "bell") Bus.UI else cue.group.bus
-        return mixer.play(s, cue.group, gain, pan, lowpassHz, send, pitch, delaySec, startSec, fadeInSec, loop, bus)
+        val id = mixer.play(s, cue.group, gain, pan, lowpassHz, send, pitch, delaySec, startSec, fadeInSec, loop, bus)
+        if (debug) synchronized(skipped) { skipped.removeAll { it.startsWith(cue.name) } }
+        if (debug) trace("play ${cue.name} gain=${"%.3f".format(gain)} pan=${"%.2f".format(pan)} lp=${lowpassHz.toInt()} send=${"%.2f".format(send)} delay=${"%.2f".format(delaySec)}${if (loop) " loop" else ""} bus=${bus.name.lowercase()} voices=${mixer.voiceCount()} stolen=${mixer.stolen} id=$id")
+        return id
     }
+
+    private fun trace(line: String) { Log.i(TRACE_TAG, line) }
+
+    /** A cue that could not start. Beds retry every quarter second, so each reason is written once per cue until the cue plays. */
+    private val skipped = HashSet<String>()
+    private fun skip(cue: CueDef, why: String) { if (synchronized(skipped) { skipped.add(cue.name + why) }) trace("skip ${cue.name} $why") }
+    override fun voices() = mixer.voiceCount()
+    override fun ready() = bank.idle()
 
     override fun set(id: Int, gain: Float, pan: Float, lowpassHz: Float, send: Float, pitch: Float, rampSec: Float) = mixer.set(id, gain, pan, lowpassHz, send, pitch, rampSec)
     override fun stop(id: Int, fadeSec: Float) = mixer.stop(id, fadeSec)
@@ -95,9 +119,10 @@ class AudioEngine private constructor(context: Context) : AudioOut {
 
     override fun playMusic(cue: CueDef, loop: Boolean, fadeSec: Float) {
         resumeMusic = if (loop) cue else null
+        if (debug) trace("music ${cue.name} gain=${"%.3f".format(MusicStreamer.gainFor(cue))} loop=$loop fade=$fadeSec foreground=$foreground")
         if (foreground) music.play(cue, loop, fadeSec)
     }
-    override fun stopMusic(fadeSec: Float) { resumeMusic = null; music.stop(fadeSec) }
+    override fun stopMusic(fadeSec: Float) { if (debug) trace("music stop fade=$fadeSec"); resumeMusic = null; music.stop(fadeSec) }
 
     /** Called every frame by whoever draws, so the sample bank can age its cache. */
     fun tick() = bank.tick()
@@ -114,18 +139,27 @@ class AudioEngine private constructor(context: Context) : AudioOut {
     private fun requestFocus() {
         val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs).setWillPauseWhenDucked(false)
-            .setOnAudioFocusChangeListener { change ->
-                when (change) {
-                    AudioManager.AUDIOFOCUS_GAIN -> { focusOk = true; setDucked(false); lock.withLock { wake.signalAll() } }
-                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> setDucked(true)
-                    else -> { focusOk = false; mixer.stopAll(0.05f) }   // a call or another player took over
-                }
-            }.build()
+            .setOnAudioFocusChangeListener { change -> onFocusChange(change) }.build()
         focus = req
         if (audioManager.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) Log.i(TAG, "audio focus refused, playing anyway")
         // an immediate grant never calls the listener, and abandoning focus on the way to the background never sends GAIN
         focusOk = true; setDucked(false)
     }
+
+    internal fun onFocusChange(change: Int) {
+        if (debug) trace("focus change $change")
+        when (change) {
+            AudioManager.AUDIOFOCUS_GAIN -> { focusOk = true; setDucked(false); lock.withLock { wake.signalAll() } }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> setDucked(true)
+            else -> {   // a call or another player took over: the track pauses, loops are let go, and the raid stands still
+                focusOk = false; mixer.stopAll(0.05f)
+                main.post { onInterrupt?.invoke() }
+            }
+        }
+    }
+
+    /** After a permanent loss nothing tells us when the other player is done, so the game asks again when the player comes back to it. */
+    fun retakeFocus() { if (foreground && !focusOk) requestFocus() }
 
     private fun abandonFocus() { focus?.let { audioManager.abandonAudioFocusRequest(it) }; focus = null }
 
@@ -133,10 +167,34 @@ class AudioEngine private constructor(context: Context) : AudioOut {
 
     /** Headphones pulled out: everything would suddenly come from the speaker, so it starts silent and comes back over a second and a half. */
     private val noisy = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) = onNoisy()
+    }
+
+    internal fun onNoisy() {
+        if (debug) trace("headphones out: silent, back over ${NOISY_RETURN_STEPS * NOISY_STEP_MS} ms")
+        mixer.masterGain(0f)
+        for (k in 1..NOISY_RETURN_STEPS) main.postDelayed({ if (!ducked) mixer.masterGain(MASTER * k / NOISY_RETURN_STEPS) }, NOISY_STEP_MS * k)
+        main.post { onInterrupt?.invoke() }
+    }
+
+    /** Debug builds only: adb can stand in for a phone call (`FOCUS_LOSS`, `FOCUS_GAIN`) and for pulled headphones (`NOISY`). */
+    private val drillReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context?, i: Intent?) {
-            mixer.masterGain(0f)
-            for (k in 1..10) main.postDelayed({ if (!ducked) mixer.masterGain(MASTER * k / 10f) }, 150L * k)
+            when (i?.action) {
+                DEBUG_FOCUS_LOSS -> onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+                DEBUG_FOCUS_GAIN -> onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
+                DEBUG_NOISY -> onNoisy()
+                DEBUG_STATE -> trace("state foreground=$foreground focus=$focusOk voices=${mixer.voiceCount()} effects=${settings.effects} music=${settings.music} vibration=${settings.vibration} musicNow=${resumeMusic?.name}")
+                DEBUG_VIBRATION -> { settings.vibration = i.getFloatExtra("level", 1f); haptics.thunk(); haptics.hurt(30f) }
+            }
         }
+    }
+
+    init {
+        if (debug) androidx.core.content.ContextCompat.registerReceiver(
+            app, drillReceiver, IntentFilter().apply { addAction(DEBUG_FOCUS_LOSS); addAction(DEBUG_FOCUS_GAIN); addAction(DEBUG_NOISY); addAction(DEBUG_STATE); addAction(DEBUG_VIBRATION) },
+            androidx.core.content.ContextCompat.RECEIVER_EXPORTED,
+        )
     }
 
     private fun registerNoisy() { if (!noisyRegistered) { app.registerReceiver(noisy, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)); noisyRegistered = true } }
@@ -195,6 +253,13 @@ class AudioEngine private constructor(context: Context) : AudioOut {
 
     companion object {
         private const val TAG = "AudioEngine"
+        private const val TRACE_TAG = "BlarkovAudio"
+        const val DEBUG_FOCUS_LOSS = "com.blarkov.audio.FOCUS_LOSS"
+        const val DEBUG_FOCUS_GAIN = "com.blarkov.audio.FOCUS_GAIN"
+        const val DEBUG_NOISY = "com.blarkov.audio.NOISY"
+        const val DEBUG_STATE = "com.blarkov.audio.STATE"
+        const val DEBUG_VIBRATION = "com.blarkov.audio.VIBRATION"
+        private const val NOISY_STEP_MS = 150L; private const val NOISY_RETURN_STEPS = 10
         const val MASTER = 0.85f
         private const val MUSIC_RESUME_FADE_SEC = 1.5f
         @Volatile private var instance: AudioEngine? = null
@@ -228,7 +293,7 @@ class MusicStreamer(private val context: Context, private val mixer: Mixer, priv
         deck = 1 - deck
         val file = cue.files[0]
         Thread({ feed(file, cue.samples[0], loop, t) }, "blarkov-music").also { it.priority = Thread.NORM_PRIORITY - 1; it.isDaemon = true; it.start() }
-        mixer.music(deck, buf, MUSIC_GAIN, fadeSec)
+        mixer.music(deck, buf, gainFor(cue), fadeSec)
     }
 
     fun stop(fadeSec: Float) {
@@ -265,5 +330,14 @@ class MusicStreamer(private val context: Context, private val mixer: Mixer, priv
         t.buffer.finished = true
     }
 
-    private companion object { const val MUSIC_GAIN = 0.9f }
+    companion object {
+        const val MUSIC_GAIN = 0.9f
+        /**
+         * What a track is played at, before the player's music slider. Every music file is already levelled to -22 LUFS (that is what the
+         * build's own `gainDb` brought it to, so it is not applied again: it would put the title at -32 LUFS and the death sting at -41).
+         * `play_db` in cues.json says where the track sits against the rest of the mix: menus 0, stings -3, the last minutes -9, so that
+         * footsteps and beds at -30 LUFS stay audible under it in a raid.
+         */
+        fun gainFor(cue: CueDef): Float = MUSIC_GAIN * 10f.pow((cue.meta["play_db"] ?: 0f) / 20f)
+    }
 }

@@ -1,6 +1,7 @@
 package com.blarkov.game.audio
 
-import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.PriorityBlockingQueue
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.random.Random
 
@@ -34,16 +35,27 @@ class SampleBank(
     private val lastUse = LongArray(manifest.byIndex.size)
     private val queued = BooleanArray(manifest.byIndex.size)
     private val failed = BooleanArray(manifest.byIndex.size)
-    private val requests = LinkedBlockingQueue<CueDef>()
+    /** A cue the game asked for and found missing goes before everything still waiting in the preload, which has hundreds of files. */
+    private class Request(val cue: CueDef, val urgent: Boolean, val seq: Long)
+    private val seq = AtomicLong()
+    private val requests = PriorityBlockingQueue<Request>(64, compareBy<Request>({ !it.urgent }, { it.seq }))
+    private val urgentQueued = BooleanArray(manifest.byIndex.size)
+    private var startedAt = 0L
+    private var preloadReported = false
     @Volatile private var clock = 0L
     @Volatile var loadedBytes = 0L
         private set
     @Volatile private var stop = false
+    @Volatile private var loading = false
     private var thread: Thread? = null
+
+    /** Nothing is waiting to be decoded and nothing is being decoded. */
+    fun idle() = requests.isEmpty() && !loading
 
     /** Starts the loader thread. [preload] is decoded first, in order; after that it serves [get] requests. */
     fun start(preload: List<CueDef>) {
         if (thread != null) return
+        startedAt = System.nanoTime()
         for (c in preload) requestOnce(c)
         thread = Thread({ loop() }, "blarkov-audio-load").also { it.priority = Thread.NORM_PRIORITY - 1; it.isDaemon = true; it.start() }
     }
@@ -52,15 +64,26 @@ class SampleBank(
 
     private fun loop() {
         while (!stop) {
-            val c = try { requests.take() } catch (_: InterruptedException) { return }
+            val r = try { requests.take() } catch (_: InterruptedException) { return }
+            val c = r.cue
+            loading = true
             try { load(c) } catch (e: Throwable) { log("sound cue ${c.name} would not decode: ${e.message}"); failed[c.index] = true }
-            queued[c.index] = false
+            queued[c.index] = false; urgentQueued[c.index] = false; loading = false
+            if (!preloadReported && requests.isEmpty()) {
+                preloadReported = true
+                log("sound bank: everything asked for is decoded after ${(System.nanoTime() - startedAt) / 1_000_000} ms, ${loadedBytes shr 20} MB")
+            }
         }
     }
 
     private fun requestOnce(c: CueDef) {
         synchronized(queued) { if (queued[c.index] || failed[c.index]) return; queued[c.index] = true }
-        requests.add(c)
+        requests.add(Request(c, false, seq.incrementAndGet()))
+    }
+
+    private fun requestNow(c: CueDef) {
+        synchronized(queued) { if (urgentQueued[c.index] || failed[c.index]) return; urgentQueued[c.index] = true; queued[c.index] = true }
+        requests.add(Request(c, true, seq.incrementAndGet()))
     }
 
     /** Decodes every variation of [c] now, on the calling thread. */
@@ -79,7 +102,9 @@ class SampleBank(
     private fun trim(keep: CueDef) {
         if (loadedBytes <= budgetBytes) return
         val now = clock
-        val order = manifest.byIndex.filter { it !== keep && (lastUse[it.index] == 0L || lastUse[it.index] < now - 600) && anyLoaded(it) }.sortedBy { lastUse[it.index] }
+        // Only beds are given back. Everything else is preloaded once and kept: a one-shot dropped here (the bell, a gun nobody has fired yet)
+        // would be silent the first time it is wanted, because decoding it takes longer than the moment it is wanted for.
+        val order = manifest.byIndex.filter { it !== keep && it.group.name.startsWith("bed") && lastUse[it.index] < now - 600 && anyLoaded(it) }.sortedBy { lastUse[it.index] }
         for (c in order) {
             if (loadedBytes <= budgetBytes) break
             for (v in 0 until c.variations) { val s = slots.getAndSet(base[c.index] + v, null); if (s != null) loadedBytes -= s.bytes }
@@ -112,7 +137,7 @@ class SampleBank(
             }
             if (chosen >= 0) break
         }
-        if (chosen < 0) { requestOnce(c); return null }
+        if (chosen < 0) { requestNow(c); return null }
         lastPick[c.index] = chosen
         return slots.get(base[c.index] + chosen)
     }

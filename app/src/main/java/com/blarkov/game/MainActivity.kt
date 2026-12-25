@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
         scene?.let(::openDebugScene)
         setContent {
             val audio = remember { AudioEngine.get(applicationContext) }
-            val ui = remember { UiSounds(audio, audio.cues) }
+            val ui = remember { UiSounds(audio, audio.cues, audio.haptics) }
             val shown = screen
             // The title theme on the title, the hideout theme everywhere else in the menus. (The engine starts the track again
             // when the app comes back from the background.)
@@ -113,9 +113,9 @@ class MainActivity : ComponentActivity() {
                 getSharedPreferences(RenderConfig.SETTINGS, MODE_PRIVATE).edit().putFloat(RenderConfig.SHAKE_KEY, RenderConfig.shake).apply()
             }
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFE0B050), background = Color.Black)) {
-              ProvideFeedback(ui.feedback()) {
+              ProvideFeedback(ui.feedback(), vibrate = false) {
                 when (val s = screen) {
-                    Screen.Menu -> MenuHost(game, router, onRaid = { deploy() }, onExit = { finish() })
+                    Screen.Menu -> MenuHost(game, router, onRaid = { ui.stamp("deploy"); deploy() }, onExit = { finish() })
                     is Screen.Raid -> RaidScreen(s.session, game)
                     is Screen.PostRaid -> ResultScreen(s.data, game.lastMood, s.firstLoss) { router.reset(Dest.Hideout); screen = Screen.Menu }
                 }

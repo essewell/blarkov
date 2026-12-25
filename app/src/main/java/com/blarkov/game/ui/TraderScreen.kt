@@ -226,7 +226,7 @@ private fun GoodsCard(game: GameState, t: Trader, o: Offer, modifier: Modifier, 
                 }
                 OfferState.TOO_DEAR -> EnamelButton("Needs ${marksText(o.price.toLong() - p.roubles)} more", { notices.say(TraderLines.tooDear(t, (o.price - p.roubles).toInt())) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), texture = Tex.Steel, enabled = false)
                 OfferState.CAN -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    EnamelButton(marksText(o.price.toLong()), { if (buyNow(game, t, o, notices, say)) fb.coin() }, Modifier.widthIn(min = TAG_W).heightIn(min = 48.dp), texture = Tex.Brass)
+                    EnamelButton(marksText(o.price.toLong()), { if (buyNow(game, t, o, notices, say)) fb.buy() }, Modifier.widthIn(min = TAG_W).heightIn(min = 48.dp), texture = Tex.Brass)
                 }
             }
           }
@@ -268,7 +268,7 @@ private fun DefSlip(game: GameState, t: Trader, o: Offer, onClose: () -> Unit, s
             val state = offerState(p, o)
             when (state) {
                 OfferState.CAN -> EnamelButton("Buy, ${marksText(o.price.toLong())}", {
-                    if (buyNow(game, t, o, notices, say)) fb.coin()
+                    if (buyNow(game, t, o, notices, say)) fb.buy()
                     onClose()
                 }, Modifier.fillMaxWidth().height(48.dp), texture = Tex.Brass)
                 OfferState.TOO_DEAR -> Text("Needs ${marksText(o.price.toLong() - p.roubles)} more.", style = Paper.Label)
@@ -302,12 +302,12 @@ private fun SellTab(game: GameState, t: Trader, say: (String) -> Unit) {
                         onTap = { s ->
                             when {
                                 t.sellPrice(s) <= 0 || s.grid?.isEmpty() == false -> notices.say(SellPlan.refusal(t, s))
-                                s in marked -> marked.remove(s)
+                                s in marked -> { fb.tag(); marked.remove(s) }
                                 SellPlan.neededByTask(p, s) && s !in confirmed -> { confirmed += s; notices.say("A task needs this. Sell anyway?") }
-                                else -> marked.add(s)
+                                else -> { fb.tag(); marked.add(s) }
                             }
                         },
-                        onHold = { s -> notices.say(if (t.sellPrice(s) > 0) "${t.name} pays ${marksText(t.sellPrice(s).toLong())}." else SellPlan.refusal(t, s)) },
+                        onHold = { s -> notices.say(if (t.sellPrice(s) > 0) "${t.name} pays ${marksText(t.sellPrice(s).toLong())}." else SellPlan.refusal(t, s), refusal = t.sellPrice(s) <= 0) },
                         dim = { t.sellPrice(it) <= 0 || it.grid?.isEmpty() == false }, canDrag = false, acceptsDrops = false, marked = { it in marked },
                     )
                 }
@@ -318,7 +318,7 @@ private fun SellTab(game: GameState, t: Trader, say: (String) -> Unit) {
                     if (plan.count == 0) "Tap what you want to sell" else plan.label,
                     {
                         val n = plan.execute(p) { notices.say(it) }
-                        if (n > 0) { fb.coin(); say(TraderLines.sold(t, n)); marked.clear(); game.changed() }
+                        if (n > 0) { fb.sell(); say(TraderLines.sold(t, n)); marked.clear(); game.changed() }
                     },
                     Modifier.weight(1f).height(56.dp), primary = plan.count > 0, enabled = plan.count > 0, texture = Tex.Steel,
                 )
@@ -440,12 +440,12 @@ private fun TaskSlip(game: GameState, t: Trader, def: TaskDef, onClose: () -> Un
                 isDone -> Stamp("Settled", Ink.Oxide, Modifier.align(Alignment.End))
                 st == null -> EnamelButton("Take it on", {
                     val err = Tasks.accept(p, def.id)
-                    if (err != null) notices.say(err) else { fb.stamp(); say(def.offer); game.changed() }
+                    if (err != null) notices.say(err) else { fb.stamp("deploy"); say(def.offer); game.changed() }
                     onClose()
                 }, Modifier.fillMaxWidth().height(48.dp), texture = Tex.Brass)
                 ready -> EnamelButton("Hand it in", {
                     val err = Tasks.complete(p, def.id)
-                    if (err != null) notices.say(err) else { fb.stamp(); say(def.done); game.changed() }
+                    if (err != null) notices.say(err) else { fb.stamp("deploy"); say(def.done); game.changed() }
                     onClose()
                 }, Modifier.fillMaxWidth().height(48.dp), primary = true)
                 else -> Text("Not finished yet.", style = Paper.Small)
@@ -469,7 +469,7 @@ private fun OrderSlip(game: GameState, t: Trader, onClose: () -> Unit, say: (Str
                 Text("${p.stash.count(o.item)} of ${o.count} ${o.item.short} in the stash", style = Paper.Label)
                 EnamelButton("Fill it, ${marksText(o.marks.toLong())}", {
                     val err = Tasks.fillOrder(p, t.id)
-                    if (err != null) notices.say(err) else { fb.coin(); say("Done. Next time, bring it sooner."); game.changed() }
+                    if (err != null) notices.say(err) else { fb.sell(); say("Done. Next time, bring it sooner."); game.changed() }
                     onClose()
                 }, Modifier.fillMaxWidth().height(48.dp), texture = Tex.Brass, enabled = p.stash.count(o.item) >= o.count)
             }

@@ -19,7 +19,7 @@ import kotlin.random.Random
 
 private fun repoRoot() = File(System.getProperty("blarkov.repoRoot") ?: ".")
 private fun manifestFile() = File(repoRoot(), "app/src/main/assets/audio/cues.json")
-private fun manifest() = Manifest.parse(manifestFile().readText())
+internal fun manifest() = Manifest.parse(manifestFile().readText())
 
 class ManifestTest {
     @Test fun theRealManifestParsesAndHasTheGunsAndSteps() {
@@ -82,7 +82,7 @@ class RecordingOut : AudioOut {
     override fun muffle(cutoffHz: Float, holdSec: Float, releaseSec: Float) { muffles++ }
     override fun ring(level: Float, decaySec: Float) { rings++ }
     override fun reverb(preset: ReverbPreset, fadeSec: Float) { reverbs += preset.name }
-    override fun playMusic(cue: CueDef, loop: Boolean, fadeSec: Float) {}
+    override fun playMusic(cue: CueDef, loop: Boolean, fadeSec: Float) { played += Played(cue.name, MusicStreamer.gainFor(cue), 0f, 20000f, 0f, loop) }
     override fun stopMusic(fadeSec: Float) {}
     fun names() = played.map { it.cue }
     fun clear() { played.clear(); ducks.clear() }
@@ -272,7 +272,12 @@ class CuesTest {
         val m = manifest()
         val bank = SampleBank(m, { _, frames, ch -> ShortArray(frames * ch) }, budgetBytes = 8L shl 20)
         for (i in 0 until 700) bank.tick()
+        val bell = m.cues.getValue("bell.hand")
+        bank.load(bell)
+        val beds = m.byIndex.filter { it.group.name.startsWith("bed") }
         for (c in m.byIndex.filter { it.group.name != "ir" }) { bank.load(c); repeat(700) { bank.tick() } }
-        assertTrue("loaded ${bank.loadedBytes}", bank.loadedBytes <= (8L shl 20) + (m.byIndex.maxOf { c -> c.samples.sum() * c.channels * 2L }))
+        val bedBytes = beds.filter { bank.isLoaded(it) }.sumOf { c -> c.samples.sum() * c.channels * 2L }
+        assertTrue("beds still loaded: $bedBytes", bedBytes <= beds.maxOf { c -> c.samples.sum() * c.channels * 2L })
+        assertTrue("a one-shot must stay", bank.isLoaded(bell))
     }
 }
