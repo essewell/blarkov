@@ -48,16 +48,24 @@ def _lid_open(size, mat, inner, hinge_y, thick=0.03, bevel=0.012):
     return model.group([lid, face], (0, hinge_y + d / 2 + 0.01, 0.04), 0)
 
 
-@box_sprite
-def jacket(open_):
-    shell = mats.oilskin(wear=0.7, grime=0.7, seed=1, space='object')
-    lining = _lining('oxide')
+def jacket(open_, look=0):
+    """Three coats dropped on the floor: a tarred oilskin, a green canvas coat with a hood, a grey wool greatcoat with a collar."""
+    shell = (mats.oilskin(wear=0.7, grime=0.7, seed=1, space='object'), mats.canvas(color='bottle', wear=0.7, grime=0.8, seed=11, space='object'),
+             mats.wool(wear=0.7, grime=0.7, seed=12, space='object'))[look]
+    lining = _lining(('oxide', 'soot', 'webbing')[look])
+    size = ((0.7, 0.72), (0.62, 0.6), (0.78, 0.84))[look]
 
     def body(x, y):
-        return np.maximum(0, 1 - (x / 0.3) ** 2 - (y / 0.34) ** 2) ** 0.6 * 0.12 + model.crumple(x, y, 6, 0.03, 2) * 0.8
-    parts = [model.grid((0.7, 0.72), body, shell, 50, (0, 0, 0.0), smooth=80)]
+        return np.maximum(0, 1 - (x / (size[0] * 0.43)) ** 2 - (y / (size[1] * 0.47)) ** 2) ** 0.6 * 0.12 + model.crumple(x, y, 6, 0.03, 2 + look) * 0.8
+    parts = [model.grid(size, body, shell, 50, (0, 0, 0.0), smooth=80)]
     sleeve = lambda s, a: model.loft([(s * 0.2, -0.08, 0.06), (s * 0.45, 0.1 * a, 0.05), (s * 0.55, 0.3 * a, 0.045)], [(0.06, 0.08), (0.05, 0.07), (0.045, 0.06)], shell, 12)
-    parts += [sleeve(-1, 1), sleeve(1, 1)]
+    if look == 0:
+        parts += [sleeve(-1, 1), sleeve(1, 1)]
+    elif look == 1:                                                     # one sleeve out sideways, one folded under; the hood a lump at the neck
+        parts += [sleeve(-1, -1.5), model.loft([(0.1, -0.3, 0.06), (0.0, -0.36, 0.1), (-0.12, -0.3, 0.07)], [(0.07, 0.09), (0.09, 0.1), (0.07, 0.09)], shell, 12)]
+    else:                                                               # a long coat, sleeves crossed over the chest, a stiff collar standing up
+        parts += [sleeve(-1, -0.8), sleeve(1, -0.8), model.box((0.34, 0.07, 0.08), shell, (0.0, -0.36, 0.06), 0, 0.02)]
+        parts += [model.cylinder(0.014, 0.02, mats.brass(wear=0.7), (0.0, 0.1 * k - 0.05, 0.12), segments=10) for k in range(3)]
     if open_:
         parts.append(model.grid((0.34, 0.4), lambda x, y: 0.12 + model.crumple(x, y, 8, 0.015, 3), lining, 40, (-0.17, 0.05, 0.0), smooth=80))
         parts.append(model.grid((0.34, 0.4), lambda x, y: 0.13 + model.crumple(x, y, 8, 0.015, 4), lining, 40, (0.17, 0.05, 0.0), smooth=80))
@@ -65,6 +73,11 @@ def jacket(open_):
     else:
         parts.append(model.box((0.03, 0.55, 0.14), mats.rubber(wear=0.6), (0, 0.02, 0.1), bevel=0.01))
     return parts, 0.15, 0.75
+
+
+BOX['JACKET'] = lambda open_: jacket(open_, 0)
+BOX['JACKET_V1'] = lambda open_: jacket(open_, 1)
+BOX['JACKET_V2'] = lambda open_: jacket(open_, 2)
 
 
 @box_sprite
@@ -356,21 +369,31 @@ def _door(kind, state):
 # -- canopies --------------------------------------------------------------------------------------------------------------------
 
 
+TREES = ('alder', 'alder', 'alder', 'willow', 'willow', 'thorn', 'thorn', 'bare')    # one kind per canopy/tree_N
+BUSHES = ('bramble', 'sedge', 'bramble', 'sedge')
+REEDS = ('reed', 'reed', 'reed', 'reed')
+
+
 def _canopy(kind, i):
     render.reset()
     seed = 40 + i * 7
+    bark = mats.worn_wood(wear=0.9, grime=1.0, seed=i, space='object', color='soot')
     if kind == 'tree':
-        radius = (1.7, 2.0, 2.3, 1.9)[i % 4]
-        leaf = mats.blade(base='sedge', tip='sedge_dry', dry=(0.25, 0.4, 0.15, 0.5)[i % 4], seed=i)
-        bark = mats.worn_wood(wear=0.9, grime=0.8, seed=i, space='object')
-        objs = foliage.canopy(radius, leaf, bark, 3.6 + 0.4 * (i % 3), 420, 0.1, 7 + i % 3, seed, 0.12 + 0.05 * (i % 3))
+        what = TREES[i]
+        radius = (1.9, 2.2, 1.7, 2.3, 2.0, 1.8, 2.1, 2.0)[i]
+        cool = what == 'willow'
+        leaf = mats.blade(base='sedge', tip='pewter' if cool else 'sedge_dry', dry=0.12 if cool else (0.1, 0.2)[i % 2] , dark=0.8, seed=i)
+        inner = mats.blade(base='sedge', tip='sedge', dry=0.0, dark=0.5, seed=i + 9)
+        objs = foliage.crown(what, radius, 3.6 + 0.3 * (i % 3), leaf, inner, bark, seed)
         height = 5.0
     else:
-        radius = (0.8, 1.0, 0.7)[i % 3]
-        leaf = mats.blade(base='sedge', tip='sedge_dry', dry=0.3 + 0.1 * i, seed=i + 5)
-        bark = mats.worn_wood(wear=0.9, grime=0.8, seed=i, space='object')
-        objs = foliage.canopy(radius * 1.15, leaf, bark, 0.5, 1500, 0.07, 9, seed, 0.0)
-        height = 1.4
+        what = (BUSHES if kind == 'bush' else REEDS)[i]
+        radius = (0.8, 0.7, 0.75, 0.85)[i]
+        dead = what == 'reed'
+        leaf = mats.blade(base='eel' if what == 'bramble' else 'sedge', tip='silt' if dead else 'sedge_dry', dry=0.9 if dead else 0.3,
+                          dark=0.85, seed=i + 5)
+        objs = foliage.bramble(what, radius, leaf, bark, seed)
+        height = 1.0
     render.floor(0.0)
     render.sprite(f'canopy/{kind}_{i}', ppt=64, height=height, contact=0.0, edge=0.2, anchors={'trunk': (0.0, 0.0)})
 
@@ -466,11 +489,10 @@ def main():
         for kind in ('wood', 'steel', 'bottle', 'strong'):
             for state in ('closed', 'open', 'locked'):
                 _door(kind, state)
-    if 'canopy' in want:
-        for i in range(4):
-            _canopy('tree', i)
-        for i in range(3):
-            _canopy('bush', i)
+    for kind, names in (('tree', TREES), ('bush', BUSHES), ('reed', REEDS)):
+        for i in range(len(names)):
+            if 'canopy' in want or f'canopy/{kind}_{i}' in want:
+                _canopy(kind, i)
     for kind in PROP_SPRITES:
         if 'prop' in want or f'prop/{kind}' in want:
             _prop(kind)

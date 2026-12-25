@@ -559,7 +559,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         val goalMoved = dist(gx, gy, pathGoalX, pathGoalY) > 1.5f
         if (path.isEmpty() || goalMoved || repath <= 0f) {
             if (w.ai.takePath()) {
-                path = w.map.findPath(me.x.toInt(), me.y.toInt(), gx.toInt(), gy.toInt())
+                path = route(w, me, gx, gy)
                 pathIdx = 0; pathGoalX = gx; pathGoalY = gy; repath = 2f + w.rng.nextFloat()
                 if (path.isEmpty()) { stop(me); unreachable = true; return true } // give up on it
             } else if (path.isEmpty() || goalMoved) { stop(me); return false } else repath = 0.1f
@@ -573,6 +573,22 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         me.moveX = dx / len * speed; me.moveY = dy / len * speed
         if (mode != Mode.COMBAT || !s.sees) turnToward(me, atan2(dy, dx), profile.turnRate * dt)
         return false
+    }
+
+    /**
+     * The way to (gx, gy). findPath comes back empty both when the goal is not walkable and when we already stand on its tile, and
+     * neither is "unreachable": a heard position is blurred and can land in a wall beside the speaker, and a door-closing walk ends
+     * inside the goal tile. Only a goal that is walkable and still has no way to it counts as unreachable.
+     */
+    private fun route(w: World, me: Actor, gx: Float, gy: Float): List<Pair<Float, Float>> {
+        val sx = me.x.toInt(); val sy = me.y.toInt()
+        val direct = w.map.findPath(sx, sy, gx.toInt(), gy.toInt())
+        if (direct.isNotEmpty()) return direct
+        if (sx == gx.toInt() && sy == gy.toInt()) return listOf(gx to gy)
+        val near = w.map.nearestWalkable(gx, gy)
+        if (near.first.toInt() == gx.toInt() && near.second.toInt() == gy.toInt()) return direct
+        if (near.first.toInt() == sx && near.second.toInt() == sy) return listOf(near)
+        return w.map.findPath(sx, sy, near.first.toInt(), near.second.toInt())
     }
 
     private fun checkStuck(me: Actor, dt: Float) {
