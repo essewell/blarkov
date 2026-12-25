@@ -170,7 +170,7 @@ private fun BoxTray(
     }
     var sawItems by remember { mutableStateOf(false) }
     LaunchedEffect(loot.containerItems.size, loot.searchTotal) { if (loot.containerItems.isNotEmpty() || loot.searchTotal > 0) sawItems = true }
-    val take = { s: ItemStack -> tried(s); fb.rustle(); session.send(Cmd.Take(s)) }
+    val take = { s: ItemStack -> tried(s); fb.pick(s.def.id); session.send(Cmd.Take(s)) }
     val hold = { s: ItemStack -> openSlip(s to (if (isBody) Src.Body else Src.Container)) }
 
     Plate(modifier.absorbs(), texture = Tex.Steel, contentPadding = PaddingValues(10.dp)) {
@@ -403,11 +403,11 @@ private fun dropped(d: DragState, t: DropTarget?, session: RaidSession, fb: com.
                     val target = over.singleOrNull()?.stack
                     when {
                         target != null && target.def === d.stack.def && target.def.maxStack > 1 -> { fb.thunk(); session.send(Cmd.Merge(d.stack, target)) }
-                        d.fromKey.startsWith("body:") || d.fromKey.startsWith("bslot:") -> { fb.rustle(); session.send(Cmd.Take(d.stack)) }
+                        d.fromKey.startsWith("body:") || d.fromKey.startsWith("bslot:") -> { fb.pick(d.stack.def.id); session.send(Cmd.Take(d.stack)) }
                         else -> { fb.thunk(); session.send(Cmd.Place(d.stack, t.tray.grid.name, t.x, t.y, d.rotated)) }
                     }
                 }
-                (key == "container" || key == "ground") && fromMine -> { fb.thunk(); session.send(Cmd.Put(d.stack)) }
+                (key == "container" || key == "ground") && fromMine -> { fb.drop(d.stack.def.id); session.send(Cmd.Put(d.stack)) }
                 key.startsWith("body:") -> say("Nothing goes in there")
             }
         }

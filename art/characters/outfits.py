@@ -18,8 +18,8 @@ for k, v in dict(
         wader_rubber='#6F7660', wader_boot='#3F443E', wader_coat='#8F8A72', wader_hat='#B79C68', wader_wool='#465852',
         hessian='#9C8762', hessian_pale='#B3A27E', rope_tan='#9C895F', net='#5E6450', cork='#A5794F', beard='#5B5148', beard_grey='#A19D93',
         # runners: dark, hard-edged, with a pale head and tan gloves
-        runner_cloth='#3E4442', runner_yoke='#50564F', runner_pad='#464C49', runner_boot='#2B2C2A', runner_glove='#B0A48C', runner_trim='#77735F',
-        runner_hood='#A39D88', runner_scarf='#7D8076', runner_mask='#2A2C2B', runner_parka='#4B443C', strap_dark='#282A27',
+        runner_cloth='#3E4442', runner_yoke='#666E65', runner_pad='#5A615D', runner_sleeve='#4F5754', runner_boot='#2B2C2A', runner_glove='#B0A48C', runner_trim='#77735F',
+        runner_hood='#A39D88', runner_scarf='#7D8076', runner_mask='#2A2C2B', runner_parka='#5E5549', strap_dark='#282A27',
         # keepers: Authority Bottle
         keeper_coat='#2B4A41', keeper_dark='#22382F', keeper_hat='#47655A', cap_black='#26292A',
         canvas_dark='#4C4F45', vest_blue='#34404A', cap_green='#5F6E5B',
@@ -30,7 +30,7 @@ for k, v in dict(
 
 def runner_family():
     return F.Family(
-        'runner', sleeve=mats.canvas(color='runner_cloth', wear=0.45, grime=0.15, seed=11), cuff=mats.leather(color='strap_dark', wear=0.5, grime=0.2, seed=2),
+        'runner', sleeve=mats.canvas(color='runner_sleeve', wear=0.45, grime=0.15, seed=11), cuff=mats.leather(color='strap_dark', wear=0.5, grime=0.2, seed=2),
         hand=mats.leather(color='runner_glove', wear=0.45, grime=0.15), legs=mats.canvas(color='runner_cloth', wear=0.45, grime=0.25, seed=9),
         boot=mats.leather(color='runner_boot', wear=0.6, grime=0.3), sole=mats.rubber(color='soot', wear=0.3), trim=mats.leather(color='runner_trim', wear=0.7, grime=0.3, seed=5),
         arm_r=(0.071, 0.058, 0.044), leg_r=(0.08, 0.062), foot_w=0.102, pads=mats.painted_steel(color='runner_pad', rust=0.2, fade=0.5, wear=0.6, grime=0.2, edge=0.014))

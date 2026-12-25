@@ -14,7 +14,7 @@ Code in `app/src/main/java/com/blarkov/game/audio/`, tests in `app/src/test/java
 | `AudioEngine` | One per app. Owns the track thread (`AudioTrack`, low latency, urgent audio priority, buffer grows after an underrun), audio focus, pause in the background, soft restart after headphones are unplugged, music streaming (`MusicStreamer`), settings to bus gains. |
 | `RaidAudio` | `consume(world, dt)`: turns `World.fx` into sounds, plus beds, breath, heartbeat, reverb by place, ducking, haptics. |
 | `Haptics`, `AudioSettings` | `VibrationEffect` with amplitude where the phone has it, scaled or off. Settings live in SharedPreferences `blarkov_settings`: `audio_effects`, `audio_music`, `audio_vibration` (0 to 1). |
-| `UiSounds` | `tick`, `thunk`, `rustle`, `latch`, `stamp`, `deny`, `buy`, `sell`, `pick`, `drop`; `feedback()` returns a `Feedback` for `ProvideFeedback(extra = ...)`. |
+| `UiSounds` | `tick`, `thunk`, `rustle`, `latch`, `stamp(kind)`, `deny`, `buy`, `sell`, `tag`, `leave`, `pick(item)`, `drop(item)`, `progress(on)`; `feedback()` returns a `Feedback` for `ProvideFeedback(extra = ...)`. |
 
 ## Using it
 
@@ -35,6 +35,75 @@ engine.settings.effects = 0.5f              // settings screen: effects, music, 
 - Beds crossfade by place, weather, water near, and power. Beds not built yet are skipped.
 - Haptics: own shots by gun, hurt, heavy steps, searching, exit done, hit markers.
 
+## Music level
+
+`MusicStreamer` plays a music file at `0.9 x 10^(play_db / 20)`. `play_db` is a meta key in `cues.json` (set in `art/audio/cues/music.py`): title and hideout 0, the stings (deploy, extract, death) -3, `music.last3` -9. It is **not** `gainDb`. `gainDb` is the gain the build applied to the raw synthesis to reach the file's level; the files in the game are already at -22 LUFS integrated (measured, all six), so applying `gainDb` again would double-count (title would land at -32 LUFS, death at -41). In a raid the beds, steps and weather sit at -30 to -36 LUFS, so the last three minutes of music at -22 would have been the loudest thing on the phone: `play_db -9` brings it to about -32 LUFS, under the guns and over the quietest beds. Menus stay at -22 on purpose, nothing competes there. A test pins the numbers (`musicSitsUnderTheEffectsInARaid`).
+
+## Debug trace and the drill
+
+Debug builds (`FLAG_DEBUGGABLE`; release builds compile the same code but never take the branch) write to logcat, tag `BlarkovAudio`: one line per sound started (`play <cue> gain= pan= lp= send= delay= bus= voices= stolen= id=`), `skip <cue> <reason>` once per cue and reason (`not decoded yet`, `background`, `no audio focus`), `music ...`, `vibe <pattern> <ms> amp= setting= sent|off by the setting|...`, and focus and headphone events.
+
+`--es sounddrill all|guns|hits|people|world|player` on a debug launch of the raid scene (`am start -n com.blarkov.game.audio/com.blarkov.game.MainActivity --es scene raid --ez god true --es sounddrill guns --ef x 4.5 --ef y 14.5`) runs `SoundDrill`: it moves the player to real Brackwater places (open road, two rooms of the Chandlery, the Cold Store behind a steel door, the Pump House, the far corner for 122-tile shots, one spot per kind of ground) and injects the `Fx` events a raid makes, one `DRILL <step>` marker before each, then the engine's own lines and a `drill-event ... plays=N d= walls=` line. It waits while the sample bank is still decoding. `python art/audio/drill_report.py drill_*.log` turns the logs into the table in `docs/SOUND_EVENTS.md`. The same drill runs on the JVM in `SoundCoverageTest` (every step makes a sound unless it is on the list of deliberate silences, every built cue is played by something, every `Haptics` pattern is reached, music is under the effects, settings survive a restart).
+
+`adb shell am broadcast -p com.blarkov.game.audio -a com.blarkov.audio.<FOCUS_LOSS|FOCUS_GAIN|NOISY|STATE|VIBRATION --ef level 0.5>` (debug builds) stand in for a phone call, the end of it, pulled headphones, a state dump, and the Vibration setting.
+
+## Focus, headphones, settings, vibration
+
+- Losing audio focus for good or for a moment (a call, another player): the mixer is stopped, the output thread waits (no `AudioTrack` writes), and the raid opens its pause plate (`AudioEngine.onInterrupt`). Ducking requests only lower the master to 30%. `Go on` asks for focus again (`retakeFocus`), and `AUDIOFOCUS_GAIN` brings sound back by itself.
+- `ACTION_AUDIO_BECOMING_NOISY` (headphones pulled): master to 0 at once, back over 1.5 s, and the same pause.
+- Going to the background stops the mixer and the music and lets go of focus; coming back starts the track again.
+- The three sliders reach the engine as soon as `Settings` changes (`MainActivity` copies them to `AudioSettings`, which writes `blarkov_settings`); effects drives every bus but music, music drives the music bus, the lowest notch is silence. Menu vibration now goes through `Haptics` too, so the Vibration slider governs it (the platform call it replaced ignored the setting).
+
+## Offline scenes
+
+`./gradlew testDebugUnitTest -Pblarkov.soundRender=<folder>` (needs `ffmpeg` on the PATH) renders three raid scenes through the real `RaidAudio` and `Mixer` to WAV, each three times: everything, background only, events only. `python art/audio/scene_report.py <folder>` prints loudness, peak, clipping and stolen voices per scene, and for every event how far its loudest frame stands over the average background in the octave bands it uses.
+
+## Checked, and on what
+
+Nobody has heard it. What was measured instead, on 25 December:
+
+- **On the test phone (the shared software-graphics emulator, debug build), by log.** The five drills (`guns`, `hits`, `people`, `world`, `player`) inject 377 events; 364 started a sound at the distance and wall count the table in `docs/SOUND_EVENTS.md` shows, 13 did not: eleven are silent by design (out of earshot, a keeper has no word for reloading or giving up, the player's own gasp is the breath loop, a heap on the ground has no lid, aborting an extraction only stops its loop, `Fx.GiveUp` comes with its own dropped gun and bark) and two were the bell, which the bank had evicted (fixed, see below). Every cue in `cues.json` is played by something or is on the short list in `SoundCoverageTest` (the two menu tracks come from `MainActivity`; the two layers of the last minutes are only sources of `music.last3`; `bed.int.stairwell` needs a room Brackwater has none of).
+- **Focus and headphones, on the phone.** `FOCUS_LOSS`: the raid opens its pause plate (screenshot), the output thread stops writing, new sounds are refused (`skip ... no audio focus`); `FOCUS_GAIN`: sound is back; `NOISY`: master to 0 and back over 1.5 s, pause plate. The broadcasts stand in for a real call and real headphones; neither was tried for real.
+- **Settings, on the phone, through the real settings screen.** Sound to Off, Music to Half, Vibration to Off: the engine saw `effects=0.0 music=0.5 vibration=0.0` at once, `blarkov_settings.xml` held the same, and after a force-stop and relaunch the sliders and the engine still did. Vibration 1.0, 0.0 and 0.5 sent, refused (`off by the setting`) and halved the pattern amplitude (`amp=228` to `amp=114`). The emulator has a vibrator service; whether a real motor feels right is not known.
+- **Vibration patterns.** All of `HapticOut` is reached (`SoundCoverageTest.everyVibrationPatternIsReachable`): seven guns, hurt, heavy step, search, exit done, hit and kill, tick, thunk (menus, stamps).
+- **Offline scenes** (`art/audio/scene_report.py`): no clipping, no stolen voices, no dropped commands, at most 12 voices.
+
+| Scene | Integrated LUFS | Loudest 3 s | Peak dBFS | Clipped | Stolen | Dropped | Most voices |
+|---|---|---|---|---|---|---|---|
+| hostel_inside | -33.8 | -28.4 | -6.4 | 0 | 0 | 0 | 9 |
+| low_tide_quiet | -31.2 | -24.0 | -3.8 | 0 | 0 | 0 | 11 |
+| rain_last3 | -29.5 | -23.2 | -3.8 | 0 | 0 | 0 | 12 |
+
+| Scene | Event | Loudest frame over background average (dB) | Best octave band over background (dB) | Verdict |
+|---|---|---|---|---|
+| hostel_inside | enemy shot outside 15 tiles | +10.0 | +11.5 | stands out |
+| hostel_inside | enemy shot next room | +26.3 | +29.1 | stands out |
+| hostel_inside | enemy steps next room 6 tiles | +14.4 | +17.0 | stands out |
+| hostel_inside | warning bark next room | +8.0 | +18.0 | stands out |
+| hostel_inside | door rattle | +10.6 | +18.5 | stands out |
+| low_tide_quiet | enemy shot 20 tiles | +14.5 | +26.2 | stands out |
+| low_tide_quiet | enemy steps behind 4 tiles | +15.7 | +21.1 | stands out |
+| low_tide_quiet | warning bark 14 tiles | +13.4 | +26.0 | stands out |
+| low_tide_quiet | enemy steps sprinting 15 tiles | +12.7 | +15.3 | stands out |
+| low_tide_quiet | own shots | +33.9 | +38.4 | stands out |
+| rain_last3 | enemy shot 20 tiles | +16.2 | +25.9 | stands out |
+| rain_last3 | enemy shot 45 tiles | +4.3 | +10.2 | stands out |
+| rain_last3 | own shots | +22.9 | +35.7 | stands out |
+| rain_last3 | enemy steps behind 4 tiles | +13.8 | +28.3 | stands out |
+| rain_last3 | warning bark 14 tiles | +4.2 | +16.9 | stands out |
+| rain_last3 | enemy steps creeping 10 tiles | -3.9 | +3.6 | easy to miss |
+| rain_last3 | enemy shot 90 tiles | +6.6 | +11.6 | stands out |
+| rain_last3 | hurt | +13.7 | +18.7 | stands out |
+
+How to read the second table: the loudest 46 ms frame of the event, alone, against the average of everything else (beds, music, gulls, ropes) in the same window, per octave band for the bands the event really uses. Under 3 dB it is masked, 3 to 6 easy to miss, over 6 stands out. Enemy shots, steps behind the player at 4 tiles, and the warning bark all stand out in rain with the last-three-minutes music running; so does the shot across a wall. Creeping steps at 10 tiles over gravel in rain are easy to miss, which is the point of creeping.
+
+What changed because of these checks: music was 9 dB too loud in the last three minutes (`play_db`); the sample bank evicted one-shots under memory pressure (the bell, a gun nobody had fired yet), so the first time they were wanted they were silent; now only beds are evicted. Menus were vibrating through the platform call, ignoring the Vibration slider. A permanent focus loss left the game silent for good; `Go on` now asks for focus again. A bot's breathless bark, the keeper's voices, the sluice wheel, power on, the far bell, drain and ripples had no sound or the wrong one.
+
 ## Not verified
 
-Nobody has heard it on a phone. Checked by tests on the JVM: levels, pan, ear delay, low-pass, start offset, loops, stealing and the 40-voice cap, no clipping with 40 full-scale voices, silence when idle, ducking, reverb tail, the command ring with four producers, the cue to event mapping, and that 40 voices with the reverb mix in under 15% of real time. Not checked: `AudioTrack` latency and underruns on a real device, `MediaCodec` decoding (needs a device), `VibrationEffect` strength, audio focus and headphone behaviour, and how loud and how balanced anything is against anything else.
+- Nobody has heard any of it, on a phone or anywhere. Levels are numbers from the offline scenes, not judgement.
+- `AudioTrack` latency and underruns on a real phone; `MediaCodec` decoding speed on one. On the emulator the whole preload (88 MB of PCM) took 126 to 173 s with other jobs running; a raid started straight after launch would have no steps or shots for that long. On a phone it should be several times faster and the preload starts with the app, but this was not measured. `SampleBank` decodes what a raid asks for first, so the first seconds are the risk.
+- A real call, real headphones, a real vibration motor (strength, feel).
+- The sound scenes are three scripted scenes, not a recorded raid. The automatic raid on the phone still ended early the last time it was tried, so no natural 20-minute run was listened to or logged.
+- `bed.int.stairwell` and any room the map does not have.
+- The drills ran with the debug scene's defaults (effects 1.0, music 0.8); other settings were checked by state, not by measuring the output.

@@ -8,8 +8,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.blarkov.game.core.Catalog
 import com.blarkov.game.core.Mood
@@ -124,10 +125,10 @@ private fun PaperSide(d: ResultData, tasks: Int, beat: Int, firstLoss: Boolean, 
     }
     Plate(modifier.semantics { contentDescription = "${r.status.label}. ${ResultText.how(r)}" }, texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(16.dp)) {
       Box(Modifier.fillMaxSize()) {
-        if (beat >= PAPER_BEATS + tasks) Stamp(r.status.label, stampColor, Modifier.align(Alignment.BottomEnd).padding(bottom = 12.dp), stampAngle, scale = STAMP_SCALE)
+        if (beat >= PAPER_BEATS + tasks) Stamp(r.status.label, stampColor, Modifier.align(Alignment.BottomEnd).padding(bottom = 12.dp), stampAngle, scale = STAMP_SCALE, sound = if (r.status == RaidStatus.SURVIVED || r.status == RaidStatus.RUN_THROUGH) "extract" else "dead")
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (lost && firstLoss) Line(beat >= PAPER_BEATS + tasks) {
-                Plate(Modifier.rotate(0.5f), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(10.dp)) { Text(ResultText.FIRST_LOSS, style = Paper.Body) }
+                Plate(Modifier.padding(3.dp).rotate(0.5f), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(10.dp)) { Text(ResultText.FIRST_LOSS, style = Paper.Body) }
             }
             Line(beat >= 1) { Text(ResultText.how(r), style = Paper.Body) }
             rows.forEachIndexed { i, (label, value) ->
@@ -178,7 +179,9 @@ private fun Line(show: Boolean, content: @Composable () -> Unit) {
 
 /** Below this width (1920x1080 is 731 dp) the body figure goes: the things need the room. */
 private val FIGURE_FROM = 800.dp
-private val TILE = 60.dp
+private val CELL_MIN = 56.dp
+/** What came home lies in a tray with room to spare. */
+private const val HOME_ROWS = 3
 private const val STAMP_SCALE = 1.8f
 
 @Composable
@@ -201,7 +204,7 @@ private fun SteelSide(d: ResultData, beat: Int, modifier: Modifier) {
                     if (r.gearReturned) Tray("Gravik brought back", "take", d.lost.take(MAX_LOST_ROWS), beat, lockbox.size, 1f, more = d.lost.size - MAX_LOST_ROWS) { slip = it }
                     else Tray("Stayed in Brackwater", null, d.lost.take(MAX_LOST_ROWS), beat, lockbox.size, 0.5f, more = d.lost.size - MAX_LOST_ROWS) { slip = it }
                 }
-            } else Tray("Came home", null, lockbox, beat, 0, 1f, emptyWords = if (beat >= 2) "You came out with nothing." else null) { slip = it }
+            } else Tray("Came home", null, lockbox, beat, 0, 1f, minRows = HOME_ROWS, emptyWords = if (beat >= 2) "You came out with nothing." else null) { slip = it }
         }
         // Who did it was said once, on the paper; here only where it hit.
         if (wide && lost && killer != null && hit != null) Canvas(Modifier.size(88.dp, 176.dp).semantics { contentDescription = "Where it hit: ${hit.label}" }) { drawBody(List(7) { 1f }, hit) }
@@ -224,11 +227,10 @@ private fun SteelSide(d: ResultData, beat: Int, modifier: Modifier) {
 private const val MAX_LOST_ROWS = 24
 
 /** A heading, the count and weight, then the things as icons in a steel tray, each with its brass count; the total under it. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Tray(
     title: String, glyph: String?, items: List<HomeItem>, beat: Int, from: Int, strength: Float,
-    emptyWords: String? = null, more: Int = 0, onTap: (HomeItem) -> Unit,
+    emptyWords: String? = null, more: Int = 0, minRows: Int = 1, onTap: (HomeItem) -> Unit,
 ) {
     Column(Modifier.alpha(strength), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -241,8 +243,12 @@ private fun Tray(
                 "${items.size} ${if (items.size == 1) "thing" else "things"}, ${"%.1f".format(java.util.Locale.ROOT, items.sumOf { it.kg.toDouble() })} kg",
                 style = Type.Note,
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items.forEachIndexed { i, it -> if (beat >= PAPER_BEATS / 2 + from + i) ResultTile(it, onTap) }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val cols = ((maxWidth - 4.dp) / CELL_MIN).toInt().coerceAtLeast(1)
+                val cell = (maxWidth - 4.dp) / cols
+                GridTray(cols, ((items.size + cols - 1) / cols).coerceAtLeast(minRows), cell) {
+                    items.forEachIndexed { i, it -> if (beat >= PAPER_BEATS / 2 + from + i) ResultTile(it, cell, Modifier.offset(cell * (i % cols), cell * (i / cols)), onTap) }
+                }
             }
             if (more > 0) Text("and $more more", style = Type.Note.copy(color = Ink.PewterLight))
             Text("Worth " + Words.marks(items.sumOf { it.value }), style = Type.Label.copy(fontFeatureSettings = "tnum"))
@@ -250,19 +256,17 @@ private fun Tray(
     }
 }
 
-/** One thing in a steel cell: its icon, a wax seal if found, a brass tag for the count. Tap for the slip. */
+/** One thing in its cell of the tray: its icon, a wax seal if found, a brass tag for the count. Tap for the slip. */
 @Composable
-private fun ResultTile(i: HomeItem, onTap: (HomeItem) -> Unit) {
+private fun ResultTile(i: HomeItem, cell: Dp, modifier: Modifier, onTap: (HomeItem) -> Unit) {
     val icon = rememberItemIcon(i.id)
     Box(
-        Modifier.size(TILE).clickable(onClickLabel = i.name) { onTap(i) }
+        modifier.size(cell).padding(2.dp).clickable(onClickLabel = i.name) { onTap(i) }
             .semantics { contentDescription = i.name + if (i.count > 1) ", ${i.count}" else "" },
     ) {
-        GridTray(1, 1, TILE - 4.dp) {
-            if (icon != null) Image(icon, null, Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit)
-            else Text(i.name.take(4), style = Type.Small, modifier = Modifier.align(Alignment.Center))
-            if (i.found) WaxSeal(Modifier.align(Alignment.TopStart).padding(2.dp), 9.dp)
-            if (i.count > 1) StampedTag(if (i.id == Catalog.MONEY.id) Words.marks(i.count).removeSuffix(" mk") else "${i.count}", Modifier.align(Alignment.BottomEnd))
-        }
+        if (icon != null) Image(icon, null, Modifier.fillMaxSize().padding(2.dp), contentScale = ContentScale.Fit)
+        else Text(i.name.take(4), style = Type.Small, modifier = Modifier.align(Alignment.Center))
+        if (i.found) WaxSeal(Modifier.align(Alignment.TopStart).padding(1.dp), 9.dp)
+        if (i.count > 1) StampedTag(if (i.id == Catalog.MONEY.id) Words.marks(i.count).removeSuffix(" mk") else "${i.count}", Modifier.align(Alignment.BottomEnd))
     }
 }

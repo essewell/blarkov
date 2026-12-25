@@ -108,7 +108,7 @@ def title_score():
     return c, e
 
 
-@cue("music.title", "music", variations=1, loop=True, bpm=48, bars=21, key="D minor", seconds=105.0)
+@cue("music.title", "music", variations=1, play_db=0.0, loop=True, bpm=48, bars=21, key="D minor", seconds=105.0)
 def title(rng, i):
     c, e = title_score()
     p = Piece(105.0, True, 12.0)
@@ -143,7 +143,7 @@ def hideout_score():
     return c, e
 
 
-@cue("music.hideout", "music", variations=1, loop=True, bpm=48, bars=24, key="D minor", seconds=120.0)
+@cue("music.hideout", "music", variations=1, play_db=0.0, loop=True, bpm=48, bars=24, key="D minor", seconds=120.0)
 def hideout(rng, i):
     c, e = hideout_score()
     p = Piece(120.0, True, 10.0)
@@ -163,7 +163,7 @@ def deploy_score():
                ev("pipe", c, 1, 4.2, "A4", 1.8, .20)]
 
 
-@cue("music.deploy", "music", variations=1, bpm=60, seconds=6.0, key="D minor")
+@cue("music.deploy", "music", variations=1, play_db=-3.0, bpm=60, seconds=6.0, key="D minor")
 def deploy(rng, i):
     c, e = deploy_score()
     return _finish(Piece(6.0, False, 0.0), e, "music.deploy", {
@@ -181,7 +181,7 @@ def extract_score():
                ev("bell", c, 1, 5.2, "A4", 2.8, .75, decay=5.0), ev("pipe", c, 1, 5.9, "D5", 2.1, .30)]
 
 
-@cue("music.extract", "music", variations=1, bpm=60, seconds=8.0, key="D minor")
+@cue("music.extract", "music", variations=1, play_db=-3.0, bpm=60, seconds=8.0, key="D minor")
 def extract(rng, i):
     c, e = extract_score()
     return _finish(Piece(8.0, False, 0.0), e, "music.extract", {
@@ -196,7 +196,7 @@ def death_score():
                ev("cello", c, 1, 0.6, "D3", 4.5, .35, attack=1.5, release=2.5, vib_cents=6)]
 
 
-@cue("music.death", "music", variations=1, bpm=60, seconds=10.0, key="D minor")
+@cue("music.death", "music", variations=1, play_db=-3.0, bpm=60, seconds=10.0, key="D minor")
 def death(rng, i):
     c, e = death_score()
     return _finish(Piece(10.0, False, 0.0), e, "music.death", {
@@ -250,18 +250,18 @@ def _last3(name, score):
         "metal": ("tin", [2.4, 2.8, 2.4, 1.6], 0.35, -6.0, 0.0)})
 
 
-@cue("music.last3.base", "music", variations=1, loop=True, bpm=LAST3_BPM, bars=18, key="D minor", seconds=60.0, layer="base")
+@cue("music.last3.base", "music", variations=1, play_db=-9.0, loop=True, bpm=LAST3_BPM, bars=18, key="D minor", seconds=60.0, layer="base")
 def last3_base(rng, i):
     return _last3("music.last3.base", last3_base_score)
 
 
-@cue("music.last3.pulse", "music", variations=1, loop=True, bpm=LAST3_BPM, bars=18, key="D minor", seconds=60.0, layer="pulse",
+@cue("music.last3.pulse", "music", variations=1, play_db=-9.0, loop=True, bpm=LAST3_BPM, bars=18, key="D minor", seconds=60.0, layer="pulse",
      trim_db=-4.0, pair_with="music.last3.base")
 def last3_pulse(rng, i):
     return _last3("music.last3.pulse", last3_pulse_score)
 
 
-@cue("music.last3", "music", variations=1, loop=True, bpm=LAST3_BPM, bars=18, key="D minor", seconds=60.0, layer="mix",
+@cue("music.last3", "music", variations=1, play_db=-9.0, loop=True, bpm=LAST3_BPM, bars=18, key="D minor", seconds=60.0, layer="mix",
      made_of=["music.last3.base", "music.last3.pulse"])
 def last3_mix(rng, i):
     """Both layers summed at the levels the engine would give them, for an engine that plays one music file at a time (the

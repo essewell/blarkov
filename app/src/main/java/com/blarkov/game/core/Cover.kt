@@ -88,6 +88,8 @@ class CoverSeeker {
         for (d in NEIGHBOURS) {
             val nx = tx + d[0]; val ny = ty + d[1]
             if (!map.walkable(nx, ny) || map[nx, ny] == Tile.DOOR) continue
+            // He leans out and back in a straight line, and a person does not fit past a corner.
+            if (d[0] != 0 && d[1] != 0 && (!map.walkable(nx, ty) || !map.walkable(tx, ny))) continue
             val lx = nx + 0.5f; val ly = ny + 0.5f
             if (map.raycast(lx, ly, threatX, threatY, w.bulletBlock) == null) {
                 // Lean a little past the tile centre: a thin pillar hides its own edge, so the centre alone may still be covered.

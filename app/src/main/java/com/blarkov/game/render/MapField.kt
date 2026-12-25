@@ -116,7 +116,7 @@ class MapField(val map: GameMap) {
             }
         }
         val occ = blur(FloatArray(near.size) { if (near[it] > 1.5f) 1f else 0f }, AO_RADIUS)
-        val water = blur(FloatArray(texW * texH) { if (map[it % texW / PX, it / texW / PX] == Tile.WATER) 1f else 0f }, WATER_FEATHER)
+        val water = waterMask()
         clearHulls(water)
         val out = ByteArray(texW * texH * 4)
         for (i in 0 until texW * texH) {
@@ -127,6 +127,40 @@ class MapField(val map: GameMap) {
             out[i * 4 + 3] = (water[i] * 255f).toInt().coerceIn(0, 255).toByte()
         }
         return out
+    }
+
+    /**
+     * The water as the shader sees it. The tile mask is looked up through [warpX] and [warpY], so no edge follows the tile grid, blurred
+     * and cut back to a clean edge, then blurred again. Ditches (water that is one tile wide) take a small blur so a one tile cut
+     * stays a ditch; ponds, the basin and the river take a wide one, which turns their two and three tile steps into long diagonals.
+     * Same recipe as `water_mask` in art/map/mapdata.py: the bank that is baked and the water that is tinted over it must part at the same line.
+     */
+    private fun waterMask(): FloatArray {
+        val fat = fatWater()
+        val thin = FloatArray(texW * texH); val wide = FloatArray(texW * texH)
+        for (i in thin.indices) {
+            val x = (i % texW + 0.5f) / PX; val y = (i / texW + 0.5f) / PX
+            val tx = warpX(x, y).toInt().coerceIn(0, map.w - 1); val ty = warpY(x, y).toInt().coerceIn(0, map.h - 1)
+            if (fat[ty * map.w + tx]) wide[i] = 1f else if (map[tx, ty] == Tile.WATER) thin[i] = 1f
+        }
+        val a = blur(thin, WATER_FEATHER); val b = blur(wide, WATER_WIDE)
+        for (i in a.indices) a[i] = max(cut(a[i], 0.3f, 0.7f), cut(b[i], 0.38f, 0.62f))
+        return blur(a, WATER_SETTLE)
+    }
+
+    private fun cut(v: Float, lo: Float, hi: Float): Float { val t = ((v - lo) / (hi - lo)).coerceIn(0f, 1f); return t * t * (3f - 2f * t) }
+
+    /** Water tiles in a body at least three across somewhere: the interior (all eight neighbours water) grown by two tiles, so a bump on a pond goes with the pond. */
+    private fun fatWater(): BooleanArray {
+        fun wet(x: Int, y: Int) = map[x.coerceIn(0, map.w - 1), y.coerceIn(0, map.h - 1)] == Tile.WATER
+        val inner = BooleanArray(map.w * map.h)
+        for (y in 0 until map.h) for (x in 0 until map.w) inner[y * map.w + x] = (-1..1).all { dy -> (-1..1).all { dx -> wet(x + dx, y + dy) } }
+        val fat = BooleanArray(map.w * map.h)
+        for (y in 0 until map.h) for (x in 0 until map.w) {
+            if (!wet(x, y)) continue
+            fat[y * map.w + x] = (-2..2).any { dy -> (-2..2).any { dx -> x + dx in 0 until map.w && y + dy in 0 until map.h && inner[(y + dy) * map.w + x + dx] } }
+        }
+        return fat
     }
 
     /** Boats afloat sit on water tiles. Without this the river tint drowns the hull, so the water thins out inside it and the foam line falls round it. */
@@ -184,7 +218,9 @@ class MapField(val map: GameMap) {
         private const val TRUNK_HEIGHT = 3.2f
         private const val POST = 0.05f
         private const val AO_RADIUS = 7
-        private const val WATER_FEATHER = 5
+        private const val WATER_FEATHER = 6   // texels, 6 of 16 to the tile: art/map/mapdata.py water_mask uses 6/16 of a tile too
+        private const val WATER_SETTLE = 4
+        private const val WATER_WIDE = 14    // 14 of 16 texels to the tile, as in mapdata.water_mask
         private const val HULL_CLEAR = 0.9f   // no water inside this share of the hull's half-size
         private const val HULL_SOFT = 0.5f    // and it comes back over this much more
         /** Things are a little smaller than the footprint they block. */
@@ -196,6 +232,14 @@ class MapField(val map: GameMap) {
 }
 
 const val PI_F = Math.PI.toFloat()
+
+/** Where the water mask is looked up, in tiles: a smooth shift of up to 0.35 tile over waves about four tiles long. Mirrors `warp` in art/map/mapdata.py. */
+internal const val WATER_WARP = 0.35f
+
+internal fun warpX(x: Float, y: Float): Float =
+    x + WATER_WARP * 0.5f * (sin(1.1f * x + 1.0f * y + 1.7f) + sin(-0.6f * x + 1.4f * y + 4.1f))
+internal fun warpY(x: Float, y: Float): Float =
+    y + WATER_WARP * 0.5f * (sin(1.2f * x - 0.9f * y + 0.4f) + sin(0.5f * x + 1.4f * y + 2.9f))
 
 /**
  * Rays over the tile grid for sight and lamps. Three kinds of thing are in the way: hard ones end the ray, thin ones

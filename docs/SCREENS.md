@@ -32,6 +32,8 @@ One screen uses at most three, plus the picture. **No plate covers more than 45%
 | Oxide | wrong, dangerous, or cannot be undone | errors, Fire, "Leave the raid", "Start over" | Chalk, always with a glyph |
 
 - Steel sits **lower** than its surroundings (inner shadow at the top), enamel sits **on** them (shadow below), paper lies on timber with a slight turn of 0.6 degrees or less.
+- **Depth has one source, `theme/Enamel.kt`:** `castShadow` under everything that stands proud (5 dp, paper 3, pressed 1), `bevel` for its edge (light along the top, dark along the foot, turned over when pressed), `well` for trays and slots. Do not draw a border or a shadow in a screen.
+- A key has a side: 2.5 dp of darker metal or enamel under its face, gone when it is pushed in. The primary is lettered like the Authority's signs, with a painted line inside the edge.
 - Signal yellow: the primary button's face, and exits. Nothing else. Arterial: wounds only.
 - Fixings at plate corners only, and only on plates wider than 160.
 - Glyphs: `glyph_<name>` in `drawable-nodpi`, white, tint them. A glyph never replaces a word, except back, close, pause and the wound marks, which carry a `contentDescription`.
@@ -91,7 +93,7 @@ All in `assets/ui`. Scenes are 16:9 (2560 x 1440). **Fill the width; crop top an
 
 Draw steps 1 to 4 once into one bitmap when a level or the mood changes, not every frame. `art/ui/compose.py` does the same on the PC. Until the radio is built the player does not know the mood: the window shows the mood of the **last** raid (`lowtide` at first).
 
-**Traders** `trader_gravik`, `trader_mira`, `trader_broker` (1080 x 1200). **Chart** `chart.webp`; `chart.json` turns tiles into picture pixels: `left + x * tile`, `top + y * tile`. **Sign** `wordmark.webp`, 2000 x 620.
+**Traders** `trader_gravik`, `trader_mira`, `trader_broker` (1080 x 1200; the screen crops the sides and its plates cover everything below 0.59 of the height, so head, hands and bench stand above that line). **Chart** `chart.webp`; `chart.json` turns tiles into picture pixels: `left + x * tile`, `top + y * tile`. **Sign** `wordmark.webp`, 2000 x 620.
 
 ## 6. Title
 
@@ -118,7 +120,7 @@ If a raid was cut short by the app closing, a paper slip under the save line say
 | Marks and level | upper left, enamel, 48 high | "61,250 mk", "Level 4" with the tide line for xp |
 | Settings | upper right, 48 key | "Settings" |
 | Stash | left foot, 120 x 56, steel | "Stash" |
-| Traders | next to it, 120 x 56, timber | "Traders"; a brass "1" when a task can be handed in |
+| Traders | next to it, 120 x 56, steel | "Traders"; a brass "1" when a task can be handed in |
 | Chart | on the wall by the door, touch box on the right wall, and a 96 x 56 key | "Chart" |
 | Primary | lower right, 208 x 56 | "Go to Brackwater" |
 
@@ -159,7 +161,7 @@ On 731 the loadout is 219: weapon slots stay 144 wide and the four small ones go
 
 - **Left, 300:** the portrait, full height, feathered into the dark on its right side, its own light. Name plate (enamel, 48 high) at its foot: "Gravik" and `blurb`. What they say sits above it on paper, two lines, 14 sp. A flick changes the trader; two 48 keys "Mira", "The Broker" at the top.
 - **Right, flex:** the counter. Brass tabs 48 high: "Goods", "Sell", "Tasks" ("Tasks 1" when one can be handed in). Marks at the right end of the tabs.
-- **Goods:** rows 64 high on steel: icon 56, name, what it is in one line, count "x 60", price key 112 x 48 "3,900 mk". Tap a row for its paper slip; the price key buys. Too dear: key in steel, "Needs 1,200 mk more". Locked: the row is dimmed, `glyph_lockbox`, "At level 4". Order: what you can buy, then dear, then locked.
+- **Goods:** steel cards two across on the timber counter: the thing in a sunken well of 112 x 96 (76 wide under 800 dp or with large letters), beside it the name, count "x 60", what it is, and a brass price key 96 x 48 "3,900 mk" at the foot. Tap a card for its paper slip; the price key buys. Too dear: key in steel, "Needs 1,200 mk more". Locked: the card is dimmed, `glyph_lockbox`, "At level 4". Order: what you can buy, then dear, then locked.
 - **Sell:** your stash as a steel tray, 48 cells, 8 wide, scrolling. Tap to mark (a brass tag "1,240"). Foot: "Sell 6 for 8,310 mk". What the trader does not take is dimmed with no price; tapping it says "Mira doesn't buy that". Items a task still needs carry the seal and ask once: "A task needs this. Sell anyway?"
 - **Tasks:** one paper docket per task, 88 high, turned a little: title, what to do, "2 of 3", reward. Tap opens it: the trader's words, each objective with its tide line, "Take it on", "Hand it in" (primary), or nothing. Done tasks are stamped and lie under the open ones. No tasks: "Nothing for you today." The standing order is the last docket: "Standing order: 3 Bolts, 9,600 mk", "Fill it".
 
@@ -171,7 +173,7 @@ On 731 the portrait is 220 wide.
 
 *Eye goes to: what you stand to lose.* Materials: timber table, paper, cloth.
 
-- **Left, 340, cloth:** your loadout laid out, no editing: main weapon large (240 x 80), the rest in one row of 56. Below, `Number`: "38,400 mk at risk", then "14.2 kg, moves freely" and what is in the lockbox: "Comes home whatever happens".
+- **Left, 340, cloth:** your loadout laid out, no editing: main weapon large (284 x 72), the rest in one row of 52, both to the same edge. Below, `Number`: "38,400 mk at risk", then "14.2 kg, moves freely" and what is in the lockbox: "Comes home whatever happens".
 - **Right, flex, paper:** "Tide table", the forecast. Rows 40 high, glyph, words: weather "Ebb Rain. Sounds carry less."; exits "Storm Drain: open", "Eelman's Punt: 7,000 mk", "Sluice Gate: turn the wheel first"; "The Lockkeeper is out." What the radio cannot tell is a row too: "Weather: no radio". Active tasks below, two lines at most.
 - Warnings on one Oxide strip over the primary, most serious first, one at a time: "No weapon.", "No rounds for the Harrier.", "Nothing to stop bleeding.", "Overloaded: you cannot run." They warn and never block.
 - Stove: "Eat first, +25 stamina" 160 x 48, if there is something to cook.

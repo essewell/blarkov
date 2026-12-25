@@ -175,11 +175,13 @@ def _nails(b, o, L, Wd, rng, seed):
 
 
 def _plank(b, seed):
-    """Boards laid along the way over a ditch, on two bearers. A crossing, not a structure."""
+    """Boards laid along the way over a ditch, on two bearers. A crossing, not a structure: every board its own grey, one gone, one snapped."""
     rng = np.random.default_rng(seed)
     o, L, Wd = _frame_of(b)
-    mat = mats.planks(board=None, wear=0.95, grime=0.9, wet=0.3, seed=seed % 4, space='world', axis='x' if b['along'] == 'x' else 'y')
+    greys = [mats.planks(board=None, wear=0.95, grime=0.9, wet=0.3 + 0.1 * k, seed=(seed + k) % 4, space='world', axis='x' if b['along'] == 'x' else 'y')
+             for k in range(3)]
     old = mats.worn_wood(wear=0.95, grime=0.95, seed=seed % 3, space='world')
+    tops = [_Boxes() for _ in greys]
     top, sub = _Boxes(), _Boxes()
     pad = 0.45                                         # the planks reach onto the banks
     z = 0.12
@@ -187,9 +189,20 @@ def _plank(b, seed):
         _put(sub, b, o, u, Wd / 2, 0.0, 0.2, Wd + 0.3, 0.12)
     n = max(2, round(Wd / 0.24))
     wv = Wd / n
+    gone = int(rng.integers(n)) if n > 3 else -1
+    snapped = int(rng.integers(n))
     for i in range(n):
+        if i == gone:
+            continue
         ln = L + 2 * pad + rng.uniform(-0.08, 0.12)
-        _put(top, b, o, L / 2 + rng.normal(0, 0.03), (i + 0.5) * wv, z, ln, wv - GAP - rng.uniform(0, 0.02), 0.07,
+        box = tops[(i + int(rng.integers(3))) % 3]
+        if i == snapped:                               # broken across the middle: one half sunk into the ditch
+            half = ln * 0.45
+            _put(box, b, o, L / 2 - ln * 0.27, (i + 0.5) * wv, z, half, wv - GAP, 0.07, yaw=rng.normal(0, 0.02), tilt=rng.normal(0, 0.006))
+            _put(box, b, o, L / 2 + ln * 0.27, (i + 0.5) * wv, z - 0.16, half, wv - GAP, 0.07, yaw=rng.normal(0, 0.05), tilt=0.12)
+            continue
+        _put(box, b, o, L / 2 + rng.normal(0, 0.03), (i + 0.5) * wv, z, ln, wv - GAP - rng.uniform(0, 0.02), 0.07,
              yaw=rng.normal(0, 0.012), lift=float(max(0.0, rng.normal(0.0, 0.01))), tilt=rng.normal(0, 0.006))
-    top.mesh(mat, 'plank_bridge')
+    for t, mt in zip(tops, greys):
+        t.mesh(mt, 'plank_bridge')
     sub.mesh(old, 'plank_bearers')

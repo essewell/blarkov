@@ -256,7 +256,7 @@ private fun ItemSlip(game: GameState, s: ItemStack, onClose: () -> Unit) {
             if (best != null) add { m ->
                 EnamelButton("Sell ${if (s.count > 1) "${s.count} " else ""}for ${Words.marks(best.second)}", {
                     val err = Traders.sell(p, best.first, s)
-                    if (err != null) notices.say(err) else { fb.coin(); game.changed() }
+                    if (err != null) notices.say(err) else { fb.sell(); game.changed() }
                     onClose()
                 }, m, texture = Tex.Brass)
             }

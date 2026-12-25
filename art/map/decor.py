@@ -159,6 +159,28 @@ def _halls(m, F, win):
             F.disc('dust', cx + 0.7, cy - 0.1, 1.1, 0.5, 0.8, 0.9, 388)
             F.line('rut', [(cx - 0.3, hy + 3.2), (cx - 0.1, hy + 6.5)], 0.18, 0.8, 0.5, 0.4, 389)
             F.line('rut', [(cx + 0.3, hy + 3.2), (cx + 0.5, hy + 6.5)], 0.18, 0.8, 0.5, 0.4, 390)
+    for pr in m.props:                                                                  # each floor has its own ground
+        if not near(win, (pr['x'] - 4, pr['y'] - 4, pr['x'] + 4, pr['y'] + 4)):
+            continue
+        sd = md.seed_at(pr['x'] * 3, pr['y'] * 3, 18)
+        if pr['kind'] == 'pump_engine':                                                 # oil-black round the engine, a slick that runs to the drain
+            F.disc('oil', pr['x'], pr['y'], 2.4, 0.95, 0.7, 0.7, sd)
+            F.disc('ink', pr['x'], pr['y'], 1.5, 0.8, 0.6, 0.6, sd + 1)
+            F.line('oil', _bow((pr['x'], pr['y'] + 0.8), (pr['x'] + 2.6, pr['y'] + 2.6), 0.3), 0.3, 0.8, 0.6, 0.6, sd + 2)
+        elif pr['kind'] in ('cold_rack', 'ice_stack'):                                  # frost bloom: pale rime on the slab, then wet where it thaws
+            F.disc('dust', pr['x'], pr['y'], max(pr['w'], pr['h']) * 0.5 + 1.1, 0.7, 0.9, 0.9, sd)
+    if near(win, (64, 21, 82, 35)):                                                  # the Cannery floor: scaled and wet, black along the line
+        F.line('ink', [(65.0, 28.0), (80.2, 28.6)], 1.7, 0.45, 0.7, 0.7, 390)
+        F.line('tracks', [(65.0, 28.2), (80.0, 28.4)], 1.2, 0.7, 0.8, 0.7, 391)
+        F.line('puddle', _bow((66.0, 27.2), (79.5, 29.9), 0.25), 0.5, 0.6, 0.7, 0.6, 392)
+    if near(win, (6, 22, 34, 36)):                                                    # north corridor: plaster come down, a water run along the skirting
+        rr = np.random.default_rng(393)
+        for x in sorted(rr.uniform(8, 30, 6)):
+            F.ellipse('dust', x, 29.0 + rr.normal(0, 0.25), rr.uniform(0.35, 0.8), rr.uniform(0.25, 0.5), rr.uniform(0, 180), 0.9, 0.7, 0.6, int(rr.integers(1e6)))
+        F.line('puddle', _bow((9.0, 29.45), (22.0, 29.75), 0.2), 0.14, 0.9, 0.5, 0.5, 394)
+        F.line('ink', _bow((9.0, 29.5), (22.5, 29.8), 0.2), 0.45, 0.4, 0.7, 0.6, 395)
+    if near(win, (8, 44, 34, 58)):                                                    # south corridor: a runner down the middle, door to door
+        F.line('rug', [(8.6, 51.0), (29.8, 51.0)], 0.95, 1.0, 0.2, 0.2, 396)
     if near(win, (6, 22, 34, 36)) or near(win, (8, 44, 34, 58)):                        # hostel corridors: a worn walk down the middle, mud at each door
         for cy, rows in ((29.0, ((27.6, (8, 13, 18, 23, 28)), (30.4, (9, 14, 19, 24, 29)))),
                          (51.0, ((49.6, (10, 15, 20, 25, 30)), (52.4, (11, 16, 21, 26, 31))))):
@@ -213,7 +235,11 @@ def _quay(m, F, win):
             x = x0 + rng.uniform(0, 1.5)
             while x < x1:
                 L = rng.uniform(1.8, 3.0)
-                F.line('chalk', [(x, y + rng.normal(0, 0.03)), (min(x + L, x1), y + rng.normal(0, 0.03))], 0.11, 0.9, 0.3, 0.4, int(rng.integers(1e6)))
+                if rng.random() > 0.4:                                                # most dashes are worn right off the concrete
+                    x += L + rng.uniform(1.0, 1.8)
+                    continue
+                a = x + rng.uniform(0.0, L * 0.4)                                     # and the survivors are scuffed short
+                F.line('chalk', [(a, y + rng.normal(0, 0.03)), (min(x + L * rng.uniform(0.5, 1.0), x1), y + rng.normal(0, 0.03))], 0.1, 0.8, 0.3, 0.6, int(rng.integers(1e6)))
                 x += L + rng.uniform(1.0, 1.8)
     for y in (42.4, 48.6):                                                         # forklift ruts between the stacks, where the same wheels pass
         for off in (-0.45, 0.45):
@@ -247,6 +273,12 @@ def _exit(m, e):
     d = min(((-1, 0, cx), (1, 0, m.w - cx), (0, -1, cy), (0, 1, m.h - cy)), key=lambda t: t[2])[:2]
     depth = e['w'] if d[0] else e['h']
     p = (cx - d[0] * max(depth / 2 - 0.9, 0.0), cy - d[1] * max(depth / 2 - 0.9, 0.0))
+    for _ in range(16):                                                       # a mark under a jetty is unreadable: back it onto land
+        fx = sorted((p[0] - d[0] * 1.5 - d[1] * 0.5, p[0] + d[0] * 0.8 + d[1] * 0.5))
+        fy = sorted((p[1] - d[1] * 1.5 - d[0] * 0.5, p[1] + d[1] * 0.8 + d[0] * 0.5))
+        if not any(b['x0'] < fx[1] and b['x1'] > fx[0] and b['y0'] < fy[1] and b['y1'] > fy[0] for b in m.bridges()):
+            break
+        p = (p[0] - d[0] * 0.25, p[1] - d[1] * 0.25)
     return dict(p=p, d=d, n=(-d[1], d[0]), lat=(e['h'] if d[0] else e['w']), depth=depth, c=(cx, cy), seed=md.seed_at(e['x'], e['y'], 11))
 
 
@@ -265,11 +297,13 @@ def _exit_paint(F, a):
         F.line('exitmark', [at(0.6, 0.0), at(0.18, s * 0.34)], 0.14, 1.0, 0.25, 0.35, a['seed'] + 3 + s)
 
 
-def _exit_lamp(a):
+def _exit_lamp(m, a):
     """One lamp beside the mark, its head leaning over the way out."""
     (px, py), (dx, dy), (nx, ny) = a['p'], a['d'], a['n']
     side = min(a['lat'] / 2 - 0.35, 2.2)
     lx, ly = px + nx * side - dx * 0.6, py + ny * side - dy * 0.6
+    if any(q['kind'] == 'lamp_post' and math.hypot(q['x'] - lx, q['y'] - ly) < 3.0 for q in m.props):      # a lamp already stands there
+        return None
     aim = math.degrees(math.atan2(-(py - ly), px - lx)) - 90
     return props.lamp_post(xy(lx, ly), aim, a['seed'], lit=True)
 
@@ -446,6 +480,8 @@ def _prop(m, p, rng_seed):
         return props.shelving(xy(gx, gy), rot, rng_seed, length, depth, p.get('height', 2.2))
     x, y = p['x'], p['y']
     rot = 0 if k == 'hand_pump' else -math.degrees(p['rot'])
+    if k == 'hand_pump':                                                                       # no two pumps alike: whole, knocked over, glass gone
+        rng_seed = rng_seed - rng_seed % 3 + int((x - 17.5) / 4) % 3
     fn = areas.builders().get(k)
     if fn:
         return fn(xy(x, y), rot, rng_seed, variant=p['variant'], w=p['w'], h=p['h'], height=p['height'])
@@ -468,7 +504,7 @@ def solid(m, G, win, cx, cy):
     for e in m.extracts:
         a = _exit(m, e)
         if near(win, (a['p'][0] - 4, a['p'][1] - 4, a['p'][0] + 4, a['p'][1] + 4)):
-            _exit_lamp(a)
+            _exit_lamp(m, a)
     if near(win, (7, 3, 15, 13), 1.0):
         _dinghy_gear((DINGHY[0], DINGHY[1]), DINGHY[2])
         pts = []
@@ -482,8 +518,70 @@ def solid(m, G, win, cx, cy):
         pts = [q for q in pts if win[0] < q[0] < win[2] and win[1] < -q[1] < win[3]]
         if pts:
             foliage.reeds(pts, mats.reeds(dry=0.6), each=20, height=1.35, spread=0.14, seed=4)
+    _reed_beds(m, win)
     if near(win, (14, 2, 31, 14)):
         _chandlery_story(rng)
+    if near(win, (8, 44, 34, 58)):
+        _south_corridor(rng)
+    if near(win, (88, 29, 106, 35)):
+        _cold_store_floor(rng)
+
+
+def _reed_beds(m, win):
+    """Standing water does not stop at a ruled line: a ditch ends in a reed bed (unless a bridge or a culvert takes it), a pond is fringed."""
+    pts = []
+    for b in m.water_bodies():
+        if len(b['tiles']) >= 50:
+            continue
+        xs, ys = [t[0] for t in b['tiles']], [t[1] for t in b['tiles']]
+        r = np.random.default_rng(md.seed_at(min(xs), min(ys), 21))
+        spots = []
+        if max(ys) == min(ys):                                                       # a ditch: both ends, unless something else is there
+            y = ys[0]
+            for x, dx in ((min(xs), -1), (max(xs), 1)):
+                if m.tile(x + dx, y) not in 'gi' and m.tile(x + dx, y + 1) != 'g':
+                    spots.append((x + 0.5 + dx * 0.1, y + 0.5, 0.45, 12))
+        else:                                                                        # a pond: reeds on a few stretches of the bank
+            bank = [(x, y, dx, dy) for x, y in b['tiles'] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)) if m.tile(x + dx, y + dy) not in 'ig']
+            for i in r.permutation(len(bank))[:max(3, len(bank) // 4)]:
+                x, y, dx, dy = bank[i]
+                spots.append((x + 0.5 + dx * 0.35, y + 0.5 + dy * 0.35, 0.5, 8))
+        for cx, cy, sp, n in spots:
+            pts += [(cx + r.normal(0, sp), -(cy + r.normal(0, sp * 0.8))) for _ in range(n)]
+    pts = [q for q in pts if win[0] < q[0] < win[2] and win[1] < -q[1] < win[3]]
+    if pts:
+        foliage.reeds(pts, mats.reeds(dry=0.55), each=18, height=1.25, spread=0.14, seed=9)
+
+
+def _south_corridor(rng):
+    """The matron's house: boots left outside the doors in pairs, and bedding folded in a stack where the corridor widens."""
+    for i, x in enumerate((11.2, 16.2, 21.2, 26.2, 30.2)):
+        _boots((x, 49.95 + (0.0 if i % 2 else 2.15)), 90 * (-1 if i % 2 else 1) + rng.normal(0, 10))
+    for k in range(3):
+        b = _bedroll((17.6 + k * 0.05, 50.0), 90 + rng.normal(0, 6), 5 + k)
+        b.scale = (0.5, 0.5, 1.0)
+        b.location.z += 0.05 * k
+
+
+def _cold_store_floor(rng):
+    """Low things only: a rack that went over and lies flat, and the hook rail overhead with its hooks and what is left on them."""
+    steel = mats.painted_steel(color='steel', rust=0.55, fade=0.8, wear=0.7, grime=0.7, space='object')
+    rack = []
+    for sy in (-0.45, 0.45):
+        rack.append(model.box((2.7, 0.06, 0.06), steel, (0, sy, 0.0), 0, 0.01))
+    for k in range(5):
+        rack.append(model.box((0.05, 0.96, 0.05), steel, (-1.2 + 0.6 * k + rng.normal(0, 0.03), rng.normal(0, 0.03), 0.06 + 0.02 * (k % 2)), rng.normal(0, 4), 0.008))
+    for k in range(4):
+        rack.append(model.box((2.4, 0.5, 0.03), steel, (rng.normal(0, 0.1), -0.25 + 0.17 * k, 0.12 + 0.05 * k), rng.normal(0, 5), 0.006))
+    model.group(rack, bp(97.2, 32.9, 0.0), -16)
+    rail = mats.rusted_steel(clean=0.1, wear=0.8, grime=0.9, seed=3, space='object')
+    model.tube([(90.4, -32.2, 2.5), (104.2, -32.0, 2.5)], 0.03, rail, sides=8, per=0)
+    for x in np.arange(90.9, 104.0, 0.55):
+        if rng.random() < 0.18:                                                                  # a hook gone from the rail
+            continue
+        yy = -32.2 + (x - 90.4) * 0.0143
+        swing = rng.normal(0, 0.05)
+        model.tube([(x, yy, 2.5), (x + swing, yy, 2.2), (x + swing + 0.09, yy, 2.12), (x + swing + 0.1, yy, 2.2)], 0.008, rail, per=3, sides=5)
 
 
 def _chandlery_story(rng):

@@ -61,18 +61,22 @@ object Type {
 }
 
 /**
- * Sound and haptic hooks. The audio lane fills these in; the defaults only vibrate.
- * [tick] a press, [thunk] a plate arriving or a key taken, [rustle] paper or cloth, [stamp] a stamp, [hammer] a build, [coin] marks moving.
+ * Sound and haptic hooks; the audio lane fills them in (UiSounds), the defaults do nothing.
+ * [tick] a press, [thunk] a plate arriving or a key taken, [rustle] paper or cloth, [stamp] a stamp (`deploy`, `extract` or `dead`),
+ * [hammer] a build, [buy] and [sell] marks moving, [deny] a refusal, [tag] a price tag marked, [leave] a slip put away,
+ * [latch] a switch thrown, [pick] and [drop] an item taken or left (by catalog id), [progress] the scratch of work under way.
  */
 @Immutable
 class Feedback(
     val tick: () -> Unit = {}, val thunk: () -> Unit = {}, val rustle: () -> Unit = {},
-    val stamp: () -> Unit = {}, val hammer: () -> Unit = {}, val coin: () -> Unit = {},
+    val stamp: (String) -> Unit = {}, val hammer: () -> Unit = {}, val buy: () -> Unit = {}, val sell: () -> Unit = {},
+    val deny: () -> Unit = {}, val tag: () -> Unit = {}, val leave: () -> Unit = {}, val latch: (Boolean) -> Unit = {},
+    val pick: (String) -> Unit = {}, val drop: (String) -> Unit = {}, val progress: (Boolean) -> Unit = {},
 )
 
 val LocalFeedback = compositionLocalOf { Feedback() }
 
-/** Haptics as a fallback so the kit is never silent on the hand. Turn down with the system touch-feedback setting. */
+/** With [vibrate] the platform's touch feedback is used as a fallback; the game turns it off because [Feedback.tick] already vibrates, and obeys the Vibration setting. */
 @Composable
 fun ProvideFeedback(extra: Feedback = Feedback(), vibrate: Boolean = true, content: @Composable () -> Unit) {
     val haptic = LocalHapticFeedback.current
@@ -80,10 +84,10 @@ fun ProvideFeedback(extra: Feedback = Feedback(), vibrate: Boolean = true, conte
         Feedback(
             tick = { if (vibrate) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); extra.tick() },
             thunk = { if (vibrate) haptic.performHapticFeedback(HapticFeedbackType.LongPress); extra.thunk() },
-            rustle = { extra.rustle() },
-            stamp = { if (vibrate) haptic.performHapticFeedback(HapticFeedbackType.LongPress); extra.stamp() },
-            hammer = { extra.hammer() },
-            coin = { extra.coin() },
+            rustle = extra.rustle,
+            stamp = { kind -> if (vibrate) haptic.performHapticFeedback(HapticFeedbackType.LongPress); extra.stamp(kind) },
+            hammer = extra.hammer, buy = extra.buy, sell = extra.sell, deny = extra.deny, tag = extra.tag, leave = extra.leave,
+            latch = extra.latch, pick = extra.pick, drop = extra.drop, progress = extra.progress,
         )
     }
     CompositionLocalProvider(LocalFeedback provides fb, content = content)
