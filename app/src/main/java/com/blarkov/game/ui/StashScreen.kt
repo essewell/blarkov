@@ -238,7 +238,7 @@ private fun ItemSlip(game: GameState, s: ItemStack, onClose: () -> Unit) {
                 Column { Text("Size", style = Paper.Small); Text("${s.def.w} by ${s.def.h}", style = Paper.Label) }
             }
             for (line in itemEffects(s)) Text(line, style = Paper.Body)
-            // The notice strip lies under the slip's scrim, so the question is asked on the slip itself.
+            // Asked on the slip itself, where the eye already is, like the two-press Throw away below.
             if (asked) Text(SellPlan.ASK_FIRST, style = Paper.Label)
             if (lines.isNotEmpty()) {
                 Text("Against ${worn?.def?.name}", style = Paper.Label, modifier = Modifier.padding(top = 4.dp))
@@ -257,7 +257,8 @@ private fun ItemSlip(game: GameState, s: ItemStack, onClose: () -> Unit) {
                 }, m, texture = Tex.Steel)
             }
             if (best != null) add { m ->
-                EnamelButton("Sell ${if (s.count > 1) "${s.count} " else ""}for ${Words.marks(best.second)}", {
+                // A non-breaking space keeps "13,200 mk" whole when the key wraps.
+                EnamelButton("Sell ${if (s.count > 1) "${s.count} " else ""}for ${Words.marks(best.second).replace(' ', '\u00A0')}", {
                     if (!asked && SellPlan.neededByTask(p, s)) { asked = true; return@EnamelButton }
                     val err = Traders.sell(p, best.first, s)
                     if (err != null) notices.say(err) else { fb.sell(); game.changed() }
