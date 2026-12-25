@@ -176,6 +176,7 @@ fun EnamelButton(
     val fb = LocalFeedback.current
     LaunchedEffect(pressed) { if (pressed) fb.tick() }
     val face = tile(texture)
+    val enamelFace = tile(Tex.Enamel)
     // Chalk on brass is 2.3 to 1; Soot is 6 to 1. Brass and paper keys, like the primary one, are lettered dark.
     val ink = if (primary || texture == Tex.Brass || texture == Tex.Paper) Ink.Soot else Ink.Chalk
     val dy = if (pressed) 2.dp else 0.dp
@@ -190,8 +191,17 @@ fun EnamelButton(
                 .drawBehind {
                     val r = CornerRadius(Corner.toPx())
                     if (primary) {
-                        drawRoundRect(Ink.Signal, cornerRadius = r)
-                        drawRoundRect(face, cornerRadius = r, alpha = 0.35f, blendMode = BlendMode.Overlay)
+                        // The shared drop shadow, then the enamel itself at full strength dyed Signal, so it has the plate's grain and not a flat fill.
+                        if (!pressed) drawRoundRect(Color.Black.copy(alpha = 0.4f), topLeft = Offset(0f, 2.dp.toPx()), size = size, cornerRadius = r)
+                        drawRoundRect(enamelFace, cornerRadius = r)
+                        drawRoundRect(Ink.Signal, cornerRadius = r, blendMode = BlendMode.Modulate)
+                        val e = 1.5.dp.toPx()
+                        drawRoundRect(Color.White.copy(alpha = 0.45f), topLeft = Offset(r.x, 1.dp.toPx()), size = Size(size.width - 2 * r.x, e), cornerRadius = CornerRadius(e / 2))
+                        drawRoundRect(Color.Black.copy(alpha = 0.38f), topLeft = Offset(r.x, size.height - 1.dp.toPx() - e), size = Size(size.width - 2 * r.x, e), cornerRadius = CornerRadius(e / 2))
+                        val n = 5.dp.toPx()
+                        for ((cx, cy, dx, dy2) in listOf(listOf(0f, 0f, 1f, 1f), listOf(size.width, size.height, -1f, -1f), listOf(size.width, 0f, -1f, 1f))) {
+                            drawPath(Path().apply { moveTo(cx, cy); lineTo(cx + dx * n, cy); lineTo(cx, cy + dy2 * n); close() }, Ink.Pewter.copy(alpha = 0.85f))
+                        }
                     } else drawRoundRect(face, cornerRadius = r)
                     if (!primary && !enabled) drawRoundRect(Color.Black.copy(alpha = 0.25f), cornerRadius = r)
                     drawRoundRect(Ink.Soot, cornerRadius = r, style = Stroke(1.dp.toPx()))
@@ -201,7 +211,7 @@ fun EnamelButton(
         )
         Row(Modifier.offset(y = dy).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
             if (glyph != null) Glyph(glyph, size = 22.dp, tint = ink)
-            Text(label, style = Type.Label.copy(color = ink), textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+            Text(label, style = (if (primary) Type.Title else Type.Label).copy(color = ink), textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
         }
     }
 }
