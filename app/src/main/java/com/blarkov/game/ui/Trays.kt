@@ -32,7 +32,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -215,7 +220,13 @@ fun TrayView(
         for (it in grid.items) {
             if (dragging != null && dragging.stack === it.stack) continue
             val s = it.stack
-            ItemTile(s, itemSubtitle(s), Modifier.offset(cell * it.x, cell * it.y).size(cell * s.w, cell * s.h).alpha(if (dim(s)) 0.3f else 1f), selected = s === selected)
+            // The finger gestures sit on one sheet over the tray, which a screen reader cannot press: each item answers for itself.
+            ItemTile(
+                s, itemSubtitle(s),
+                Modifier.offset(cell * it.x, cell * it.y).size(cell * s.w, cell * s.h).alpha(if (dim(s)) 0.3f else 1f)
+                    .clearAndSetSemantics { contentDescription = spoken(s); role = Role.Button; onClick { onTap(s); true }; onLongClick("Details") { onHold(s); true } },
+                selected = s === selected,
+            )
             if (marked(s)) Box(Modifier.offset(cell * (it.x + s.w) - 22.dp, cell * it.y + 2.dp).size(20.dp).background(Ink.Signal, androidx.compose.foundation.shape.RoundedCornerShape(3.dp)).semantics { contentDescription = "Marked" }, contentAlignment = androidx.compose.ui.Alignment.Center) {
                 com.blarkov.game.ui.theme.Glyph("done", size = 14.dp, tint = Ink.Soot)
             }
@@ -245,7 +256,10 @@ fun SlotTarget(
     val dragging = host.drag
     val hovered = dragging?.let { d -> (host.targetFor(d) as? DropTarget.OnSlot)?.takeIf { it.info === info } }
     var origin by remember { mutableStateOf(Offset.Zero) }
-    SteelWell(modifier.size(width, height).semantics { contentDescription = if (stack == null) "$label, empty" else "$label, ${stack.def.name}" }
+    SteelWell(modifier.size(width, height).semantics {
+        contentDescription = if (stack == null) "$label, empty" else "$label, ${spoken(stack)}"
+        if (stack != null) { role = Role.Button; onClick { onTap(stack); true }; onLongClick("Details") { onHold(stack); true } }
+    }
         .drawBehind {
             if (hovered != null) drawRect(if (hovered.fits) Ink.Chalk.copy(alpha = 0.22f) else Ink.Oxide.copy(alpha = 0.3f))
         }) {
@@ -307,6 +321,9 @@ private const val LIFTED = 1.08f
 @Composable
 private fun EmptySlotMark(slot: Slot, modifier: Modifier) {
     Box(modifier, contentAlignment = androidx.compose.ui.Alignment.Center) {
-        androidx.compose.material3.Text(slot.label(), style = com.blarkov.game.ui.theme.Type.Small.copy(color = Ink.Pewter), maxLines = 1)
+        androidx.compose.material3.Text(slot.label(), style = com.blarkov.game.ui.theme.Type.Small.copy(color = Ink.PewterLight), maxLines = 1)
     }
 }
+
+/** What a screen reader says of an item: its name, how many, and the wax seal's meaning. */
+fun spoken(s: ItemStack): String = s.def.name + (if (s.count > 1) ", ${s.count}" else "") + (if (s.foundInRaid) ", found in a raid" else "")

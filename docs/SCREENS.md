@@ -26,7 +26,7 @@ One screen uses at most three, plus the picture. **No plate covers more than 45%
 | Enamel | the Authority says so | headings, HUD, the primary button, notices | Chalk |
 | Steel | a tray you put things in | every item grid and slot | Chalk on tags |
 | Timber | a counter, a shelf: somebody's place | trader counter, station foot, deploy table | Chalk, on a plate or tag only |
-| Paper | written down | tasks, prices, forecast, result, chart, credits | Soot `#14181A`; second ink `#5A5140` |
+| Paper | written down | tasks, prices, forecast, result, chart, credits | Soot `#14181A`; second ink `#4E4636` (the first, `#5A5140`, was 4.3 to 1 on the darkest paper) |
 | Brass | a small label you can turn or press | tabs, counts, level tags | Soot |
 | Cloth | yours | under your own loadout | Chalk on tags |
 | Oxide | wrong, dangerous, or cannot be undone | errors, Fire, "Leave the raid", "Start over" | Chalk, always with a glyph |
@@ -272,3 +272,16 @@ Changes count at once; there is no "Save".
 ## 16. Every screen has these states
 
 Empty, full, long name, cannot afford, locked, refused, one item, very many. The strings above are the ones to use. Check each at 731, 914 with cutout, 923, and at font scale 1.3 on 731.
+
+## 17. Rules every key obeys
+
+- **One press counts once.** `EnamelButton`, `PlateKey` and `IconKey` pass a press only if the last one was more than 450 ms ago (`PressGate`), so a double tap on buy, sell, build, hand in, "Go in" or Back acts once. The HUD keys are not gated: they send commands that do the same twice.
+- **Hold keys do not follow Remove animations.** "Start over" counts its 1.5 s from the frame clock; with animations off it still takes 1.5 s.
+- **Remove animations** is read again whenever the game comes back to the front (`rememberReduceMotion`), not once at start.
+- **Words for a screen reader.** Every key has a description. A tray item reads "name, count, found in a raid" and offers press and long press as actions; the finger gestures sit on one overlay a screen reader cannot press. The settings slides step by notch with the reader's own gesture.
+- **Contrast** (measured on the texture files, against 4.5 to 1 for text and 3 to 1 for large text): Chalk on enamel, steel, timber and cloth 7.5 to 10; Chalk on oxide 5.1; Soot on brass 5.2; Soot on paper 9.8. Pewter on dark is only 3.1, so it is for large text only; small grey text on dark is `PewterLight` (4.8 to 6.2). Oxide as text on dark is 1.5, so a red number on dark is `OxideLight` (4.6). The "Left early" stamp is Steel, not Pewter (1.7 on paper).
+- **Dead end.** Nothing to shoot with and under 15,000 marks: opening Deploy puts the Tern 9 pistol, 24 rounds and a bandage in the loadout and says so ("Gravik left a pistol..."). It happens once; after that the rule no longer holds.
+- **English whatever the phone speaks.** The layout never mirrors (`supportsRtl="false"`) and every `Type` style is fixed left to right (`textDirection` in `Theme.kt`; a `ProvideTextStyle` would not reach a `Text` that is given its own style). On an Arabic phone the raid keys had flipped, full stops had jumped to the front of lines, and "11,700 mk" read "mk 11,700".
+- **Digits** are formatted with `Locale.ROOT`, so a phone in Arabic or Persian still draws 0 to 9 in clocks, counts and sprite names.
+
+Debug scenes only (nothing is saved): `--es profile empty` opens any menu scene with a poor profile (no marks, no gun, empty stash); `--ez left true` and `--ei hud 0|1|2` set the left-handed layout and the HUD size.

@@ -56,7 +56,7 @@ class ViewSet(atlas: Atlas, prefix: String) {
     /** [DeathFall] ordinal, then stage 0..8; null where there is no art. */
     val falls: Array<Array<Sprite?>> = Array(DeathFall.values().size) { f ->
         val name = DeathFall.values()[f].name.lowercase()
-        Array(STAGES) { k -> atlas.find("$prefix/$name#%02d".format(k)) }
+        Array(STAGES) { k -> atlas.find("$prefix/$name#%02d".format(java.util.Locale.ROOT, k)) }
     }
     val any get() = up != null
     val hasFalls get() = falls.any { row -> row.any { it != null } }

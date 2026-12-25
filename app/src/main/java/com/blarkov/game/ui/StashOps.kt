@@ -172,19 +172,19 @@ object StashOps {
         val out = ArrayList<CompareLine>()
         val a = s.def.armor; val b = worn.def.armor
         if (a != null && b != null) {
-            out += line("Armor class", a.armorClass.toFloat(), b.armorClass.toFloat(), { "%d".format(it.toInt()) })
-            out += line("Condition", s.durability / a.maxDurability * 100f, worn.durability / b.maxDurability * 100f, { "%d%%".format(it.toInt()) })
-            out += line("Slows you", a.speedPenalty * 100f, b.speedPenalty * 100f, { "%d%%".format(it.toInt()) }, higherIsBetter = false)
+            out += line("Armor class", a.armorClass.toFloat(), b.armorClass.toFloat(), { "%d".format(java.util.Locale.ROOT, it.toInt()) })
+            out += line("Condition", s.durability / a.maxDurability * 100f, worn.durability / b.maxDurability * 100f, { "%d%%".format(java.util.Locale.ROOT, it.toInt()) })
+            out += line("Slows you", a.speedPenalty * 100f, b.speedPenalty * 100f, { "%d%%".format(java.util.Locale.ROOT, it.toInt()) }, higherIsBetter = false)
         }
         val wa = s.def.weapon; val wb = worn.def.weapon
         if (wa != null && wb != null) {
-            out += line("Magazine", wa.magSize.toFloat(), wb.magSize.toFloat(), { "%d".format(it.toInt()) })
-            out += line("Rounds a minute", wa.rpm.toFloat(), wb.rpm.toFloat(), { "%d".format(it.toInt()) })
+            out += line("Magazine", wa.magSize.toFloat(), wb.magSize.toFloat(), { "%d".format(java.util.Locale.ROOT, it.toInt()) })
+            out += line("Rounds a minute", wa.rpm.toFloat(), wb.rpm.toFloat(), { "%d".format(java.util.Locale.ROOT, it.toInt()) })
             out += line("Reload", wa.reloadSec, wb.reloadSec, { "%.1f s".format(java.util.Locale.ROOT, it) }, higherIsBetter = false)
             out += line("Spread", wa.baseSpread, wb.baseSpread, { "%.1f deg".format(java.util.Locale.ROOT, it) }, higherIsBetter = false)
         }
         val ga = s.def.grid; val gb = worn.def.grid
-        if (ga != null && gb != null) out += line("Room", (ga.w * ga.h).toFloat(), (gb.w * gb.h).toFloat(), { "%d cells".format(it.toInt()) })
+        if (ga != null && gb != null) out += line("Room", (ga.w * ga.h).toFloat(), (gb.w * gb.h).toFloat(), { "%d cells".format(java.util.Locale.ROOT, it.toInt()) })
         if (out.isNotEmpty()) out += line("Weight", s.def.weight, worn.def.weight, { "%.1f kg".format(java.util.Locale.ROOT, it) }, higherIsBetter = false)
         return out
     }

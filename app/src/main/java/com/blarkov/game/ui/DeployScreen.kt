@@ -91,6 +91,8 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
     val warnings = DeployInfo.warnings(p)
     val kg = e.totalWeight()
     var going by remember { mutableStateOf(false) }
+    // No gun anywhere and next to no money would leave nothing to go in with: Gravik lends a pistol once it is needed.
+    LaunchedEffect(Unit) { if (p.giveCharity()) { game.changed(); notices.say(Words.CHARITY) } }
     val close = remember { Animatable(0f) }
     LaunchedEffect(going) {
         if (!going) return@LaunchedEffect
@@ -129,7 +131,8 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
             Row(Modifier.fillMaxSize().padding(bottom = FOOT_H + 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // ── What you bring ────────────────────────────────────────
                 Plate(Modifier.width(CLOTH_W).fillMaxHeight().arrives(0), texture = Tex.Cloth, contentPadding = PaddingValues(14.dp)) {
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val clothScroll = rememberScrollState()
+                    Column(Modifier.fillMaxSize().edgeFade(clothScroll).verticalScroll(clothScroll), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("What you bring", style = Type.Heading)
                         // The number that matters is said first and large, at the head of the cloth.
                         Text("${Words.marks(e.valueAtRisk())} at risk", style = Type.Number.copy(fontSize = Type.Number.fontSize * (if (narrow) 1.25f else 1.5f), lineHeight = Type.Number.lineHeight * (if (narrow) 1.25f else 1.5f)))

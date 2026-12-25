@@ -5,7 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -15,7 +18,10 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.blarkov.game.R
 
 /** Art bible section 9. Signal is for extraction and the one primary action only; Arterial is for injury only. */
@@ -27,6 +33,8 @@ object Ink {
     /** Pewter for text on dark plates: 3.4 to 1 became 5.6 to 1. Pewter itself stays for rules and borders. */
     val PewterLight = Color(0xFFB4BABA)
     val Oxide = Color(0xFF8A4B35)
+    /** Oxide for text on dark plates: Oxide itself is 1.5 to 1 there. Surfaces stay Oxide. */
+    val OxideLight = Color(0xFFE8A184)
     val Signal = Color(0xFFD8D23A)
     val Arterial = Color(0xFF9E1B1E)
     val Steel = Color(0xFF3B4244)
@@ -48,16 +56,16 @@ object Face {
 private const val TNUM = "tnum"
 
 object Type {
-    val Heading = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 26.sp, color = Ink.Chalk)
-    val Title = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 20.sp, color = Ink.Chalk)
-    val Number = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 28.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
-    val Body = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 18.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
-    val Label = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 16.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    val Heading = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 26.sp, color = Ink.Chalk)
+    val Title = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 20.sp, color = Ink.Chalk)
+    val Number = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 28.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    val Body = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 18.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    val Label = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 16.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
     /** Smallest size anywhere in the raid: 12 sp. */
-    val Small = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 14.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    val Small = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 14.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
     /** Notes and secondary lines in menus: 14 sp, the art bible minimum there. The HUD keeps [Small]. */
-    val Note = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 16.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
-    val Tag = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 12.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    val Note = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 16.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    val Tag = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 12.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
 }
 
 /**
@@ -97,5 +105,9 @@ fun ProvideFeedback(extra: Feedback = Feedback(), vibrate: Boolean = true, conte
 @Composable
 fun rememberReduceMotion(): Boolean {
     val ctx = LocalContext.current
-    return remember { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    fun off() = Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    var reduce by remember { mutableStateOf(off()) }
+    // The switch lives in system settings, so it can only change while the game is in the background.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { reduce = off() }
+    return reduce
 }

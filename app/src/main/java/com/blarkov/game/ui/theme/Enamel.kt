@@ -193,6 +193,21 @@ fun StampedTag(text: String, modifier: Modifier = Modifier) {
     ) { Text(text, style = Type.Tag.copy(color = Ink.Soot), textAlign = TextAlign.Center, maxLines = 1) }
 }
 
+/** Lets a press through unless another got through less than [gapMs] ago, so a double tap on Buy, Sell, Build, Go in or Back acts once. */
+class PressGate(private val gapMs: Long = GAP_MS, private val now: () -> Long = android.os.SystemClock::uptimeMillis) {
+    private var last: Long? = null
+
+    fun pass(): Boolean {
+        val t = now()
+        val before = last
+        if (before != null && t - before < gapMs) return false
+        last = t
+        return true
+    }
+
+    companion object { const val GAP_MS = 450L }
+}
+
 /**
  * Primary buttons are Signal and there is one per screen; everything else is secondary. At least 48 dp in both directions.
  * [texture] says what the key is made of: steel when it cannot be pressed and says why, oxide when it cannot be undone.
@@ -206,6 +221,7 @@ fun EnamelButton(
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val fb = LocalFeedback.current
+    val gate = remember { PressGate() }
     LaunchedEffect(pressed) { if (pressed) fb.tick() }
     val face = tile(texture)
     val enamelFace = tile(Tex.Enamel)
@@ -216,7 +232,7 @@ fun EnamelButton(
     val dy = if (pressed) 2.dp else 0.dp
     Box(
         modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clickable(interactionSource = src, indication = null, enabled = enabled, role = Role.Button) { fb.thunk(); onClick() }
+            .clickable(interactionSource = src, indication = null, enabled = enabled, role = Role.Button) { if (gate.pass()) { fb.thunk(); onClick() } }
             .alpha(if (enabled) 1f else 0.7f),
         contentAlignment = Alignment.Center,
     ) {

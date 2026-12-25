@@ -12,6 +12,15 @@ import kotlin.random.Random
 
 /** A well-filled profile for the debug scenes, so every screen can be looked at full. Same seed, same profile. Never saved. */
 object SampleProfile {
+    /** `--es profile empty`: a player who lost everything, to look at the dead end. No weapon, no marks, nothing in the stash. */
+    fun empty(map: GameMap, seed: Int): Profile = Profile.fresh().also { p ->
+        p.roubles = 0
+        p.raids = 5; p.deaths = 5
+        p.loadout.slots.clear(); p.loadout.pockets.clear(); p.loadout.secure.clear()
+        p.stash.clear()
+        p.nextForecast(map, Random(seed))
+    }
+
     fun build(map: GameMap, seed: Int): Profile {
         val p = Profile.fresh()
         p.roubles = 61_250

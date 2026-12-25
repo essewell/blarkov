@@ -12,6 +12,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,7 +32,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -43,7 +48,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -56,7 +64,6 @@ import com.blarkov.game.ui.theme.Tex
 import com.blarkov.game.ui.theme.TideGauge
 import com.blarkov.game.ui.theme.Type
 import com.blarkov.game.ui.theme.arrives
-import com.blarkov.game.ui.theme.rememberReduceMotion
 import kotlin.math.roundToInt
 
 private const val HOLD_MS = 1500
@@ -108,9 +115,11 @@ fun SettingsPlate(game: GameState, onClose: () -> Unit, onStartOver: () -> Unit,
     }
 }
 
+/** The label and its control share a line; when a large font leaves no room the control drops under the label instead of crushing it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RowShell(label: String, content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    FlowRow(Modifier.fillMaxWidth().heightIn(min = 56.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
         Text(label, style = Type.Label)
         content()
     }
@@ -124,10 +133,14 @@ fun SlideRow(label: String, value: Int, onChange: (Int) -> Unit) {
     val density = LocalDensity.current
     RowShell(label) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)], style = Type.Note.copy(color = Ink.PewterLight), modifier = Modifier.width(36.dp))
+            Text(Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)], style = Type.Note.copy(color = Ink.PewterLight), modifier = Modifier.widthIn(min = 36.dp))
             Box(
                 Modifier.size(160.dp, 48.dp)
-                    .semantics { contentDescription = label; stateDescription = Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)]; role = Role.Button }
+                    .semantics { contentDescription = label; stateDescription = Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)]; role = Role.Button
+                        // A screen reader cannot drag: it steps the notches with its own volume gestures.
+                        progressBarRangeInfo = ProgressBarRangeInfo(value.toFloat(), 0f..Settings.NOTCHES.toFloat(), Settings.NOTCHES - 1)
+                        setProgress { v -> onChange(v.roundToInt().coerceIn(0, Settings.NOTCHES)); true }
+                    }
                     .pointerInput(Unit) {
                         fun at(x: Float): Int = ((x - 12.dp.toPx()) / (size.width - 24.dp.toPx()) * Settings.NOTCHES).roundToInt().coerceIn(0, Settings.NOTCHES)
                         detectTapGestures { p -> at(p.x).let { if (it != cur) { fb.tick(); onChange(it) } } }
@@ -177,15 +190,16 @@ private fun TwoWay(words: List<String>, selected: Int, label: String, thrown: ((
 private fun HoldRow(label: String, description: String, onPress: () -> Unit, onConfirm: (() -> Unit)?) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
-    val reduce = rememberReduceMotion()
-    val frac = remember { Animatable(0f) }
+    var frac by remember { mutableFloatStateOf(0f) }
     val confirm by rememberUpdatedState(onConfirm)
     LaunchedEffect(pressed) {
         if (confirm == null) return@LaunchedEffect
-        if (pressed) {
-            frac.animateTo(1f, tween(if (reduce) 0 else HOLD_MS, easing = LinearEasing))
-            confirm?.invoke()
-        } else frac.snapTo(0f)
+        if (!pressed) { frac = 0f; return@LaunchedEffect }
+        // Counted from the frame clock, not animateTo: with Remove animations on, Compose finishes an animation at once, and the
+        // hold is the safeguard, so it must still take its 1.5 s.
+        val t0 = withFrameNanos { it }
+        while (frac < 1f) withFrameNanos { frac = ((it - t0) / 1_000_000f / HOLD_MS).coerceAtMost(1f) }
+        confirm?.invoke()
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Plate(
@@ -198,6 +212,6 @@ private fun HoldRow(label: String, description: String, onPress: () -> Unit, onC
                 Text(label, style = Type.Label)
             }
         }
-        if (onConfirm != null) TideGauge(frac.value, Modifier.fillMaxWidth().height(10.dp), still = true)
+        if (onConfirm != null) TideGauge(frac, Modifier.fillMaxWidth().height(10.dp), still = true)
     }
 }
