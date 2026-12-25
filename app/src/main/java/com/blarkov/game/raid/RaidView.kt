@@ -1,6 +1,8 @@
 package com.blarkov.game.raid
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.pm.ApplicationInfo
 import android.content.Context
 import android.opengl.EGL14
 import android.util.Log
@@ -39,7 +41,13 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
     /** Set when the game thread has to look at the fields above. */
     @Volatile private var news = false
 
-    init { holder.addCallback(this) }
+    init {
+        holder.addCallback(this)
+        // `--ez fillmissing true` on a debug launch, see RenderConfig.fillMissing.
+        val debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        RenderConfig.loadShake(context)
+        RenderConfig.fillMissing = debuggable && (context as? Activity)?.intent?.getBooleanExtra("fillmissing", false) == true
+    }
 
     override fun surfaceCreated(h: SurfaceHolder) {}
 

@@ -6,15 +6,17 @@ If you pick this up after a cut-off: read this file, `CONTENT.md` (what the game
 
 ## Lanes
 
-| Lane | Worktree | What | State |
+All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 December and restarted at 23:10 from where they stopped. Commits called "Work in progress" are those cut-off states: they have not been built or tested.
+
+| Lane | Worktree | Done | Still to do |
 |---|---|---|---|
-| core | `core` | progression, items, AI, Lockkeeper, first raid, balance | running |
-| map | `building` | layout, dressing, full bake | running |
-| people | `people` | characters, gear, guns, icons, small sprites | running |
-| audio | `audio` | all sound, mixer, haptics | running |
-| render | `render` | weather, layered people, effects, speed | running |
-| ui | `ui` | title, hideout, stash, traders, deploy, map, result, settings, HUD, launcher icon | starts when the core API has landed |
-| then | main checkout | merge, play on the emulator, judge, fix, repeat; README, credits, PR text | |
+| core | `core` | progression, items, saves, bot behaviour and the Lockkeeper (landed); first raid and Coach (not landed) | balance, review, fixes |
+| map | `building` | layout with tests, first pass of the props | rest of the props, terrain, building shells, full bake, two judging rounds |
+| people | `people` | people as stacked parts, new Harrier | everything else: looks, six guns, gear, icons, small sprites, judging |
+| audio | `audio` | all cues, music, mixer engine (not landed, nobody has heard them) | review, fixes, a run on the test phone |
+| render | `render` | weather, water, wind, lamps, layered people (not landed) | speed, judging, fixes |
+| ui | `ui` | art direction, backdrops, portraits, icon, wordmark; menu screens half written | menus, raid HUD, results, two judging rounds |
+| then | main checkout | | merge, play on the emulator, judge, fix, repeat; README, credits, PR text |
 
 ## Closed from the last pause
 

@@ -26,6 +26,7 @@ class Sprite(
     val u0: Float, val v0: Float, val u1: Float, val v1: Float, val height: Float, private val anchors: Map<String, FloatArray>,
 ) {
     val missing get() = page < 0
+    /** x and y in tiles from the pivot; a third number, where there is one, is a turn in degrees, clockwise. */
     fun anchor(name: String): FloatArray? = anchors[name]
 }
 
@@ -59,7 +60,7 @@ class Atlas(json: String, private val report: (String) -> Unit) {
             val n = o.getValue("page").jsonPrimitive.int
             val p = pages[n]
             val ppt = o.f("ppt"); val x = o.f("x"); val y = o.f("y"); val w = o.f("w"); val h = o.f("h"); val px = o.f("px"); val py = o.f("py")
-            val anchors = o["anchors"]?.jsonObject?.mapValues { (_, v) -> FloatArray(2) { v.jsonArray[it].jsonPrimitive.float } }.orEmpty()
+            val anchors = o["anchors"]?.jsonObject?.mapValues { (_, v) -> FloatArray(v.jsonArray.size) { v.jsonArray[it].jsonPrimitive.float } }.orEmpty()
             sprites[name] = Sprite(name, n, -px / ppt, -py / ppt, (w - px) / ppt, (h - py) / ppt, x / p.w, y / p.h, (x + w) / p.w, (y + h) / p.h, o.f("height"), anchors)
         }
         for ((name, e) in root["anims"]?.jsonObject.orEmpty()) {

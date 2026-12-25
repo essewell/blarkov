@@ -160,6 +160,8 @@ class RaidSession(
     private var lootDirty = true
     private val messages = ArrayDeque<Pair<String, Float>>()
     private var ended = false
+    /** The renderer turns to the killer for this long before the result comes up. */
+    private var sinceDeath = 0f
     private val ripples = RippleTracker()
     /** The Coach's line shown on the HUD until cleared (null) or replaced. Set from the game thread only. */
     var coach: String? = null
@@ -222,6 +224,7 @@ class RaidSession(
             if (lootOpen) lootDirty = true
         }
         if (lootDirty) { lootDirty = false; publishLoot(lootOpen) }
+        if (w.status == RaidStatus.KIA && (sinceDeath + dt).also { sinceDeath = it } < DEATH_LINGER_SEC) return
         if (w.status != RaidStatus.IN_PROGRESS) finish()
     }
 
@@ -341,4 +344,6 @@ class RaidSession(
     fun abandon() { send(Cmd.CloseLoot); world.status = RaidStatus.MIA }
 
     fun interactable(): Interactable? = world.nearestInteractable()
+
+    private companion object { const val DEATH_LINGER_SEC = 2.6f }
 }

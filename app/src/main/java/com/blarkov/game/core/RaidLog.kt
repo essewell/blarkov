@@ -17,6 +17,8 @@ class RaidLog {
     val searchedByArea = HashMap<String, Int>()
     private val searchedIds = HashSet<Int>()
     var wheelTurned = false
+    /** The player killed a Wader who had dropped his gun: Mira gives nothing for this raid's tasks. */
+    var goodwillLost = false
     /** Id of the exit used, or null if the raid did not end at one. */
     var exitId: String? = null
     /** Kilograms the player had on at the end. */

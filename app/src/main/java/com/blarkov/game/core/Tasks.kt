@@ -247,6 +247,7 @@ object Tasks {
         for (st in p.taskLog.states.values) {
             if (st.status != TaskStatus.ACTIVE) continue
             val def = byId[st.id] ?: continue
+            if (log.goodwillLost && def.traderId == "mira") continue // she heard what happened to the Wader
             val before = def.objectives.indices.map { progress(p, def, it) }
             val wasReady = isMet(p, def)
             def.objectives.forEachIndexed { i, o ->

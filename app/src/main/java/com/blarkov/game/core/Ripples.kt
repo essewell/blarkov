@@ -13,8 +13,13 @@ data class Ripple(val direction: Float, val strength: Float, val kind: RippleKin
  * [consume] (those from index `from` on), and age it every step with [advance].
  */
 class RippleTracker {
-    private class Live(val direction: Float, var strength: Float, val kind: RippleKind, var age: Float)
-    private val live = ArrayList<Live>()
+    class Live(val direction: Float, var strength: Float, val kind: RippleKind, var age: Float)
+    @PublishedApi internal val live = ArrayList<Live>()
+
+    /** Draws without allocating: the renderer asks every frame. */
+    inline fun each(block: (direction: Float, strength: Float, kind: RippleKind, age: Float) -> Unit) {
+        for (i in live.indices) { val r = live[i]; block(r.direction, r.strength, r.kind, r.age) }
+    }
 
     fun advance(dt: Float) {
         for (r in live) r.age += dt
