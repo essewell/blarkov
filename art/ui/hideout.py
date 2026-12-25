@@ -1,6 +1,6 @@
 """The hideout: one room in a lock cottage at night, seen from the front. Lit by one lamp (group 'lamp') and by the sky in
 the window (group 'window'), rendered apart so the app can tint the window light with the raid's mood and let the lamp
-flicker. Each station is a picture per level, laid over the empty room.
+flicker. The stove's fire is a third light, 'fire'. Each station is a picture per level, laid over the empty room.
 
     bash art/blender.sh art/ui/hideout.py            all
     bash art/blender.sh art/ui/hideout.py radio      one station again
@@ -17,11 +17,12 @@ from clutter import *  # noqa: E402,F401,F403
 W, H = 2560, 1440                               # 16:9. Phones crop it to the middle band, never the sides
 BACK, SIDE, TOP, FRONT = 2.0, 3.3, 2.55, -5.2
 WIN = (-1.62, -0.22, 1.04, 2.14)                 # window opening x0, x1, z0, z1
+GLOW = (0, .06, .62, 1)                          # how far the stove's fire reaches
 CAM, LOOK, WIDTH = (0.0, -4.7, 1.58), (0.0, 2.0, 1.25), 7.75
 LAMP = (.02, .5, 1.62)
 
 # Where each station changes the picture, in 0..1 of the picture (x0, y0, x1, y1), y down. Generous: finish.py trims.
-AREA = {'stove': (.0, .10, .34, 1), 'bench': (.18, .22, .52, .84), 'radio': (.48, .13, .72, .57),
+AREA = {'stove': (.0, .10, .262, .84), 'bench': (.15, .22, .52, .84), 'radio': (.48, .13, .72, .57),
         'strongbox': (.48, .48, .74, .86), 'shelves': (.65, .10, 1, .88)}
 
 
@@ -85,7 +86,7 @@ def room():
     for z in (.35, 1.65):
         model.box((.03, .93, .08), m('iron'), (SIDE - .055, .54, z), bevel=.006)
     ball(.028, m('brass'), (SIDE - .08, .2, 1.02))
-    for y, c, h in ((1.32, 'cloth', 1.05), (1.62, 'red', .85)):
+    for y, c, h in ((1.32, 'cloth', 1.05), (1.62, 'sack', .85)):
         rag((SIDE - .05, y, 1.85), .42, h, c, int(y * 10), 'left')
         bar((SIDE, y, 1.87), (SIDE - .1, y, 1.9), .012, m('brass'))
     model.drape((2.3, 1.15), lambda x, y: x * 0, mats.wool(color='oxide', rib=.05), .012, 3, at=(.05, .1, .012), rot=3, seed=4)
@@ -99,7 +100,7 @@ def room():
 def grate(x, y, z, w, h, bars, watts, glow):
     for i in range(bars):
         panel(w / bars * .6, h, .006, emission('grate', hexc('#FF8A3C'), glow), (x + (i - (bars - 1) / 2) * w / bars, y, z))
-    light('POINT', (x, y - .24, z), watts, hexc('#FF8A3C'), .07)
+    light('POINT', (x, y - .24, z), watts, hexc('#FF8A3C'), .07, group='fire')
 
 
 def flue(x, y, z, r=.065):
@@ -119,17 +120,17 @@ def stove(level):
         return
     if level == 1:                                          # a pot-bellied stove
         model.lathe([(0, .16), (.15, .16), (.17, .19), (.15, .23), (.2, .32), (.23, .42), (.22, .53), (.16, .63), (.15, .66),
-                     (.19, .68), (.19, .71), (0, .72)], m('iron'), (x, y, .07))
+                     (.19, .68), (.19, .71), (0, .72)], m('blackiron'), (x, y, .07))
         for a in np.radians((45, 135, 225, 315)):
             c, s = math.cos(a), math.sin(a)
             model.tube([(x + c * .14, y + s * .14, .25), (x + c * .2, y + s * .2, .16), (x + c * .2, y + s * .2, .07)], .018, m('iron'))
-        panel(.17, .13, .02, m('iron'), (x, y - .2, .42))
+        panel(.17, .13, .02, m('blackiron'), (x, y - .2, .42))
         grate(x, y - .222, .447, .145, .075, 4, 7, 7)
         flue(x, y + .02, .78)
         kettle((x - .02, y - .06, .79))
         sack((x + .43, y + .1, 0), (.26, .2, .3), 5)
         return
-    wide, tall, body = (.72, .78, 'iron') if level == 2 else (1.0, .84, 'enamel')
+    wide, tall, body = (.72, .78, 'blackiron') if level == 2 else (1.0, .84, 'enamel')
     x = -2.47
     model.box((wide, .5, tall - .12), m(body), (x, y + .08, .12), bevel=.02)
     model.box((wide + .05, .56, .045), m('iron'), (x, y + .07, tall - .02), bevel=.012)
@@ -137,7 +138,7 @@ def stove(level):
         for sy in (-.12, .28):
             model.box((.05, .05, .08), m('iron'), (x + sx * (wide / 2 - .05), y + sy, .06), bevel=.01)
     fx = x - wide * .24                                     # fire door on the left, oven on the right
-    panel(wide * .36, .22, .025, m('iron'), (fx, y - .17, .47))
+    panel(wide * .36, .22, .025, m('blackiron'), (fx, y - .17, .47))
     grate(fx, y - .197, .515, .18, .13, 6, 11 + 4 * level, 8)
     panel(wide * .42, .4, .025, m(body), (x + wide * .23, y - .17, .22))
     panel(wide * .36, .2, .02, m(body), (fx, y - .17, .2))
@@ -413,9 +414,15 @@ def main(argv):
     for n in argv or STATIONS:
         for lv in (1, 2, 3):
             both(f'{n}{lv}', {f'{k}0' for k in STATIONS if k != n} | {f'{n}{lv}'}, AREA[n])
+            if n == 'stove':                                # by the bench people have most of the time, so shadows fall right
+                show({f'stove{lv}', 'bench2', 'radio1', 'strongbox1', 'shelves1'})
+                world()
+                for w in ('lamp', 'fire'):
+                    lights_on(w)
+                    shot(f'hideout/fire{lv}_{w}', GLOW)
     win = project((x0, BACK + .2, z1)) + project((x1, BACK + .2, z0))
     (RAW / 'hideout/meta.json').write_text(json.dumps({
-        'area': AREA, 'anchor': {k: project(v) for k, v in ANCHOR.items()}, 'lamp': project((*LAMP[:2], LAMP[2] + .15)), 'window': win}))
+        'area': AREA, 'glow': GLOW, 'anchor': {k: project(v) for k, v in ANCHOR.items()}, 'lamp': project((*LAMP[:2], LAMP[2] + .15)), 'window': win}))
 
 
 main(sys.argv[sys.argv.index('--') + 1:])

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same lamp as a stencil, for themed icons. Everything sits inside the 66 dp safe circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- bail -->
+    <path android:strokeColor="#FFF" android:strokeWidth="2.6" android:pathData="M41,46 C41,20 67,20 67,46" />
+    <!-- cap -->
+    <path android:fillColor="#FFF" android:pathData="M49,31.5h10v3.4h-10z M46,36.6h16l3,5h-22z" />
+    <!-- globe, open for the flame -->
+    <path android:fillColor="#FFF" android:fillType="evenOdd"
+        android:pathData="M45,43.4h18c4.4,5 4.4,11.4 1.6,15.8h-21.2c-2.8,-4.4 -2.8,-10.8 1.6,-15.8z M54,45.4c4.6,4.6 4.6,8.2 2.8,11.4h-5.6c-1.8,-3.2 -1.8,-6.8 2.8,-11.4z" />
+    <!-- waterline, then the drowned half in broken bars -->
+    <path android:strokeColor="#FFF" android:strokeWidth="3"
+        android:pathData="M27,63.4c4.5,-2.6 9,-2.6 13.5,0s9,2.6 13.5,0s9,-2.6 13.5,0s9,2.6 13.5,0" />
+    <path android:fillColor="#FFF" android:pathData="M41,69h11v3h-11z M54.5,69h13v3h-13z M44.5,74.2h19v2.8h-19z M49,79.2h10v2.6h-10z" />
+</vector>

@@ -1,7 +1,7 @@
 """Small things people keep: used by the hideout and the traders' places of work."""
 from stage import *  # noqa: F401,F403
 
-PAL.update(darkwood=shade(PAL['plank'], .45), linen=shade(PAL['chalk'], .62), wet_oilskin=shade(PAL['oilskin'], .5))
+PAL.update(darkwood=shade(PAL['plank'], .45), linen=shade(PAL['chalk'], .62), wet_oilskin=shade(PAL['oilskin'], .5), dusk=shade(PAL['tarmac'], .55))
 _made = {}
 
 
@@ -12,6 +12,7 @@ def paper_mat(color='#D2C8AA'):
 
 RECIPES = {
     'iron': lambda: mats.painted_steel(color='soot', rust=0.3, wear=0.5, edge=0.012),
+    'blackiron': lambda: mats.painted_steel(color='soot', rust=0.05, wear=0.35, edge=0.012),
     'steel': lambda: mats.painted_steel(color='steel', rust=0.25, wear=0.5, edge=0.01),
     'galv': lambda: mats.galvanised(wear=0.3, edge=0.01),
     'bottle': lambda: mats.painted_steel(color='bottle', rust=0.18, wear=0.6, edge=0.012),

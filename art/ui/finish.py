@@ -87,7 +87,7 @@ def layer(img, mask, path, quality=84):
 def title():
     far, hall, front = (grade(bloom(load(f'title/{n}')[..., :3], .07), 1.0, .92) for n in ('far', 'hall', 'front'))
     save(far, OUT / 'title_far.webp', 84)
-    at = {'hall': layer(hall, changed(hall, far), OUT / 'title_hall.webp'), 'front': layer(front, changed(front, hall), OUT / 'title_front.webp', 86)}
+    at = {'hall': layer(hall, changed(hall, far), OUT / 'title_hall.webp'), 'front': layer(front, changed(front, hall, .02, .05, 1.6), OUT / 'title_front.webp', 86)}
     # mist: long soft banks that repeat sideways, white with alpha so the app can tint it
     w, h = 1024, 224
     rng = np.random.default_rng(7)
@@ -126,9 +126,20 @@ def windows():
 
 
 @target
+def traders():
+    for n in ('gravik', 'mira', 'broker'):
+        c = load(f'traders/{n}')[..., :3]
+        if n == 'broker':                                                       # his wall falls away into the dark, he does not
+            y, x = np.mgrid[0:c.shape[0], 0:c.shape[1]] / np.array(c.shape[:2])[:, None, None]
+            c = c * (.16 + .84 * np.clip((y - .02) / .5, 0, 1) ** 1.3)[..., None]
+        im = grade(bloom(c), 1.1, .9)
+        save(im, OUT / f'trader_{n}.webp', 86)
+
+
+@target
 def hideout():
     """room.webp, <station><level>.webp by lamp light, and the same names with _w: what the window adds (draw with
-    BlendMode.Plus, tinted by the mood). The panes are holes. hideout.json says where everything goes."""
+    BlendMode.Plus, tinted by the mood). fire<level>.webp is the stove's light, also added. The panes are holes. hideout.json says where everything goes."""
     meta = json.loads((RAW / 'hideout/meta.json').read_text())
 
     def lit(name, k=None):
@@ -142,6 +153,14 @@ def hideout():
     save(np.dstack([lamp, alpha]), OUT / 'hideout/room.webp', 84)
     save(win * alpha[..., None], OUT / 'hideout/room_w.webp', 76)
     at = {}
+    x0, y0, x1, y1 = meta['glow']
+    for lv in (1, 2, 3):
+        a, b = load(f'hideout/fire{lv}_lamp')[..., :3], load(f'hideout/fire{lv}_fire')[..., :3]
+        f = np.clip(grade(bloom(a + b, k=h / 1080), 1.05, .88) - grade(bloom(a, k=h / 1080), 1.05, .88), 0, 1)
+        ph, pw = f.shape[:2]
+        f = f * np.clip(np.arange(pw)[::-1] / (pw * .2), 0, 1)[None, :, None] * np.clip(np.arange(ph) / 60, 0, 1)[:, None, None]
+        save(f, OUT / f'hideout/fire{lv}.webp', 76)
+        at[f'fire{lv}'] = [x0, y0, round(pw / w, 5), round(ph / h, 5)]
     for n, (x0, y0, x1, y1) in meta['area'].items():
         for lv in (1, 2, 3):
             l2, w2, a2 = lit(f'{n}{lv}', h / 1080)
@@ -161,6 +180,72 @@ def hideout():
     wx0, wy0, wx1, wy1 = meta['window']
     (OUT / 'hideout/hideout.json').write_text(json.dumps({
         'size': [w, h], 'window': [wx0, wy0, round(wx1 - wx0, 4), round(wy1 - wy0, 4)], 'lamp': meta['lamp'], 'anchor': meta['anchor'], 'at': at}, indent=1))
+
+
+@target
+def wordmark():
+    c = load('sign/wordmark')
+    a = c[..., 3:].clip(0, 1)
+    save(np.dstack([grade(c[..., :3] / np.maximum(a, 1e-3), 1.0, .92), a]), OUT / 'wordmark.webp', 88)
+
+
+@target
+def icon():
+    """Adaptive launcher icon, 108 dp at 4x. The background is the dark with a warm glow in it; the foreground is the lamp and
+    the water, so they never slide apart when a launcher moves the layers."""
+    n, up = 432, 2
+    N = n * up
+    y, x = np.mgrid[0:N, 0:N] / N
+    c = load('sign/lamp')
+    a = c[..., 3].clip(0, 1)
+    rgb = grade(bloom(c[..., :3] / np.maximum(a, 1e-3)[..., None], .05, 1.6), 1.15, 1.0)
+    lamp = Image.fromarray(np.round(np.dstack([rgb, a]) * 255).astype(np.uint8))
+    size = round(N * .80)                                                                       # the lamp fills the 66 dp safe circle
+    lamp = np.asarray(lamp.resize((size, size), Image.LANCZOS), np.float32) / 255
+    art = np.zeros((N, N, 4), np.float32)
+    ox, oy = (N - size) // 2, round(N * .09)
+    art[oy:oy + size, ox:ox + size] = lamp
+    level = .605 + .011 * np.sin(x * 2 * np.pi * 2.1 + .6)
+    under = np.clip((y - level) * N / 1.5, 0, 1)[..., None]
+    # below the line everything is bent a little, greener and darker
+    depth = np.clip((y - level) / (1 - level), 0, 1)
+    xs = np.clip(np.arange(N)[None] + np.round(2.5 * np.sin(y * 2 * np.pi * 13) * up).astype(int), 0, N - 1)
+    bent = art[np.arange(N)[:, None], xs]
+    water = np.array([0x27, 0x72, 0x62]) / 255
+    deep = np.array([0x0D, 0x33, 0x2E]) / 255
+    body = water * (1 - depth[..., None]) + deep * depth[..., None]
+    shine = np.exp(-((x - .5) / .16) ** 2) * np.exp(-depth * 2.6) * (.55 + .45 * np.sin(y * 2 * np.pi * 30 + 2 * np.sin(x * 40)))
+    body = body + shine[..., None] * np.array([1, .66, .3]) * .42
+    k = bent[..., 3:] * .62
+    low = body * (1 - k) + bent[..., :3] * np.array([.62, .84, .66]) * k
+    out = np.where(under > 0, low * under + art[..., :3] * (1 - under), art[..., :3])
+    alpha = np.maximum(art[..., 3:] * (1 - under), under)
+    line = np.exp(-(((y - level) * N - 2 * up) / (2.1 * up)) ** 2)[..., None]                    # the waterline itself, brightest by the lamp
+    glow = (.45 + .55 * np.exp(-((x - .5) / .22) ** 2))[..., None]
+    out = out * (1 - line * glow) + np.array([0xF4, 0xDF, 0xB4]) / 255 * line * glow
+    alpha = np.maximum(alpha, line * glow)
+    fg = np.dstack([out, alpha])
+    r = np.hypot(x - .5, y - .43)
+    halo = np.exp(-(r / .17) ** 2)[..., None] * .75 + np.exp(-(r / .33) ** 2)[..., None] * .20
+    bg = np.array([0x12, 0x2A, 0x2E]) / 255 * (1 - .35 * y[..., None]) + halo * np.array([1, .55, .2]) * .7
+    res = ROOT / 'app/src/main/res/mipmap-xxxhdpi'
+    small = lambda im: im.reshape(n, up, n, up, -1).mean((1, 3))
+    premul = small(np.dstack([fg[..., :3] * fg[..., 3:], fg[..., 3:]]))
+    fg = np.dstack([premul[..., :3] / np.maximum(premul[..., 3:], 1e-3), premul[..., 3:]])
+    bg = small(bg)
+    save(fg, res / 'ic_launcher_foreground.webp', 94)
+    save(bg, res / 'ic_launcher_background.webp', 92)
+    # what launchers make of it: circle, rounded square, then 48 dp and smaller at the size they are seen
+    flat = bg * (1 - fg[..., 3:]) + fg[..., :3] * fg[..., 3:]
+    view = Image.fromarray((flat[72:360, 72:360] * 255).clip(0, 255).astype(np.uint8))
+    sheet = Image.new('RGB', (1010, 320), (200, 204, 206))
+    yy, xx = np.mgrid[0:288, 0:288] - 143.5
+    for i, m in enumerate((np.hypot(xx, yy) < 144, (np.abs(xx / 144) ** 5 + np.abs(yy / 144) ** 5) < 1)):
+        m = Image.fromarray((m * 255).astype(np.uint8))
+        sheet.paste(view, (16 + i * 304, 16), m)
+        for k, px in enumerate((126, 72, 48)):                                                  # 48 dp on the phone, a settings row, a notification
+            sheet.paste(view.resize((px, px), Image.LANCZOS), (630 + k * 140, 16 + i * 150), m.resize((px, px), Image.LANCZOS))
+    sheet.save(RAW / 'icon.png')
 
 
 if __name__ == '__main__':

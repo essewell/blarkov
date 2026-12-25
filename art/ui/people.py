@@ -44,10 +44,11 @@ def sleeve(pts, radii, mat, seed=0, bunch=.09, per=16):
     bend = np.maximum(bend / (bend.max() + 1e-6), (s > .72) * .8)
     r = np.interp(s, np.linspace(0, 1, len(radii)), radii)
     rng = np.random.default_rng(seed)
-    ring = np.sin(s * rng.uniform(52, 62) + np.sin(s * 21 + seed) * 1.4)
+    ring = np.convolve(rng.normal(size=len(p) + 40), np.hanning(7), 'same')[20:-20]       # uneven, like cloth, not like a hose
+    ring = np.clip(ring / ring.std(), -1.8, 1.8) * .75
     r = r * (1 + bunch * (.25 + bend) * ring)
     ob = model.loft([tuple(q) for q in p], [(a, a * .93) for a in r], mat, sides=30)
-    return model.wrinkle(ob, .006, 11, seed) or ob
+    return model.wrinkle(ob, .012, 13, seed) or ob
 
 
 def hand(wrist, toward, up, mat, side=1, curl=.5, s=1.0, spread=.12, thumb=.6):
