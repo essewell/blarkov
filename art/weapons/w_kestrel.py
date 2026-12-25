@@ -12,11 +12,15 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kit as K  # noqa: E402
 from lib import model  # noqa: E402
+from lib.mats import PAL  # noqa: E402
+from lib.nodes import hexc  # noqa: E402
+
+PAL.setdefault('gun_chalk', hexc('#B3B7AF'))
 
 
 def build():
     metal, dark, trim = K.steel(2), K.dark(), K.brass()
-    pale = K.paint('gun_pewter', 7)
+    pale = K.paint('gun_chalk', 7)
     ob = []
     # girder: a dark core under a wide top plate, pale chords down the sides. The ringed holes are in the plate, because
     # that is the face the player sees
@@ -26,11 +30,11 @@ def build():
     post = (x1 - x0) / n
     for s in (1, -1):
         ob.append(model.box((x1 - x0, 0.007, 0.060), pale, at=(mid, s * 0.034, 0.004), bevel=0.0025))
-    ob.append(model.box((x1 - x0, 0.075, 0.010), pale, at=(mid, 0, 0.068), bevel=0.004))             # top plate, z 0.063 to 0.073
+    ob.append(model.box((x1 - x0, 0.090, 0.010), pale, at=(mid, 0, 0.068), bevel=0.004))             # top plate, z 0.063 to 0.073
     for k in range(n):
         cx = x0 + post * (k + 0.5)
-        ob.append(model.lathe([(0.0158, 0), (0.0158, 0.0004), (0.0200, 0.0016), (0.0200, 0.0046), (0.0158, 0.0046)], trim, at=(cx, -0.0175, 0.0775), segments=28))
-        ob.append(model.cylinder(0.0160, 0.0014, dark, at=(cx, -0.0175, 0.0778), bevel=0.0003, segments=28))
+        ob.append(model.lathe([(0.0195, 0), (0.0195, 0.0004), (0.0245, 0.0016), (0.0245, 0.0046), (0.0195, 0.0046)], trim, at=(cx, -0.0175, 0.0775), segments=28))
+        ob.append(model.cylinder(0.0198, 0.0014, dark, at=(cx, -0.0175, 0.0778), bevel=0.0003, segments=28))
     # the rail: a ruler on the left edge, with a dark tick every 24 mm and a long one every fifth
     ob.append(model.box((0.520, 0.030, 0.008), pale, at=(0.160, 0.0225, 0.078), bevel=0.0025))
     for i in range(22):
@@ -39,15 +43,15 @@ def build():
     ob.append(model.lathe([(0.0125, 0), (0.0125, 0.020), (0.0085, 0.020), (0.0085, 0)], trim, at=(-0.060, -0.012, 0.078), segments=24))   # rear sight ring
     ob.append(model.box((0.010, 0.012, 0.018), trim, at=(0.420, -0.012, 0.078), bevel=0.002))       # front post
     # thin barrel in a slim sleeve, clamped, with a forked muzzle
-    ob.append(K.bar(0.285, 0.440, 0, 0.044, 0.0165, dark))
-    ob.append(K.bar(0.435, 0.620, 0, 0.044, 0.0085, metal))
+    ob.append(K.bar(0.285, 0.440, 0, 0.044, 0.021, dark))
+    ob.append(K.bar(0.435, 0.620, 0, 0.044, 0.0135, metal))
     for x in (0.300, 0.420):
-        ob.append(K.bar(x, x + 0.016, 0, 0.044, 0.0195, trim))
-    ob.append(K.bar(0.585, 0.640, 0, 0.044, 0.0135, dark))
+        ob.append(K.bar(x, x + 0.016, 0, 0.044, 0.0245, trim))
+    ob.append(K.bar(0.585, 0.640, 0, 0.044, 0.0175, dark))
     ob += [model.box((0.034, 0.0045, 0.030), metal, at=(0.612, s * 0.0135, 0.030), bevel=0.0012) for s in (1, -1)]
     # open frame stock: two diverging rails and a crossbar, so you can see the ground through it
     for s in (1, -1):
-        ob.append(model.box((0.212, 0.011, 0.034), pale, at=(-0.208, s * 0.0350, 0.026), rot=(0, 0, -s * 5.5), bevel=0.004))
+        ob.append(model.box((0.212, 0.018, 0.034), pale, at=(-0.208, s * 0.0350, 0.026), rot=(0, 0, -s * 5.5), bevel=0.004))
     ob.append(model.box((0.012, 0.012, 0.012), trim, at=(-0.215, 0.0, 0.0), bevel=0.001))
     ob.append(model.box((0.014, 0.112, 0.046), trim, at=(-0.318, 0, 0.012), bevel=0.004))
     ob.append(model.box((0.012, 0.085, 0.020), metal, at=(-0.215, 0, 0.040), bevel=0.003))
@@ -59,7 +63,7 @@ def build():
 
 def mag():
     """A small drum on a short neck: it sits canted under the frame."""
-    rr = 0.056
+    rr = 0.066
     ob = [K.swept(np.array([[0, 0, 0], [0, 0.030, 0], [0, 0.060, 0]]), 0.034, 0.030, K.brass(5))]
     drum = model.lathe([(0, -0.019), (rr - 0.006, -0.019), (rr, -0.0135), (rr, 0.0135), (rr - 0.006, 0.019), (0, 0.019)], K.pale(1), at=(0, 0.060 + rr - 0.008, 0), segments=40)
     ob.append(drum)

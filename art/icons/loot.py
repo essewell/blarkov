@@ -51,11 +51,23 @@ def _round(x, y, ang, length, d, bullet_len, case_mat, tip_mat, rim=False, shell
     model.group(parts, at=(x, y, z + r), rot=(0, 90, ang))     # lathe axis z -> x, then spin about z
 
 
-def _rounds(length, d, bullet_len, case_mat, tip_mat, rim=False, shell=False, ring_mat=None):
+def _rounds(length, d, bullet_len, case_mat, tip_mat, rim=False, shell=False, ring_mat=None, layout='stagger'):
+    """Every calibre lies its own way, so that two stacks differ by shape before they differ by colour: 9 mm loose and tumbled, 5.45 in a fan,
+    5.56 in a clip, 7.62 two fat ones, 7.62R one large rimmed round. Shells (12 gauge) keep the staggered four."""
     g = d * 1.25
-    # four lying side by side but not true, bases staggered, so the tips and the colour rings can be told apart
-    for dx, dy, a, z in ((-0.1, -g * 1.7, 11, 0.0), (0.12, -g * 0.55, -5, 0.0), (-0.08, g * 0.6, 7, 0.0), (0.1, g * 1.75, -13, 0.0)):
-        _round(dx * length - length / 2, dy, a, length, d, bullet_len, case_mat, tip_mat, rim, shell, z, ring_mat)
+    hx = -length / 2
+    lay = {
+        'stagger': [(dx * length + hx, dy, a) for dx, dy, a in ((-0.1, -g * 1.7, 11), (0.12, -g * 0.55, -5), (-0.08, g * 0.6, 7), (0.1, g * 1.75, -13))],
+        'loose': [(hx - 0.004, -0.021, 31), (hx + 0.006, -0.002, -22), (hx - 0.008, 0.013, 84), (hx + 0.004, 0.027, -48)],
+        'fan': [(hx - 0.010, y, a) for y, a in ((-0.010, -28), (-0.0035, -10), (0.0035, 8), (0.010, 26))],
+        'clip': [(hx, y * g * 1.12, 0.0) for y in (-1, 0, 1)],
+        'pair': [(hx, y, a) for y, a in ((-d * 0.62, 3), (d * 0.62, -3))],
+        'one': [(hx, 0.0, 12)],
+    }[layout]
+    for x, y, a in lay:
+        _round(x, y, a, length, d, bullet_len, case_mat, tip_mat, rim, shell, 0.0, ring_mat)
+    if layout == 'clip':
+        poly(rect(hx + length * 0.22, -g * 1.9, hx + length * 0.22 + 0.007, g * 1.9), _steel(), d * 0.9, d + 0.0045, 0.0012)           # the stripper clip across the cases
 
 
 def _brass(): return BRASS(wear=0.3, grime=0.35)
@@ -73,14 +85,14 @@ def _band(color):
     return mats.enamel(color=color, wear=0.1, edge=0.0005)
 
 
-def a_9_fmj(): _rounds(0.029, 0.0099, 0.0115, _brass(), _tip('fmj'), ring_mat=_band('chalk'))
-def a_9_ap(): _rounds(0.029, 0.0099, 0.0115, _brass(), _tip('ap'), ring_mat=_band('oxide'))
-def a_545_fmj(): _rounds(0.056, 0.0105, 0.026, _steel(), _tip('fmj'), ring_mat=_band('bottle'))
-def a_545_ap(): _rounds(0.056, 0.0105, 0.026, _steel(), _tip('ap'), ring_mat=_band('oxide'))
-def a_556_fmj(): _rounds(0.057, 0.0095, 0.025, _brass(), _tip('fmj'), ring_mat=_band('sedge'))
-def a_556_ap(): _rounds(0.057, 0.0095, 0.025, _brass(), _tip('ap'), ring_mat=_band('oxide'))
-def a_762_fmj(): _rounds(0.056, 0.0113, 0.026, _steel(), _tip('fmj'), ring_mat=_band('plank'))
-def a_762r(): _rounds(0.077, 0.0125, 0.03, _brass(), _tip('ap'), rim=True, ring_mat=_band('chalk'))
+def a_9_fmj(): _rounds(0.029, 0.0099, 0.0115, _brass(), _tip('fmj'), ring_mat=_band('chalk'), layout='loose')
+def a_9_ap(): _rounds(0.029, 0.0099, 0.0115, _brass(), _tip('ap'), ring_mat=_band('oxide'), layout='loose')
+def a_545_fmj(): _rounds(0.056, 0.0105, 0.026, _steel(), _tip('fmj'), ring_mat=_band('bottle'), layout='fan')
+def a_545_ap(): _rounds(0.056, 0.0105, 0.026, _steel(), _tip('ap'), ring_mat=_band('oxide'), layout='fan')
+def a_556_fmj(): _rounds(0.057, 0.0095, 0.025, _brass(), _tip('fmj'), ring_mat=_band('sedge'), layout='clip')
+def a_556_ap(): _rounds(0.057, 0.0095, 0.025, _brass(), _tip('ap'), ring_mat=_band('oxide'), layout='clip')
+def a_762_fmj(): _rounds(0.056, 0.0113, 0.026, _steel(), _tip('fmj'), ring_mat=_band('plank'), layout='pair')
+def a_762r(): _rounds(0.077, 0.0125, 0.03, _brass(), _tip('ap'), rim=True, ring_mat=_band('chalk'), layout='one')
 def a_12_buck(): _rounds(0.07, 0.0205, 0.0, mats.painted_steel(color='oxide', rust=0.0, wear=0.1, edge=0.002), _tip('r'), shell=True)
 def a_12_slug(): _rounds(0.07, 0.0205, 0.0, mats.painted_steel(color='bottle', rust=0.0, wear=0.1, edge=0.002), _tip('fmj'), shell=True)
 
@@ -140,8 +152,12 @@ def f_water():
 
 
 def v_battery():
-    case = mats.painted_steel(color='soot', rust=0.3, wear=0.4, edge=0.006)
+    case = mats.painted_steel(color='steel', rust=0.2, wear=0.4, edge=0.006)
     model.box((0.24, 0.17, 0.17), case, (0, 0, 0), bevel=0.012)
+    for k in range(6):                                                                       # cell ribs down the front, and a label between them
+        model.box((0.010, 0.008, 0.15), mats.painted_steel(color='soot', rust=0.1, wear=0.3, edge=0.003), (-0.1 + k * 0.04, -0.0855, 0.01), bevel=0.003)
+    model.box((0.11, 0.004, 0.07), mats.canvas(color='chalk', wear=0.35, grime=0.3, edge=0.002), (0.0, -0.092, 0.06), bevel=0.001)
+    model.box((0.11, 0.0045, 0.018), mats.canvas(color='oxide', wear=0.3, edge=0.002), (0.0, -0.0925, 0.13), bevel=0.001)
     bar(-0.1, -0.06, 0.1, 0.0, mats.canvas(color='oxide', wear=0.3, edge=0.003), 0.17, 0.174, 0.001)
     bar(-0.095, -0.012, -0.03, 0.01, mats.canvas(color='chalk', wear=0.3, edge=0.003), 0.172, 0.176, 0.001)
     for sx, m in ((-1, mats.rubber(color='oxide', wear=0.1)), (1, mats.rubber(color='soot', wear=0.1))):
@@ -362,20 +378,20 @@ def v_eelskins():
     """A rolled bundle of eel skins: glossy, olive grey, tied with two turns of cord, ragged at the ends."""
     sheen = tuple(a * 0.55 + b * 0.45 for a, b in zip(PAL['sedge'], PAL['brass']))                                # bronze green
     skin = mats.custom('eelskin', lambda g: mats.Surf(g.mix(g.mix(shade(PAL['silt'], 0.62), shade(PAL['eel'], 1.6), g.noise(g.p * (6, 40, 40), 1.0, 3)), sheen,
-                                                             g.noise(g.p * (3, 18, 18), 1.0, 2)), g.noise(g.p, 90, 2) * 0.0008, 0.36), wear=0.1, grime=0.35, space='object')
+                                                             g.noise(g.p * (3, 18, 18), 1.0, 2)), g.noise(g.p, 90, 2) * 0.0008, 0.78), wear=0.1, grime=0.2, space='object')
     belly = mats.custom('eelbelly', lambda g: mats.Surf(g.mix(shade(PAL['pewter'], 0.7), shade(PAL['silt'], 0.9), g.noise(g.p, 20, 3)), 0.0, 0.5),
                         grime=0.5, space='object')
     cord = mats.rope(color='chalk', wear=0.1, grime=0.25)
     for k, (dy, dz, r) in enumerate(((-0.026, 0.0, 0.03), (0.026, 0.0, 0.03), (0.0, 0.03, 0.032), (0.0, -0.002, 0.026))):
-        path = [(-0.1, dy * 1.1, 0.04 + dz), (-0.03, dy, 0.042 + dz), (0.05, dy * 0.95, 0.04 + dz), (0.105, dy * 1.3, 0.036 + dz)]
+        path = [(-0.15, dy * 0.5, 0.034 + dz), (-0.05, dy, 0.042 + dz), (0.05, dy * 0.95, 0.04 + dz), (0.115, dy * 1.3, 0.036 + dz)]
         p = model.smooth_path(path, 6)
-        model.loft(p, _taper(p, [r * 0.8, r, r, r * 0.9]), skin if k != 3 else belly, 14)
+        model.loft(p, _taper(p, [r * 0.7, r, r * 1.1, r]), skin if k != 3 else belly, 14)             # the head ends taper to a point
     for x in (-0.055, 0.045):
         loop = [(x + 0.0035 * math.sin(a * 0.5), 0.062 * math.cos(a), 0.04 + 0.066 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 22, endpoint=False)]
         ring(loop, 0.0064, cord, closed=True, sides=8)
     model.tube([(0.045, -0.065, 0.045), (0.06, -0.09, 0.02), (0.085, -0.095, 0.006), (0.11, -0.085, 0.006)], 0.006, cord, per=6)
-    for sy, ex, w in ((1, 0.15, 0.7), (-1, 0.14, 0.6), (0.0, 0.18, 0.5)):                                       # tails of skin, tapering out of one end
-        p = model.smooth_path([(0.09, 0.02 * sy, 0.045), (ex - 0.0, 0.055 * sy, 0.022), (ex + 0.05, 0.085 * sy, 0.006)], 8)
+    for sy, ex, w in ((2.6, 0.15, 0.9), (1.0, 0.2, 0.8), (-0.6, 0.17, 0.85), (-2.2, 0.14, 0.9)):                                       # tails of skin, tapering out of one end
+        p = model.smooth_path([(0.10, 0.010 * sy, 0.045), (ex - 0.0, 0.035 * sy, 0.022), (ex + 0.06, 0.075 * sy + 0.02 * (sy > 0) - 0.01 * (sy < 0), 0.006)], 8)
         model.loft(p, _taper(p, [(0.012 * w + 0.004, 0.026 * w), (0.009 * w, 0.022 * w), (0.0015, 0.004)]), skin, 10)
 
 

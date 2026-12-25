@@ -46,7 +46,9 @@ What changed, in one line each:
 - `Spawner`: bots' carried items use the same tables as boxes (before, Runners carried Recorders and Cards); Runner vests and helmets are mostly light; Runner extras come from jackets, desks, loose and duffle; Runner medkit 50%; Runner money 1-4k; fewer, plainer boxes (`LOOT_BOX_SHARE` 0.5, `LOOT_MONEY_SCALE` 0.15); Ledger and Barometer weights down.
 - `Spawner.spawnRunners`: Runners start at least `Tuning.RUNNER_SPAWN_MIN_TILES` (55) from the player. `Forecast.roll`: with the Lockkeeper out the player lands at least `Tuning.KEEPER_SPAWN_MIN_TILES` (45) from the Pump House. Together these moved deaths from the first two minutes into the middle of the raid.
 
-## What the report says (last run, 300 raids per kit)
+- `Brain`: bots no longer push at wall corners beside their cover, go back behind it after leaning out (before, they sat down where they stood, in the open), and come round something that stops their bullets. That made them much deadlier (starter survival 51% to 36%), so their aim is wider: Wader 19/8 to 28/11.5 degrees (first sight / settled), Runner 16/4.5 to 20/5.6. After it, 400 raids per kit: survival 50 / 57 / 75%, no stuck raid. First raid 70% of 133 (76% with the old bots in the same run).
+
+## What the report says (300 raids per kit, before the change to cover above)
 
 | | starter | middle | best |
 |---|---|---|---|

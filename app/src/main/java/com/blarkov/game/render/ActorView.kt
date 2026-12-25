@@ -112,7 +112,8 @@ class ActorView(val actor: Actor) {
         if (ringLeft > 0f) ringLeft -= dt
         if (raiseLeft > 0f) raiseLeft -= dt
         choosePose(w, sprinting, dt)
-        val kind = legsKind(a.crouch, sprinting, moving)
+        // Bent over a body or a bandage he is down on his haunches, not standing with a bent back.
+        val kind = if ((pose == Pose.LOOT || pose == Pose.HEAL) && moving < 0.4f) LegsSet.CROUCH_IDLE else legsKind(a.crouch, sprinting, moving)
         if (kind != legs) { prevLegs = legs; legs = kind; legsFade.restart() }
         legsFade.step(dt)
         val p = w.player

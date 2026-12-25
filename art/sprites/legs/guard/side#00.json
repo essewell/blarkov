@@ -1,0 +1,12 @@
+{
+ "name": "legs/guard/side#00",
+ "w": 75,
+ "h": 73,
+ "px": 25.0,
+ "py": 38.0,
+ "ppt": 128,
+ "height": 1.05,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

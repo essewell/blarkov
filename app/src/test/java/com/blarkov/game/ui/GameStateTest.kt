@@ -42,6 +42,17 @@ class GameStateTest {
         assertEquals(false, g.profile.hints)
     }
 
+    @Test fun theSlipSaysWhatIsTrueOfTheSave() {
+        fun line(vararg on: String): String {
+            val prefs = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SharedPreferences::class.java)) { _, m, a -> if (m.name == "getBoolean") a[0] in on else null } as SharedPreferences
+            return GameState(Profile.fresh(), GameMap(4, 4), persist = true, prefs = prefs, saveProfile = {}).cutShortLine()
+        }
+        assertTrue(line("ui_cut_short").endsWith("is lost."))
+        assertTrue(line("ui_cut_short", "ui_cut_returned").contains("Gravik"))
+        // Killed in the background during the first raid: the raid does not count, so Gravik has nothing to do with it.
+        assertTrue(line("ui_cut_short", "ui_cut_returned", "ui_cut_kept").contains("What you took in is back"))
+    }
+
     @Test fun theChartInARaidRollsNothingNew() {
         val g = game()
         g.profile.forecast = null
