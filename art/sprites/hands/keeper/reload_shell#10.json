@@ -1,0 +1,12 @@
+{
+ "name": "hands/keeper/reload_shell#10",
+ "w": 37,
+ "h": 49,
+ "px": -14.0,
+ "py": 14.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": true
+}
