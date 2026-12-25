@@ -80,6 +80,7 @@ class Reverb(private val sr: Int) {
             // pre-delay
             pre[prePos] = input[s]
             var rp = prePos - preLen; if (rp < 0) rp += pre.size
+            if (rp >= pre.size) rp -= pre.size   // a tiny negative offset rounds up to exactly the size in float
             val ri = rp.toInt(); val rf = rp - ri
             val x0 = pre[ri]; val x1 = pre[if (ri + 1 >= pre.size) 0 else ri + 1]
             var x = x0 + (x1 - x0) * rf
@@ -92,6 +93,7 @@ class Reverb(private val sr: Int) {
             for (i in 0 until n) {
                 val line = lines[i]
                 var r = pos[i] - len[i]; if (r < 0) r += maxLen
+                if (r >= maxLen) r -= maxLen   // same rounding: pos - len just below zero plus maxLen is maxLen in float
                 val ii = r.toInt(); val f = r - ii
                 val a = line[ii]; val b = line[if (ii + 1 >= maxLen) 0 else ii + 1]
                 val o = a + (b - a) * f

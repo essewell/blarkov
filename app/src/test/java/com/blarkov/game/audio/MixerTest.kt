@@ -257,6 +257,17 @@ class ReverbTest {
         }
     }
 
+    @Test fun changingPlacesAllTheTimeNeverReadsOutsideTheDelayLines() {
+        // a device crash: pos - len a hair under zero plus the line length rounded up to the length itself
+        val r = Reverb(SR); val rnd = java.util.Random(7)
+        val inp = FloatArray(Mixer.BLOCK) { rnd.nextFloat() - 0.5f }; val l = FloatArray(Mixer.BLOCK); val rr = FloatArray(Mixer.BLOCK)
+        for (b in 0 until 6000) {
+            if (b % 3 == 0) r.setPreset(ReverbPreset.ALL[rnd.nextInt(ReverbPreset.ALL.size)], rnd.nextFloat() * 0.05f)
+            r.process(inp, Mixer.BLOCK, l, rr)
+        }
+        assertTrue(l.all { it.isFinite() })
+    }
+
     @Test fun longerPresetsRingLonger() {
         fun tail(p: ReverbPreset): Int { val r = Reverb(SR); r.setPreset(p, 0f); val e = burst(r, 700); val peak = e.max(); return e.indexOfLast { it > peak * 0.001f } }
         assertTrue(tail(ReverbPreset.TIN) > tail(ReverbPreset.TIMBER))
