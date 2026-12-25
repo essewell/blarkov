@@ -446,6 +446,7 @@ private fun ItemSlip(st: ItemStack, src: Src, inventoryOnly: Boolean, loot: Loot
             when (src) {
                 Src.Container, Src.Body -> add { m -> EnamelButton("Take", { act(Cmd.Take(st)) }, m, primary = true, glyph = "take") }
                 is Src.Mine -> {
+                    if (st.def.ammo != null) add { m -> EnamelButton("Load", { act(Cmd.Use(st)) }, m, primary = true, glyph = "reload") }
                     if (st.def.med != null) add { m -> EnamelButton("Use", { act(Cmd.Use(st)) }, m, primary = true, glyph = "use") }
                     if (mine != null && st.w != st.h && home != null && at != null) add { m -> EnamelButton("Turn", { act(Cmd.Place(st, home.name, at.x, at.y, !st.rotated)) }, m, texture = Tex.Steel, glyph = "turn") }
                     if (inLockbox) add { m -> EnamelButton("Take out of the lockbox", { act(Cmd.Secure(st)) }, m, texture = Tex.Steel, glyph = "lockbox") }

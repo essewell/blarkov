@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.blarkov.game.core.Catalog
+import com.blarkov.game.core.ExtractKind
 import com.blarkov.game.core.ItemStack
 import com.blarkov.game.core.Objective
 import com.blarkov.game.core.Slot
@@ -161,6 +163,10 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
                     Column(Modifier.fillMaxSize().edgeFade(paperScroll).verticalScroll(paperScroll)) {
                         Text("Tide table", style = Paper.Title)
                         for (r in DeployInfo.tideRows(p, game.map, forecast)) TideRowView(r)
+                        // Money from the balance has to be in the bag to pay with it out there. What is not spent goes back.
+                        game.map.extracts.firstOrNull { it.kind == ExtractKind.PAID && p.roubles >= it.cost && e.carryGrids(true).sumOf { g -> g.count(Catalog.MONEY) } < it.cost }?.let { x ->
+                            EnamelButton("Take ${Words.marks(x.cost)} for the Punt", { if (p.takeCash(x.cost)) game.changed() else notices.say(StashOps.NO_ROOM_ON_YOU) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), glyph = "marks")
+                        }
                         if (narrow) tasks()
                     }
                 }

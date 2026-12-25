@@ -47,7 +47,10 @@ class AudioEngine private constructor(context: Context) : AudioOut {
     @Volatile private var foreground = false
     @Volatile private var focusOk = true
     @Volatile private var closed = false
-    private var focus: AudioFocusRequest? = null
+    /** One request for the life of the app: a second one with its own listener would take focus from the first, and the game would interrupt itself. */
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+        .setWillPauseWhenDucked(false).setOnAudioFocusChangeListener { onFocusChange(it) }.build()
     private var noisyRegistered = false
     private var ducked = false
 
@@ -138,13 +141,10 @@ class AudioEngine private constructor(context: Context) : AudioOut {
     }
 
     private fun requestFocus() {
-        val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).setAudioAttributes(attrs).setWillPauseWhenDucked(false)
-            .setOnAudioFocusChangeListener { change -> onFocusChange(change) }.build()
-        focus = req
-        if (audioManager.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) Log.i(TAG, "audio focus refused, playing anyway")
+        if (audioManager.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_FAILED) Log.i(TAG, "audio focus refused, playing anyway")
         // an immediate grant never calls the listener, and abandoning focus on the way to the background never sends GAIN
         focusOk = true; setDucked(false)
+        lock.withLock { wake.signalAll() }
     }
 
     internal fun onFocusChange(change: Int) {
@@ -162,7 +162,7 @@ class AudioEngine private constructor(context: Context) : AudioOut {
     /** After a permanent loss nothing tells us when the other player is done, so the game asks again when the player comes back to it. */
     fun retakeFocus() { if (foreground && !focusOk) requestFocus() }
 
-    private fun abandonFocus() { focus?.let { audioManager.abandonAudioFocusRequest(it) }; focus = null }
+    private fun abandonFocus() { audioManager.abandonAudioFocusRequest(focus) }
 
     private fun setDucked(on: Boolean) { ducked = on; mixer.masterGain(if (on) MASTER * 0.3f else MASTER) }
 

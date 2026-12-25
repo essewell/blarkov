@@ -19,7 +19,7 @@ object Spawner {
         ContainerKind.DUFFLE to table(e(Catalog.CANNED, 3f), e(Catalog.WATER, 3f), e(Catalog.CIGS, 2f), e(Catalog.WIRES, 2f), e(Catalog.MONEY, 2f, 2000, 12000),
             e(Catalog.A545_FMJ, 1.5f, 15, 40), e(Catalog.MEDKIT, 1f), e(Catalog.BAG_SLING, 0.5f), e(Catalog.RIG_CHEST, 0.6f), e(Catalog.CHAIN, 0.5f),
             e(Catalog.FLASK, 1.5f), e(Catalog.ROPE, 1f), e(Catalog.SPLINT, 0.4f), e(Catalog.EELSKINS, 0.6f), e(Catalog.LEDGER, 0.2f)),
-        ContainerKind.CRATE to table(e(Catalog.BOLTS, 3f), e(Catalog.WIRES, 2f), e(Catalog.FUEL, 1.2f), e(Catalog.BATTERY, 1f), e(Catalog.A545_FMJ, 2f, 20, 60),
+        ContainerKind.CRATE to table(e(Catalog.BOLTS, 3f), e(Catalog.WIRES, 2f), e(Catalog.FUEL, 3.5f), e(Catalog.BATTERY, 1f), e(Catalog.A545_FMJ, 2f, 20, 60),
             e(Catalog.A12_BUCK, 2f, 8, 20), e(Catalog.A762_FMJ, 1.5f, 20, 60), e(Catalog.CANNED, 1.5f), e(Catalog.HELM_CAP, 0.5f),
             e(Catalog.ROPE, 2f), e(Catalog.LAMP, 1.2f), e(Catalog.EELSKINS, 0.5f)),
         ContainerKind.WEAPON_BOX to table(e(Catalog.P9, 2f), e(Catalog.ROOK, 1.5f), e(Catalog.KORD, 1.2f), e(Catalog.VK74, 1f), e(Catalog.BOAR, 0.8f),
@@ -59,7 +59,7 @@ object Spawner {
 
     private fun tableFor(kind: ContainerKind, area: String?): List<Entry> {
         // Prices are fixed by docs/CONTENT.md, so how much loot there is comes from how rare the dear things are.
-        val base = (tables[kind] ?: return emptyList()).map { if (it.def.price >= Tuning.LOOT_DEAR_PRICE) Entry(it.def, it.weight * Tuning.LOOT_DEAR_WEIGHT, it.min, it.max) else it }
+        val base = (tables[kind] ?: return emptyList()).map { if (it.def.price >= Tuning.LOOT_DEAR_PRICE) Entry(it.def, it.weight * (Tuning.LOOT_STATION_WEIGHT[it.def] ?: Tuning.LOOT_DEAR_WEIGHT), it.min, it.max) else it }
         val extra = if (base.isEmpty()) null else area?.let { areaExtras[it] }
         return if (extra == null) base else base + extra
     }

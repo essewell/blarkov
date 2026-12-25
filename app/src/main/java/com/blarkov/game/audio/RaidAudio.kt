@@ -677,7 +677,8 @@ class RaidAudio(
         if (breathVoice != 0) out.stop(breathVoice, 0.5f)
         if (extractVoice != 0) out.stop(extractVoice, 0.2f)
         for (id in healVoices.values) out.stop(id, 0.2f)
-        out.stopMusic(1f)
+        // Once the raid has ended its music is the way out or the death: it plays on over the result.
+        if (!endedPlayed) out.stopMusic(1f)
         out.reverb(ReverbPreset.ESTUARY, 0.5f)
     }
 

@@ -34,6 +34,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 - Survival was measured before the second combat round (50 / 57 / 75%, first raid 70%); measure again when the runner look is in.
 - Real raids: 13 courses (`bash tools/play.sh all`, see ARCHITECTURE "Whole raids") play from start to end on the test phone and in `CoursesTest`. They are played by the autopilot at 10 times speed; nobody has played a whole raid by hand on a real phone.
 - If the raid thread meets 30 broken frames in a row, the raid ends, the kit comes back and the title says so (`MainActivity.raidBroke`).
+- From the whole review: a killed Wader who had given up costs Mira's hand-ins and order until the next raid is over; exits that open by chance read "not known" in a raid until level 2 of the radio or until the player is near them; losing window focus (notification shade, split screen) pauses the raid.
 - After a merge to main, CI publishes the release build (it used to publish the debuggable one). Both are signed with the key in this repository; a store release needs a secret key.
 - Opening the chart in a raid: a stall of about 14 s was seen once and not reproduced. The chart no longer rolls a new forecast; its 2200x1600 picture is still uploaded in one go. Trace it on the Pixel.
 - Screens not checked: HUD scale 1.15, left-handed layout, text size 1.3 beyond the main keys.

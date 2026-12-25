@@ -60,8 +60,11 @@ class GameState(
 
     val notices = Notices()
 
-    /** Call after every change to [profile]. */
-    fun changed() { rev++; saveProfile(current) }
+    /** Call after every change to [profile]. The next raid is rolled first, so closing the app cannot change what the radio said. */
+    fun changed() { current.nextForecast(map); rev++; saveProfile(current) }
+
+    // A raid that was cut short left a save with no next raid in it.
+    init { if (persist && current.raids > 0 && current.forecast == null) { current.nextForecast(map); saveProfile(current) } }
 
     fun update(s: Settings) {
         settings = s
@@ -72,7 +75,8 @@ class GameState(
     fun setHints(on: Boolean) {
         if (current.hints == on) return
         current.hints = on
-        changed()
+        // In a raid the save belongs to its checkpoint (the kit is not in the profile then); the raid's end saves this too.
+        if (raidForecast == null) changed() else rev++
     }
 
     /** What the window shows now. */

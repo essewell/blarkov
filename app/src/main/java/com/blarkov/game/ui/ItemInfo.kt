@@ -2,8 +2,11 @@ package com.blarkov.game.ui
 
 import com.blarkov.game.core.Category
 import com.blarkov.game.core.FireMode
+import com.blarkov.game.core.Hideout
 import com.blarkov.game.core.ItemDef
 import com.blarkov.game.core.ItemStack
+import com.blarkov.game.core.Station
+import com.blarkov.game.core.Tasks
 import com.blarkov.game.core.Words
 import java.util.Locale
 
@@ -46,14 +49,23 @@ fun itemEffects(s: ItemStack): List<String> {
     d.med?.let { m ->
         if (m.healPool > 0) out += "Restores up to ${m.healPool} health, spread over the worst wounds."
         if (m.stopsBleed) out += "Stops bleeding."
+        if (m.restoresLimb > 0f) out += "Brings one dead limb back to ${(m.restoresLimb * 100).toInt()}%."
+        if (m.staminaBack > 0) out += "Gives back ${m.staminaBack} stamina."
         if (m.fixesBlacked) out += "Mends a limb that has gone dead."
         out += "Takes ${"%.1f".format(Locale.ROOT, m.useSec)} s to use, and you cannot fire."
     }
     if (d.category == Category.KEY) out += "Opens one locked door. Worth more if you are the one carrying it out."
-    if (out.isEmpty()) out += when (d.category) {
-        Category.MONEY -> "Pays for the Smuggler's Boat and anything the traders sell."
-        Category.FOOD -> "Barter goods. Traders buy it, nothing else needs it."
-        else -> "Barter goods. Does nothing in a fight, but traders pay for it."
+    if (out.isEmpty()) {
+        when (d.category) {
+            Category.MONEY -> out += "Pays for Eelman's Punt out there. What you bring home goes to your balance."
+            Category.FOOD -> out += "The stove makes a meal of it before a raid. Traders buy it too."
+            else -> {
+                val stations = Station.values().filter { d in Hideout.materials(it) }.map { "the ${it.title.lowercase()}" }
+                if (stations.isNotEmpty()) out += "Goes into building ${stations.joinToString(" and ")}."
+                if (Tasks.wants(d)) out += "One of the traders will ask for it."
+                out += "Does nothing in a fight, but traders pay for it."
+            }
+        }
     }
     return out
 }

@@ -391,15 +391,17 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
 
     private val lastShotAtPlayer = HashMap<Int, Float>()
 
-    fun startReload(a: Actor): Boolean {
+    /** Reloads with [want], or with what is loaded, or with what there is most of. */
+    fun startReload(a: Actor, want: ItemDef? = null): Boolean {
         val wep = a.weapon ?: return false
         val spec = wep.def.weapon ?: return false
         if (a.reloading || a.healing) return false
-        val ammo = a.equipment.bestAmmo(spec.caliber, wep.magAmmo) ?: run {
+        val ammo = a.equipment.bestAmmo(spec.caliber, want ?: wep.magAmmo) ?: run {
             if (a.isPlayer) fx += Fx.Message("No ${spec.caliber.label} ammo")
             return false
         }
         if (wep.magCount >= spec.magSize && ammo === wep.magAmmo) return false
+        a.reloadWith = want
         a.reloadTotal = spec.reloadSec + if (wep.magCount == 0) spec.emptyReloadExtraSec else 0f
         a.reloadLeft = a.reloadTotal
         a.reloadPlan = ReloadPlan.steps(spec, wep.magCount)
@@ -410,7 +412,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     private fun finishReload(a: Actor) {
         val wep = a.weapon ?: return
         val spec = wep.def.weapon ?: return
-        val ammo = a.equipment.bestAmmo(spec.caliber, wep.magAmmo) ?: return
+        val ammo = a.equipment.bestAmmo(spec.caliber, a.reloadWith ?: wep.magAmmo) ?: return
         if (wep.magAmmo !== ammo && wep.magCount > 0) {
             // Unload the old type back into the inventory before switching.
             val old = ItemStack(wep.magAmmo!!, wep.magCount)
@@ -595,16 +597,18 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         if (a.healing || a.reloading) return false
         val needsHp = Part.values().any { a.health[it] < a.health.max[it.ordinal] }
         val blacked = Part.values().any { a.health.blacked(it) }
+        // Hit points go to parts that still work: a medkit does nothing for a dead limb.
+        val canMend = Part.values().any { !a.health.blacked(it) && a.health[it] < a.health.max[it.ordinal] }
         val pick = when {
             // Bleeding comes first: it eats whatever a splint or a surgery kit just put back.
             a.health.bleeding && (!needsHp || blacked) ->
                 (if (blacked) a.equipment.findMed { it.stopsBleed && it.fixesBlacked } else null)
                     ?: a.equipment.findMed { it.stopsBleed && it.healPool == 0 } ?: a.equipment.findMed { it.stopsBleed }
-            blacked -> a.equipment.findMed { it.restoresLimb > 0f } ?: a.equipment.findMed { it.fixesBlacked } ?: a.equipment.findMed { it.healPool > 0 }
+            blacked -> a.equipment.findMed { it.restoresLimb > 0f } ?: a.equipment.findMed { it.fixesBlacked } ?: (if (canMend) a.equipment.findMed { it.healPool > 0 } else null)
             needsHp -> a.equipment.findMed { it.healPool > 0 }
             else -> null
         } ?: (if (a.health.bleeding) a.equipment.findMed { it.stopsBleed } else null)
-        if (pick == null) { if (a.isPlayer) fx += Fx.Message(if (needsHp || a.health.bleeding) "No meds" else "Healthy"); return false }
+        if (pick == null) { if (a.isPlayer) fx += Fx.Message(when { a.health.bleeding || canMend -> "No meds"; blacked -> "Needs a splint"; else -> "Healthy" }); return false }
         a.healItem = pick.second
         a.healTotal = pick.second.def.med!!.useSec
         a.healLeft = a.healTotal
@@ -753,12 +757,13 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             if (!body.equipment.allStacks().any { it === stack }) return false
             val before = stack.count
             val wasSlot = body.equipment.slots.entries.firstOrNull { it.value === stack }?.key
-            val wasFir = stack.foundInRaid
-            stack.foundInRaid = true
+            // What lies in a rig or a bag comes with it, so it is found too.
+            val newlyFound = (listOf(stack) + stack.grid?.items.orEmpty().map { it.stack }).filter { !it.foundInRaid }
+            newlyFound.forEach { it.foundInRaid = true }
             body.equipment.removeAnywhere(stack)
             val left = player.equipment.pickUp(stack)
             if (left == 0) return true
-            if (left == before) stack.foundInRaid = wasFir
+            if (left == before) newlyFound.forEach { it.foundInRaid = false }
             // Put back whatever did not fit.
             if (wasSlot != null && left == before) body.equipment.slots[wasSlot] = stack
             else if (body.equipment.carryGrids(true).none { it.add(stack) == 0 }) dropOnGround(body.x, body.y, stack)
@@ -832,6 +837,11 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
 
     /** Uses a med from the inventory screen. */
     fun useItem(stack: ItemStack) {
+        stack.def.ammo?.let { a ->
+            if (player.weapon?.def?.weapon?.caliber != a.caliber) fx += Fx.Message("Does not fit the gun in your hands")
+            else startReload(player, stack.def)
+            return
+        }
         val med = stack.def.med ?: return
         if (player.healing || player.reloading) return
         if (med.restoresLimb > 0f && Part.values().none { !it.isVital && player.health.blacked(it) }) { fx += Fx.Message("No broken limb"); return }

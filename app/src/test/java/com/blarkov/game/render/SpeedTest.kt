@@ -59,6 +59,23 @@ class SpeedTest {
         assertEquals(0.75f, d.scale, 1e-4f)
     }
 
+    @Test fun aStrayLateFrameDoesNotHoldThePictureDown() {
+        val d = DynamicScale()
+        d.run(2000, 30f)
+        repeat(DynamicScale.CALM * 12) { d.frame(if (it % 100 == 0) 25f else 12f) }  // one in a hundred is late
+        assertEquals(1f, d.scale, 1e-4f)
+    }
+
+    @Test fun aClimbThatHoldsForgetsAnEarlierMistake() {
+        val d = DynamicScale()
+        d.run(2000, 30f)
+        repeat(4) { d.run(DynamicScale.MAX_CALM + 1, 12f); d.run(2 * DynamicScale.WINDOW, 30f) }  // the wait has grown
+        d.run(2000, 30f)
+        // Each climb that holds halves the wait: all the way back up in well under a minute and a half.
+        d.run(DynamicScale.CALM * 28, 12f)
+        assertEquals(1f, d.scale, 1e-4f)
+    }
+
     @Test fun chunksAskedForReachFurtherTheWayTheCameraMoves() {
         val still = MapChunks.reach(40f, 40f, 20f, 13f, MapChunks.MARGIN, 0f, 0f)
         val east = MapChunks.reach(40f, 40f, 20f, 13f, MapChunks.MARGIN, 10f, 0f)

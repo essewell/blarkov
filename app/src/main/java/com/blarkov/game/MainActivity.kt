@@ -204,6 +204,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() { super.onStart(); checkpoint?.back() }
     override fun onStop() { checkpoint?.away(); super.onStop() }
+    /** Another app may have taken the sound for good while its window was on top: nothing else tells the menus to ask for it again. */
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) AudioEngine.get(applicationContext).retakeFocus() }
 
     private fun deploy(scene: DebugScene? = null) {
         // A second tap on "Go in" while the first raid is starting must not start another.
@@ -214,7 +216,7 @@ class MainActivity : ComponentActivity() {
         val before = ProfileCodec.encode(profile)
         val secure = profile.loadout.secure.items.toList()
         player.equipment.moveAllFrom(profile.loadout)
-        profile.rememberFirstRaidGear(player.equipment)
+        profile.rememberCarried(player.equipment)
         player.activeSlot = if (player.equipment[Slot.PRIMARY] != null) Slot.PRIMARY else Slot.HOLSTER
         if (scene == null) game.raidStarted(forecast)
         val kept = if (!persist) null else RaidCheckpoint(before, ProfileCodec.encodeLostRaid(profile, secure)) { save, kitKept ->
@@ -238,6 +240,7 @@ class MainActivity : ComponentActivity() {
         val session = RaidSession(
             map, player, { kept?.lockbox(ProfileCodec.encodeLostRaid(profile, it)) }, world, if (scene == null) TaskProbe.of(profile) else null, onEnd,
             hints = profile.hints, onLost = { kept?.decided() }, watch = watch,
+            exitsKnown = scene != null || profile.hideout.radio(forecast).openChanceExits != null,
         )
         screen = Screen.Raid(session)
     }
