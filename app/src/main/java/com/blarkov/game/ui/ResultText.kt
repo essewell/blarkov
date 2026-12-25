@@ -70,7 +70,8 @@ object ResultText {
     /** The label and figure pairs under the stamp. */
     fun rows(d: ResultData): List<Pair<String, String>> = buildList {
         if (lost(d.result)) {
-            add("Lost" to Words.marks(d.result.lostValue))
+            // Gravik fishes the gear out the first time, so "Lost" alone would contradict the slip under it.
+            add((if (d.result.gearReturned) "Lost, and brought back" else "Lost") to Words.marks(d.result.lostValue))
             add("Came home in the lockbox" to Words.marks(d.result.lockboxValue))
         } else {
             add("Brought out" to Words.marks(d.broughtOut))

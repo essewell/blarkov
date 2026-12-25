@@ -49,7 +49,7 @@ fun PausePlate(hud: HudState, onGo: () -> Unit, onSettings: () -> Unit, onLeave:
             ) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Paused", style = Type.Heading)
-                    Text(hud.area, style = Type.Small)
+                    Text(hud.area, style = Type.Note)
                     Spacer(Modifier.height(8.dp))
                     EnamelButton("Go on", onGo, Modifier.fillMaxWidth().height(56.dp), primary = true, glyph = "pause")
                     EnamelButton("Settings", onSettings, Modifier.fillMaxWidth().height(56.dp), texture = Tex.Steel, glyph = "settings")

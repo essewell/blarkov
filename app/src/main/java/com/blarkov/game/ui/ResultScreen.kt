@@ -65,6 +65,7 @@ import kotlinx.coroutines.delay
 private const val BEAT_MS = 80L
 private const val MAX_ITEM_BEATS = 40
 private const val PAPER_BEATS = 8
+private val FOOT_KEY_H = 64.dp
 
 /**
  * What the raid came to (docs/SCREENS.md 15). Paper on the left says it; steel on the right shows the things. Everything is counted
@@ -92,7 +93,8 @@ fun ResultScreen(data: ResultData, mood: Mood, firstLoss: Boolean, onDone: () ->
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (lost) 0.62f else 0.42f)))
 
         SafeFrame {
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // The foot is the key's: both sides end above it, so no row is ever under it.
+            Row(Modifier.fillMaxSize().padding(bottom = FOOT_KEY_H), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PaperSide(data, taskLines.size, beat, firstLoss, Modifier.width(380.dp).fillMaxHeight())
                 SteelSide(data, beat, Modifier.weight(1f).fillMaxHeight())
             }
@@ -117,6 +119,9 @@ private fun PaperSide(d: ResultData, tasks: Int, beat: Int, firstLoss: Boolean, 
     Plate(modifier.semantics { contentDescription = "${r.status.label}. ${ResultText.how(r)}" }, texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(16.dp)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.fillMaxWidth().height(56.dp)) { if (beat >= PAPER_BEATS + tasks) Stamp(r.status.label, stampColor, Modifier.align(Alignment.CenterStart), stampAngle) }
+            if (lost && firstLoss) Line(beat >= PAPER_BEATS + tasks) {
+                Plate(Modifier.rotate(0.5f), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(10.dp)) { Text(ResultText.FIRST_LOSS, style = Paper.Body) }
+            }
             Line(beat >= 1) { Text(ResultText.how(r), style = Paper.Body) }
             rows.forEachIndexed { i, (label, value) ->
                 Line(beat >= 2 + i) {
@@ -152,9 +157,6 @@ private fun PaperSide(d: ResultData, tasks: Int, beat: Int, firstLoss: Boolean, 
                     }
                 }
             }
-            if (lost && firstLoss) Line(beat >= 6) {
-                Plate(Modifier.rotate(0.5f), texture = Tex.Paper, deep = true, fixings = false, contentPadding = PaddingValues(10.dp)) { Text(ResultText.FIRST_LOSS, style = Paper.Body) }
-            }
         }
     }
 }
@@ -171,9 +173,11 @@ private fun SteelSide(d: ResultData, beat: Int, modifier: Modifier) {
     val r = d.result
     val lost = ResultText.lost(r)
     val shown = if (lost) d.home.filter { it.lockbox } else d.home
+    val killer = d.result.killer
+    val hit = (killer?.part?.let { ResultText.part(it) } ?: d.result.killedPart?.let { ResultText.part(it) })
     Plate(modifier, texture = Tex.Steel, contentPadding = PaddingValues(12.dp)) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (lost) LostHeader(d)
+      Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (lost) Glyph("lockbox", size = 22.dp)
@@ -181,39 +185,34 @@ private fun SteelSide(d: ResultData, beat: Int, modifier: Modifier) {
                 }
                 Text(
                     if (shown.isEmpty()) "Nothing." else "${shown.size} ${if (shown.size == 1) "thing" else "things"}, ${"%.1f".format(java.util.Locale.ROOT, shown.sumOf { it.kg.toDouble() })} kg",
-                    style = Type.Small,
+                    style = Type.Note,
                 )
             }
             Box(
                 Modifier.weight(1f).fillMaxWidth().drawBehind {
-                    // The lockbox keeps its light even when everything else is gone.
-                    if (lost && shown.isNotEmpty()) drawRect(Brush.radialGradient(listOf(Ink.Signal.copy(alpha = 0.16f), Color.Transparent), center = Offset(size.width * 0.3f, size.height * 0.35f), radius = size.maxDimension * 0.7f))
+                    // A soft lamp glow over the lockbox, which keeps its light when the rest is gone.
+                    if (lost && shown.isNotEmpty()) drawRect(Brush.radialGradient(listOf(Ink.Chalk.copy(alpha = 0.07f), Color.Transparent), center = Offset(size.width * 0.3f, size.height * 0.3f), radius = size.maxDimension * 0.6f))
                 },
             ) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     shown.forEachIndexed { i, it -> if (beat >= PAPER_BEATS / 2 + i) ItemRow(it) }
                     if (shown.isEmpty() && beat >= 2) Text(if (lost) "The lockbox was empty." else "You came out with nothing.", style = Type.Body)
-                    Spacer(Modifier.height(64.dp))
+                    // What stayed behind is still shown, dimmed and named as such, so the tray is not just empty steel.
+                    if (lost && d.lost.isNotEmpty() && beat >= 2) {
+                        Text("Stayed in Brackwater", style = Type.Note.copy(color = Ink.PewterLight), modifier = Modifier.padding(top = 8.dp))
+                        Column(Modifier.alpha(0.45f)) { for (i in d.lost.take(MAX_LOST_ROWS)) ItemRow(i) }
+                        if (d.lost.size > MAX_LOST_ROWS) Text("and ${d.lost.size - MAX_LOST_ROWS} more", style = Type.Note.copy(color = Ink.PewterLight))
+                    }
                 }
             }
         }
+        // Who did it was said once, on the paper; here only where it hit.
+        if (lost && killer != null && hit != null) Canvas(Modifier.size(88.dp, 176.dp).semantics { contentDescription = "Where it hit: ${hit.label}" }) { drawBody(List(7) { 1f }, hit) }
+      }
     }
 }
 
-/** Who did it, with what, from how far, drawn where it hit. */
-@Composable
-private fun LostHeader(d: ResultData) {
-    val k = d.result.killer
-    val part = k?.let { ResultText.part(it.part) } ?: d.result.killedPart?.let { ResultText.part(it) }
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(44.dp, 88.dp).semantics { contentDescription = "Where it hit: ${part?.label ?: "unknown"}" }) { drawBody(List(7) { 1f }, part) }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(if (d.result.status == RaidStatus.KIA) "Lost" else "Left behind", style = Type.Title)
-            Text(ResultText.how(d.result), style = Type.Body, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (d.lost.isNotEmpty()) Text("${d.lost.size} things stayed in Brackwater, ${Words.marks(d.result.lostValue)}.", style = Type.Small)
-        }
-    }
-}
+private const val MAX_LOST_ROWS = 12
 
 @Composable
 private fun ItemRow(i: HomeItem) {
@@ -224,7 +223,7 @@ private fun ItemRow(i: HomeItem) {
             if (i.found) WaxSeal(Modifier.align(Alignment.TopEnd), 9.dp)
         }
         Text(i.name + if (i.count > 1 && i.id != Catalog.MONEY.id) " x${i.count}" else "", style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text("%.1f kg".format(java.util.Locale.ROOT, i.kg), style = Type.Small.copy(color = Ink.Pewter), textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
+        Text("%.1f kg".format(java.util.Locale.ROOT, i.kg), style = Type.Note.copy(color = Ink.PewterLight), textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
         Text(Words.marks(i.value), style = Type.Label.copy(fontFeatureSettings = "tnum"), textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(84.dp))
     }
 }

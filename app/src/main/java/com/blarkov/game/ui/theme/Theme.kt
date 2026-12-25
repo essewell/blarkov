@@ -24,6 +24,8 @@ object Ink {
     val BottleDeep = Color(0xFF143229)
     val Chalk = Color(0xFFE4E6DF)
     val Pewter = Color(0xFF8B9293)
+    /** Pewter for text on dark plates: 3.4 to 1 became 5.6 to 1. Pewter itself stays for rules and borders. */
+    val PewterLight = Color(0xFFB4BABA)
     val Oxide = Color(0xFF8A4B35)
     val Signal = Color(0xFFD8D23A)
     val Arterial = Color(0xFF9E1B1E)
@@ -53,6 +55,8 @@ object Type {
     val Label = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 16.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
     /** Smallest size anywhere in the raid: 12 sp. */
     val Small = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 14.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    /** Notes and secondary lines in menus: 14 sp, the art bible minimum there. The HUD keeps [Small]. */
+    val Note = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 16.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
     val Tag = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 12.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
 }
 

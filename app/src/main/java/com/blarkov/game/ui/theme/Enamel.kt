@@ -126,9 +126,11 @@ fun Plate(
         modifier.drawBehind {
             val r = CornerRadius(Corner.toPx())
             drawRoundRect(enamel, cornerRadius = r)
-            if (deep) drawRoundRect(Color.Black.copy(alpha = 0.28f), cornerRadius = r)
+            // A small slip of paper (a label, a trader's chit) stays paper: the dark falloff made it read as dirty steel.
+            val slip = texture == Tex.Paper && minOf(size.width, size.height) < 96.dp.toPx()
+            if (deep && !slip) drawRoundRect(Color.Black.copy(alpha = 0.28f), cornerRadius = r)
             // One light, upper left, falling off across the whole plate: this is what keeps a large plate from being wallpaper.
-            drawRoundRect(Brush.linearGradient(0f to Color.White.copy(alpha = 0.07f), 0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.26f)), cornerRadius = r)
+            if (!slip) drawRoundRect(Brush.linearGradient(0f to Color.White.copy(alpha = 0.07f), 0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.26f)), cornerRadius = r)
             if (texture == Tex.Enamel || texture == Tex.Oxide) clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, r)) }) { chips(flakes) }
             drawRoundRect(steel, cornerRadius = r, style = Stroke(1.dp.toPx()), alpha = 0.55f, blendMode = BlendMode.Multiply)
             drawRoundRect(Ink.Soot.copy(alpha = 0.9f), cornerRadius = r, style = Stroke(1.dp.toPx()))
@@ -174,6 +176,8 @@ fun EnamelButton(
     val fb = LocalFeedback.current
     LaunchedEffect(pressed) { if (pressed) fb.tick() }
     val face = tile(texture)
+    // Chalk on brass is 2.3 to 1; Soot is 6 to 1. Brass and paper keys, like the primary one, are lettered dark.
+    val ink = if (primary || texture == Tex.Brass || texture == Tex.Paper) Ink.Soot else Ink.Chalk
     val dy = if (pressed) 2.dp else 0.dp
     Box(
         modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -196,8 +200,8 @@ fun EnamelButton(
                 },
         )
         Row(Modifier.offset(y = dy).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-            if (glyph != null) Glyph(glyph, size = 22.dp, tint = if (primary) Ink.Soot else Ink.Chalk)
-            Text(label, style = Type.Label.copy(color = if (primary) Ink.Soot else Ink.Chalk), textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+            if (glyph != null) Glyph(glyph, size = 22.dp, tint = ink)
+            Text(label, style = Type.Label.copy(color = ink), textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
         }
     }
 }

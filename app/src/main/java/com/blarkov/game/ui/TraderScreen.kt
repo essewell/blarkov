@@ -109,7 +109,7 @@ fun TraderScreen(game: GameState, traderId: String, tab: TraderTab, setTab: (Tra
                         Plate(Modifier.fillMaxWidth().arrives(0), fixings = false, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                             Column {
                                 Text(t.name, style = Type.Title)
-                                Text(t.blurb, style = Type.Small.copy(color = Ink.Pewter), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(t.blurb, style = Type.Note.copy(color = Ink.PewterLight), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         PaperPlate(Modifier.fillMaxWidth().arrives(1), turn = -0.4f, contentPadding = PaddingValues(10.dp)) {
@@ -181,7 +181,7 @@ private fun GoodsTab(game: GameState, t: Trader, say: (String) -> Unit) {
                     ItemTile(ItemStack(o.def), "", Modifier.size(56.dp))
                     Column(Modifier.weight(1f)) {
                         Text(o.def.name, style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(offerLine(o), style = Type.Small.copy(color = Ink.Pewter), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(offerLine(o), style = Type.Note.copy(color = Ink.PewterLight), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (o.count > 1) Text("x ${o.count}", style = Type.Label)
                     when (state) {
@@ -251,7 +251,7 @@ private fun SellTab(game: GameState, t: Trader, say: (String) -> Unit) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Plate(Modifier.weight(1f).width(cell * p.stash.w + 32.dp), texture = Tex.Steel, contentPadding = PaddingValues(12.dp)) {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                    if (p.stash.items.isEmpty()) Text("Nothing on the shelves yet.", style = Type.Body.copy(color = Ink.Pewter))
+                    if (p.stash.items.isEmpty()) Text("Nothing on the shelves yet.", style = Type.Body.copy(color = Ink.PewterLight))
                     TrayView(
                         host, "sell", TrayGrid("Stash", p.stash.w, p.stash.h, p.stash.items.map { GridItem(it.stack, it.x, it.y) }), cell,
                         onTap = { s ->

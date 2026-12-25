@@ -103,15 +103,19 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
 
     BoxWithConstraints(Modifier.fillMaxSize().padding(Edge)) {
         // ── Top left: the clock; the body below it only when something is wrong ──
-        Column(Modifier.align(Alignment.TopStart), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            RaidClock(hud)
-            // The loot panel says the weight itself, and the trays need the room.
-            if (!lootOpen && hud.heavy) HeavyTag(hud.weightKg)
+        // The figure sits beside the clock, not under it: stacked, it ran down over the Fire key.
+        Row(Modifier.align(Alignment.TopStart), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Top) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                RaidClock(hud)
+                // The loot panel says the weight itself, and the trays need the room.
+                if (!lootOpen && hud.heavy) HeavyTag(hud.weightKg)
+            }
             if (!lootOpen && (hud.bleeding || hud.hp.any { it < 0.999f })) BodyFigure(hud)
         }
 
         // ── Top right: pause, chart, ammunition ──
-        val rightW = 112.dp + 48.dp * 2 + 8.dp * 2
+        // The ammo plate runs to about 140 dp with a mode word, and the keys never go under 48 dp.
+        val rightW = 140.dp + k(54).coerceAtLeast(48.dp) * 2 + 8.dp * 2
         Column(Modifier.align(Alignment.TopEnd), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 AmmoPlate(hud)
@@ -404,7 +408,7 @@ private fun BodyFigure(hud: HudState) {
     }
 }
 
-/** Draws the body figure into a 44 by 88 box; [marked] is outlined with a bullet mark (the result screen uses it for the hit). */
+/** Draws the body figure into a 44 by 88 box; [marked] is filled and ringed with a bullet mark (the result screen uses it for the hit). */
 fun DrawScope.drawBody(hp: List<Float>, marked: Part?) {
     val u = size.width / 44f
     fun part(p: Part, x: Float, y: Float, w: Float, h: Float, round: Boolean = false) {
@@ -414,6 +418,8 @@ fun DrawScope.drawBody(hp: List<Float>, marked: Part?) {
             if (round) addOval(Rect(tl, sz)) else addRoundRect(RoundRect(Rect(tl, sz), CornerRadius(2f * u)))
         }
         drawPath(path, Ink.Soot)
+        // The hit part is filled, not only ringed: it must read at a glance and without the colour.
+        if (p == marked) drawPath(path, Ink.Arterial)
         if (f < 0.999f) {
             val dmg = 1f - f
             drawContext.canvas.save()

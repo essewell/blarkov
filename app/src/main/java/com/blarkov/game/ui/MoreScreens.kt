@@ -78,7 +78,7 @@ fun IntroScreen(onGo: () -> Unit) {
     ) {
         Column(Modifier.graphicsLayer { alpha = a.value }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Go in, come out. That is all I want to see.", style = Type.Heading)
-            Text(Mood.LOW_TIDE.title, style = Type.Body.copy(color = Ink.Pewter))
+            Text(Mood.LOW_TIDE.title, style = Type.Body.copy(color = Ink.PewterLight))
         }
     }
 }

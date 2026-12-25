@@ -116,7 +116,7 @@ fun SlideRow(label: String, value: Int, onChange: (Int) -> Unit) {
     val density = LocalDensity.current
     RowShell(label) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)], style = Type.Small.copy(color = Ink.Pewter), modifier = Modifier.width(36.dp))
+            Text(Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)], style = Type.Note.copy(color = Ink.PewterLight), modifier = Modifier.width(36.dp))
             Box(
                 Modifier.size(160.dp, 48.dp)
                     .semantics { contentDescription = label; stateDescription = Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)]; role = Role.Button }
