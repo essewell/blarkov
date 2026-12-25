@@ -18,8 +18,8 @@ enum class BrainProfile(
     val turnRate: Float, val preferredRange: Float, val pushes: Boolean,
     val walk: Float, val run: Float, val fleeBelow: Float, val voice: Float, val patience: Float, val coverBias: Float,
 ) {
-    SCAV(19f, 120f, 0.85f, 0.7f, 1.2f, 16f, 5.5f, 4.5f, 9f, false, 0.5f, 0.85f, 0.5f, 14f, 0.8f, 0.45f),
-    PMC(27f, 150f, 1.15f, 0.55f, 0.9f, 11f, 2.8f, 7.5f, 13f, true, 0.6f, 1.0f, 0.3f, 6f, 1.5f, 0.8f),
+    SCAV(19f, 120f, 0.85f, 0.8f, 1.3f, 19f, 7f, 4.5f, 9f, false, 0.5f, 0.85f, 0.5f, 14f, 0.8f, 0.45f),
+    PMC(27f, 150f, 1.15f, 0.65f, 1.05f, 14f, 3.5f, 7.5f, 13f, true, 0.6f, 1.0f, 0.3f, 6f, 1.5f, 0.8f),
     KEEPER(24f, 140f, 1.0f, 0.9f, 0.9f, 10f, 2.5f, 3.5f, 12f, false, Tuning.BOSS_WALK, Tuning.BOSS_WALK, 0f, 10f, 2f, 0f),
 }
 

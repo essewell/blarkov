@@ -32,6 +32,8 @@ internal class Outcome(
     val status: RaidStatus, val seconds: Float,
     /** Price of what was found in the raid and is still on the player at the end (marks count at face value). 0 unless he got out. */
     val foundValue: Int,
+    /** Value of what he got out with, by item id. */
+    val lootBy: Map<String, Int>,
     val kills: Int, val waderKills: Int, val runnerKills: Int,
     val killer: HitRecord?, val killerName: String?, val killerFaction: Faction?,
     val bleedOut: Boolean,
@@ -127,10 +129,11 @@ internal object RaidSim {
             val bark = barksBy[h.shooterId]?.firstOrNull { it.kind == BarkKind.SPOTTED && it.time <= h.time } ?: continue
             firstBarkToHit += h.time - bark.time
         }
-        val found = if (alive) foundValue(p.equipment) else 0
+        val lootBy = if (alive) foundBy(p.equipment) else emptyMap()
+        val found = lootBy.values.sum()
         val keeperKilled = log.kills.any { it.name == Lockkeeper.NAME }
         return Outcome(
-            kit = kit, seed = seed, first = first, status = w.status, seconds = w.time, foundValue = found,
+            kit = kit, seed = seed, first = first, status = w.status, seconds = w.time, foundValue = found, lootBy = lootBy,
             kills = log.kills.size, waderKills = log.killsOf(Faction.SCAV), runnerKills = log.killsOf(Faction.PMC),
             killer = lethal, killerName = killerActor?.name ?: p.killedBy.takeIf { !p.alive }, killerFaction = lethal?.faction,
             bleedOut = !p.alive && lethal == null,
@@ -144,9 +147,16 @@ internal object RaidSim {
         )
     }
 
-    /** Price of every found-in-raid thing on [e], without counting an item's contents twice. */
-    fun foundValue(e: Equipment): Int {
-        fun walk(s: ItemStack): Int = (if (s.foundInRaid) s.def.price * s.count else 0) + (s.grid?.items?.sumOf { walk(it.stack) } ?: 0)
-        return e.slots.values.sumOf { walk(it) } + e.pockets.items.sumOf { walk(it.stack) } + e.secure.items.sumOf { walk(it.stack) }
+    /** Price of every found-in-raid thing on [e] by item id, without counting an item's contents twice. */
+    fun foundBy(e: Equipment): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        fun walk(s: ItemStack) {
+            if (s.foundInRaid) out.merge(s.def.id, s.def.price * s.count, Int::plus)
+            s.grid?.items?.forEach { walk(it.stack) }
+        }
+        e.slots.values.forEach { walk(it) }
+        e.pockets.items.forEach { walk(it.stack) }
+        e.secure.items.forEach { walk(it.stack) }
+        return out
     }
 }

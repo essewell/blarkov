@@ -73,6 +73,10 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
     private var fightSince = 0f
     private var ignoreUntil = 0f
     private val contacts = ArrayList<Float>()
+    private var barksSeen = 0
+    private var avoidX = 0f
+    private var avoidY = 0f
+    private var avoidUntil = -1f
     private var aimErr = 0f
     private var aimErrIn = 0f
     private var burstLeft = 0f
@@ -105,6 +109,7 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
         clock += dt
         p.moveX = 0f; p.moveY = 0f; p.triggerHeld = false; p.sprintHeld = false
         healRetryIn -= dt; reloadRetryIn -= dt; pause -= dt
+        hearBells(w)
         gaveUp.entries.removeAll { clock - it.value > GAVE_UP_FORGET_SEC }
 
         // A stand-off (both sides hiding, nobody hitting) is given up after a while: he goes on with what he was doing.
@@ -437,22 +442,38 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
     private fun chooseGoal(w: World, p: Actor): Goal? {
         if (!leaving) {
             bodyGoal(w, p)?.let { return it }
-            val boxes = w.boxes.filter { it.kind != ContainerKind.GROUND && it.id !in searched && ok("box:${it.id}") }
+            val boxes = w.boxes.filter { it.kind != ContainerKind.GROUND && it.id !in searched && ok("box:${it.id}") && !avoided(it.x, it.y) }
                 .sortedBy { dist(p.x, p.y, it.x, it.y) * kindFactor(it.kind) }.take(CANDIDATES)
             bestByPath(w, p, boxes.map { Goal.Box(it) to (it.x to it.y) }, boxes.map { kindFactor(it.kind) })?.let { return it }
         }
-        val exits = w.map.extracts.filter { w.extractOpen(it) && ok("exit:${it.id}") }
+        val open = w.map.extracts.filter { w.extractOpen(it) && ok("exit:${it.id}") }
+        val exits = open.filter { !avoided(it.cx, it.cy) }.ifEmpty { open }
         bestByPath(w, p, exits.map { Goal.Exit(it) to (it.cx to it.cy) })?.let { return it }
         // Nothing to aim for (every way out was tried and failed): wander and try again, rather than stand still until time runs out.
         return Goal.Roam
     }
 
     private fun bodyGoal(w: World, p: Actor): Goal? {
-        val body = w.actors.filter { !it.alive && !it.isPlayer && it.id !in lootedBodies && ok("body:${it.id}") && dist(p.x, p.y, it.x, it.y) < BODY_RADIUS }
+        val body = w.actors.filter { !it.alive && !it.isPlayer && it.id !in lootedBodies && ok("body:${it.id}") && !avoided(it.x, it.y) && dist(p.x, p.y, it.x, it.y) < BODY_RADIUS }
             .filter { b -> b.equipment.allStacks().any { it.totalValue() >= BODY_MIN_VALUE } }
             .minByOrNull { dist(p.x, p.y, it.x, it.y) } ?: return null
         return Goal.Body(body)
     }
+
+    /** Where the bell last rang: a player who hears it keeps away from that place for a while. */
+    private fun avoided(x: Float, y: Float) = clock < avoidUntil && dist(x, y, avoidX, avoidY) < KEEPER_AVOID_TILES
+
+    private fun hearBells(w: World) {
+        val barks = w.log.barks
+        while (barksSeen < barks.size) {
+            val b = barks[barksSeen++]
+            val a = w.actors.firstOrNull { it.id == b.actorId } ?: continue
+            if (a.isBoss) { avoidX = a.x; avoidY = a.y; avoidUntil = clock + KEEPER_AVOID_SEC; if (goal != null && avoided(goalX(), goalY())) goal = null }
+        }
+    }
+
+    private fun goalX() = when (val g = goal) { is Goal.Box -> g.box.x; is Goal.Body -> g.body.x; is Goal.Exit -> g.exit.cx; else -> Float.MAX_VALUE }
+    private fun goalY() = when (val g = goal) { is Goal.Box -> g.box.y; is Goal.Body -> g.body.y; is Goal.Exit -> g.exit.cy; else -> Float.MAX_VALUE }
 
     private fun ok(key: String) = key !in gaveUp
 
@@ -503,7 +524,9 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
         }
         steer(w, p)
         // He runs between places while he has the breath for it, and walks when it is nearly gone.
-        p.sprintHeld = !p.breathless && p.stamina > SPRINT_ABOVE * p.staminaMax && path.size - pathIdx > SPRINT_PATH_TILES
+        // Between places he runs only when he is on his way out; looking for loot he walks, and not flat out.
+        p.sprintHeld = leaving && !p.breathless && p.stamina > SPRINT_ABOVE * p.staminaMax && path.size - pathIdx > SPRINT_PATH_TILES
+        if (!p.sprintHeld) { p.moveX *= CRUISE; p.moveY *= CRUISE }
         stuckIn -= dt
         if (stuckIn <= 0f) {
             stuckIn = STUCK_CHECK_SEC
@@ -577,6 +600,7 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
         const val PEEK_STEP_TILES = 2f
 
         const val SPRINT_ABOVE = 0.3f
+        const val CRUISE = 0.75f
         const val SPRINT_PATH_TILES = 18
         /** He stops to look and listen every so often, as a careful player does. */
         const val LISTEN_EVERY_MIN_SEC = 4f
@@ -591,6 +615,8 @@ class Autopilot(lootTarget: Int? = null, private val rng: Random = Random(1)) {
         const val TAP_MIN_SEC = 0.7f
         const val TAP_SPREAD_SEC = 1.1f
         const val BOSS_KEEP_AWAY_TILES = 15f
+        const val KEEPER_AVOID_TILES = 24f
+        const val KEEPER_AVOID_SEC = 120f
         const val BODY_RADIUS = 14f
         const val BODY_MIN_VALUE = 2_000
         const val TAKE_PAUSE_SEC = 0.6f

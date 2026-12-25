@@ -54,6 +54,11 @@ class BalanceReport {
         line("  survival      ${pct(alive.size, o.size)}   (got out ${pct(o.count { it.status == RaidStatus.SURVIVED }, o.size)}, left early ${pct(o.count { it.status == RaidStatus.RUN_THROUGH }, o.size)}, lost ${pct(dead.size, o.size)}, left behind ${pct(o.count { it.status == RaidStatus.MIA }, o.size)})")
         line("  raid length   all ${spread(o.map { it.seconds / 60f })} min;  survived ${spread(alive.map { it.seconds / 60f })} min;  lost ${spread(dead.map { it.seconds / 60f })} min")
         line("  loot out      survived raids: ${money(alive.map { it.foundValue })}")
+        run {
+            val by = HashMap<String, Long>(); alive.forEach { r -> r.lootBy.forEach { (k, v) -> by.merge(k, v.toLong(), Long::plus) } }
+            val total = by.values.sum().coerceAtLeast(1)
+            line("  loot made of  " + by.entries.sortedByDescending { it.value }.take(8).joinToString(", ") { "${Catalog.find(it.key)?.short ?: it.key} ${(100 * it.value / total)}%" })
+        }
         line("  kills         per raid ${fmt(o.map { it.kills }.average())} (Waders ${fmt(o.map { it.waderKills }.average())}, Runners ${fmt(o.map { it.runnerKills }.average())}); boxes searched ${fmt(o.map { it.boxesLooted }.average())}")
         val byFaction = dead.groupingBy { it.killerFaction?.label ?: "bleeding out" }.eachCount().entries.sortedByDescending { it.value }
         line("  deaths by     ${byFaction.joinToString(", ") { "${it.key} ${pct(it.value, dead.size)}" }.ifEmpty { "none" }}")

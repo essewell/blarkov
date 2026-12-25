@@ -102,8 +102,8 @@ object Tuning {
     const val LOOT_BOX_SHARE = 0.7f
     /** Things priced at or above this turn up this much less often in the ordinary tables. */
     const val LOOT_DEAR_PRICE = 12_000
-    const val LOOT_DEAR_WEIGHT = 0.1f
-    const val LOOT_MONEY_SCALE = 0.3f
+    const val LOOT_DEAR_WEIGHT = 0.03f
+    const val LOOT_MONEY_SCALE = 0.2f
 
     /** Shots by the same bot at the player closer together than this are one engagement (the balance report counts warnings per engagement). */
     const val ENGAGEMENT_GAP_SEC = 4f

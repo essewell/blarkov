@@ -73,10 +73,11 @@ object Spawner {
     fun fillBox(rng: Random, box: LootBox, rich: Boolean, area: String? = null) {
         val t = tableFor(box.kind, area)
         if (t.isEmpty()) return
-        val n = (if (rich) 3 else 1) + rng.nextInt(if (rich) 3 else 2)
+        val n = (if (rich) 2 else 1) + rng.nextInt(if (rich) 3 else 2)
         repeat(n) {
             var en = pick(rng, t)
-            if (rich) { val alt = pick(rng, t); if (alt.def.price > en.def.price) en = alt }
+            // A rich box leans to the better of two draws, but never to the dear things: those stay rare everywhere.
+            if (rich) { val alt = pick(rng, t); if (alt.def.price > en.def.price && alt.def.price < Tuning.LOOT_DEAR_PRICE) en = alt }
             val s = makeStack(en.def, en.min + rng.nextInt(en.max - en.min + 1))
             s.foundInRaid = true
             box.grid.add(s)
@@ -144,7 +145,7 @@ object Spawner {
         val e = a.equipment
         val gun = weighted(rng, listOf(Catalog.VK74 to 2f, Catalog.BOAR to 2f, Catalog.KESTREL to 1.5f, Catalog.STRELOK to 0.7f, Catalog.KORD to 1f))
         val cal = gun.weapon!!.caliber
-        val ammo = Catalog.ammoFor(cal).let { list -> if (rng.nextFloat() < 0.4f) list.maxBy { it.price } else list.minBy { it.price } }
+        val ammo = Catalog.ammoFor(cal).let { list -> if (rng.nextFloat() < 0.2f) list.maxBy { it.price } else list.minBy { it.price } }
         e.equip(ItemStack.loadedWeapon(gun, ammo))
         e.equip(ItemStack.loadedWeapon(Catalog.P9))
         e.equip(ItemStack(weighted(rng, listOf(Catalog.VEST_POLICE to 2f, Catalog.VEST_CARRIER to 1.5f, Catalog.VEST_HEAVY to 0.3f))))
@@ -154,8 +155,8 @@ object Spawner {
         e.pickUp(ItemStack(ammo, gun.weapon!!.magSize * 3))
         e.pickUp(ItemStack(Catalog.A9_FMJ, 16))
         e.pickUp(ItemStack(Catalog.MEDKIT)); e.pickUp(ItemStack(Catalog.BANDAGE)); e.pickUp(ItemStack(Catalog.BANDAGE))
-        e.pickUp(ItemStack(Catalog.MONEY, 5_000 + rng.nextInt(20_000)))
-        repeat(2 + rng.nextInt(3)) { val en = pick(rng, tables.getValue(listOf(ContainerKind.SAFE, ContainerKind.PC, ContainerKind.LOOSE, ContainerKind.DUFFLE)[rng.nextInt(4)])); e.pickUp(makeStack(en.def, en.min + rng.nextInt(en.max - en.min + 1))) }
+        e.pickUp(ItemStack(Catalog.MONEY, 2_000 + rng.nextInt(6_000)))
+        repeat(1 + rng.nextInt(2)) { val en = pick(rng, tables.getValue(listOf(ContainerKind.SAFE, ContainerKind.PC, ContainerKind.LOOSE, ContainerKind.DUFFLE)[rng.nextInt(4)])); e.pickUp(makeStack(en.def, en.min + rng.nextInt(en.max - en.min + 1))) }
         a.brain = Brain(BrainProfile.PMC, w.map.scavRoutes[rng.nextInt(w.map.scavRoutes.size)])
         w.addActor(a)
         return a
