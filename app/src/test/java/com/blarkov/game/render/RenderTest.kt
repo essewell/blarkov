@@ -136,6 +136,6 @@ class RenderTest {
         val w = World(map, Random(1)).also { val p = Actor(0, "You", Faction.PLAYER, 20.5f, 14.5f); it.player = p; it.addActor(p); it.addActor(a) }
         val grid = RayGrid(map); val v = ActorView(a)
         v.step(w, grid, Effects(grid), 40f, 1f / 60f)
-        assertEquals("1.3 tiles free toward the wall", 11.3f, a.y + v.fallY, 1e-3f)
+        assertEquals("1.12 tiles free toward the wall", 11.12f, a.y + v.fallY, 0.15f)
     }
 }

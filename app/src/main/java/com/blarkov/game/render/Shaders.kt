@@ -225,7 +225,7 @@ void main() {
     cover = smoothstep(0.98, 0.90, edge);
     float rim = smoothstep(0.72, 0.95, edge);
     n = vP2 / max(r, 0.01) * rim * 0.45;
-    gloss = 0.88;
+    gloss = 0.6;
     color *= mix(0.75, 1.15, rim);
   } else if (kind == 2) {
     float e = r + (fine.a - 0.5) * 0.9;

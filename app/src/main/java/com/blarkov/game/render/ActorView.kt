@@ -2,6 +2,7 @@ package com.blarkov.game.render
 
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.DeathFall
+import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Gait
 import com.blarkov.game.core.Tuning
 import com.blarkov.game.core.World
@@ -44,6 +45,9 @@ class ActorView(val actor: Actor) {
     val hitY = Spring(300f, 20f)
     val dip = Spring(260f, 16f)
     var deadFor = -1f; private set
+    /** True from the first moment a dead person was in sight: the body stays drawn from then on, and only then does it bleed. */
+    var foundDead = false; private set
+    private var poolLaid = false
     /** A body lies longer than the person stood. This moves the picture off walls it would lie across. */
     var fallX = 0f; private set
     var fallY = 0f; private set
@@ -72,6 +76,10 @@ class ActorView(val actor: Actor) {
     var tired = 0f; private set
     /** Seconds since a pump gun was fired, or -1. */
     var pumpClock = -1f; private set
+    private var lastGun: String? = actor.weapon?.def?.id
+    /** The gun just put away, and how much of it is still drawn (1 to 0). */
+    var oldGun: String? = null; private set
+    var oldGunFade = 0f; private set
     private var ringLeft = 0f
     private var raiseLeft = 0f
     private var burdenIn = 0f
@@ -82,6 +90,16 @@ class ActorView(val actor: Actor) {
     /** Before each simulation step. */
     fun remember() { lastX = actor.x; lastY = actor.y; lastAim = actor.aim }
 
+    /** A new gun in the hands plays the raise, and the old one lets go over its first half. */
+    private fun swapGuns(dt: Float) {
+        val now = actor.weapon?.def?.id
+        if (now != lastGun) {
+            if (actor.alive && lastGun != null && now != null) { oldGun = lastGun; oldGunFade = 1f; raiseLeft = Pose.RAISE_SEC }
+            lastGun = now
+        }
+        if (oldGunFade > 0f) oldGunFade = max(0f, oldGunFade - dt / (Pose.RAISE_SEC / 2f))
+    }
+
     /** After each simulation step. */
     fun step(w: World, grid: RayGrid, effects: Effects, sightRange: Float, dt: Float) {
         val a = actor
@@ -89,7 +107,7 @@ class ActorView(val actor: Actor) {
         val moved = a.walkDist - lastDist
         lastDist = a.walkDist
         val busy = a.reloading || a.healing
-        raised += ((if (!busy && (a.triggerHeld || a.sinceShot < RAISED_SEC)) 1f else 0f) - raised) * (dt * 12f).coerceAtMost(1f)
+        raised += (raisedTarget(!busy && (a.triggerHeld || a.sinceShot < RAISED_SEC), a.raise, busy) - raised) * (dt * 12f).coerceAtMost(1f)
         moving += ((if (a.speedNow > 0.25f) 1f else 0f) - moving) * (dt * 14f).coerceAtMost(1f)
         // Walking backwards: the legs keep facing the way the body does and run in reverse.
         var want = a.moveAngle
@@ -111,6 +129,7 @@ class ActorView(val actor: Actor) {
         lastFlinch = a.flinch
         if (ringLeft > 0f) ringLeft -= dt
         if (raiseLeft > 0f) raiseLeft -= dt
+        swapGuns(dt)
         choosePose(w, sprinting, dt)
         // Bent over a body or a bandage he is down on his haunches, not standing with a bent back.
         val kind = if ((pose == Pose.LOOT || pose == Pose.HEAL) && moving < 0.4f) LegsSet.CROUCH_IDLE else legsKind(a.crouch, sprinting, moving)
@@ -121,8 +140,10 @@ class ActorView(val actor: Actor) {
             (hypotF(a.x - p.x, a.y - p.y) < sightRange && grid.sees(p.x, p.y, a.x, a.y))
         seen = (seen + (if (canSee) dt else -dt) * SEEN_RATE).coerceIn(0f, 1f)
         if (!a.alive) {
-            if (deadFor < 0f) { deadFor = 0f; findRoom(grid) }
-            else if (deadFor < POOL_AT && deadFor + dt >= POOL_AT) effects.pool(chestX(1f), chestY(1f))
+            if (deadFor < 0f) { deadFor = 0f; findRoom(grid, w.map) }
+            if (seen > 0.5f) foundDead = true
+            // The pool is laid when the body is first seen, so there is never blood on an empty floor.
+            if (foundDead && !poolLaid && deadFor >= POOL_AT) { poolLaid = true; effects.pool(chestX(1f), chestY(1f)) }
             deadFor += dt
         }
     }
@@ -197,10 +218,16 @@ class ActorView(val actor: Actor) {
         return (actor.reloadFrac * beats) % 1f
     }
 
-    private fun findRoom(grid: RayGrid) {
+    private fun findRoom(grid: RayGrid, map: GameMap) {
         val along = push(grid, actor.aim, BODY_LONG); val across = push(grid, actor.aim + PI_F / 2f, BODY_WIDE)
         val c = cos(actor.aim); val s = sin(actor.aim)
         fallX = c * along - s * across; fallY = s * along + c * across
+        // A body lying half under the eaves is cut in two by the roof: move it out from under.
+        for (r in map.roofs) {
+            val e = WorldRenderer.EAVES
+            val out = pushFromRect(actor.x + fallX, actor.y + fallY, r.x - e, r.y - e, r.x + r.w + e, r.y + r.h + e, BODY_REACH)
+            fallX += out[0]; fallY += out[1]
+        }
     }
 
     /** How far to move along [angle] so that [half] is free on both sides, or the middle when it is too tight. */
@@ -238,8 +265,9 @@ class ActorView(val actor: Actor) {
     }
 
     companion object {
-        private const val BODY_LONG = 1.3f
-        private const val BODY_WIDE = 0.65f
+        private const val BODY_LONG = 1.12f
+        private const val BODY_WIDE = 0.56f
+        private const val BODY_REACH = 0.8f
         /** Tiles walked in one full cycle, two footsteps. */
         fun cycleLength(g: Gait) = 2f * when (g) { Gait.CREEP -> Tuning.STRIDE_CREEP; Gait.WALK -> Tuning.STRIDE_WALK; Gait.SPRINT -> Tuning.STRIDE_SPRINT }
         const val POSE_FADE_SEC = 0.11f
@@ -254,7 +282,7 @@ class ActorView(val actor: Actor) {
         private const val BLOCKED_FULL = 0.7f
         private const val SEEN_RATE = 7f
         private const val POOL_AT = 0.7f
-        private const val CHEST_AT = 0.6f
+        private const val CHEST_AT = 0.52f
     }
 }
 
@@ -280,4 +308,23 @@ class ActorViews {
     }
 
     fun remember(w: World) { for (i in 0 until w.actors.size) of(w.actors[i]).remember() }
+}
+
+/**
+ * Where the weapon is meant to be: up while shooting, and, before the first shot, as far as the bot's own tell ([raise], 0 to 1) has come,
+ * so a person who has noticed you can be told from one who has not. Reloading and healing lower it.
+ */
+fun raisedTarget(shooting: Boolean, raise: Float, busy: Boolean): Float = if (busy) 0f else max(if (shooting) 1f else 0f, raise.coerceIn(0f, 1f))
+
+/**
+ * How far to move a body at ([cx], [cy]) so that a circle of [reach] round it no longer overlaps the rectangle, as a pair (dx, dy).
+ * Only for a middle that is outside the rectangle: a body lying inside a building stays there.
+ */
+fun pushFromRect(cx: Float, cy: Float, x0: Float, y0: Float, x1: Float, y1: Float, reach: Float): FloatArray {
+    if (cx > x0 && cx < x1 && cy > y0 && cy < y1) return floatArrayOf(0f, 0f)
+    val nx = cx.coerceIn(x0, x1); val ny = cy.coerceIn(y0, y1)
+    val dx = cx - nx; val dy = cy - ny
+    val d = kotlin.math.sqrt(dx * dx + dy * dy)
+    if (d >= reach || d < 1e-4f) return floatArrayOf(0f, 0f)
+    return floatArrayOf(dx / d * (reach - d), dy / d * (reach - d))
 }
