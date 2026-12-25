@@ -66,7 +66,7 @@ $PY art/characters/sheet.py -o art-build/x.png --zoom 3 --cell 2.2 --gun w_p9 ru
 
 - **A look**: `torso_x()` and `head_x()` in `art/characters/outfits.py`, listed in `TORSOS`, `HEADS`, `LOOKS` (and `over_x()` in `OVERS` for things worn over the arms), and in `LOOKS` of `sheet.py`. It uses the arms and legs of its family, so nothing else has to be rendered.
 - **Gear**: one function per item in a file of your own, `art/characters/gear_<group>.py`, ending in `gear.main({id: function}, {id: icon cells})`. Build it on `gear.BODY` so it fits every coat. `gear_starter.py` has one of each kind. The same model draws the icon, from the front, so finish the front and the hem too. Then remove the old one from `art/icons/gear.py`.
-- **A gun**: `art/weapons/<item id>.py` after the pattern of `w_vk74.py`, built with `art/weapons/kit.py`, which also has the rules of the style. One model gives the sprites and the icon. Add `icon` or `sprite` to the command for one of the two. Then remove the old side view from `art/icons/guns.py`.
+- **A gun**: `art/weapons/<item id>.py` after the pattern of `w_vk74.py`, built with `art/weapons/kit.py`, which also has the rules of the style. One model gives the sprites and the icon. Add `icon` or `sprite` to the command for one of the two.
 
 ## Library
 

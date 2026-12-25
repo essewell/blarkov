@@ -137,12 +137,13 @@ def trigger(x=0.045, mat=None):
 # -- rendering -------------------------------------------------------------------------------------------------------
 
 
-def main(item, build, anchors, cells, mag=None, mag_at=(*WELL, 0.05), mag_rot=0, tilt=48, turn=0, reserved=False):
+def main(item, build, anchors, cells, mag=None, mag_at=(*WELL, 0.05), mag_rot=0, tilt=48, turn=0, reserved=False, attach=True):
     """build() and mag() return lists of objects. Writes wpn/<item>, wpn/<item>_empty and mag/<item> when there is a
     magazine, and the icon <item>.png of `cells`.
 
     anchors   model (x, y): muzzle and eject are needed. They are flipped to the game's axes here
     tilt      how far the icon looks from the side: 90 is a pure side view, 0 the view in the game
+    attach    False for a loose magazine that is never seen in the gun (a shotgun shell): the gun and its _empty twin are the same
     """
     if not {'muzzle', 'eject'} <= set(anchors):
         raise ValueError(f'{item}: anchors need muzzle and eject')
@@ -151,7 +152,7 @@ def main(item, build, anchors, cells, mag=None, mag_at=(*WELL, 0.05), mag_rot=0,
 
     def scene(with_mag):
         ob = list(build())
-        if with_mag and mag:
+        if with_mag and mag and attach:
             ob.append(model.group(mag(), at=mag_at, rot=mag_rot))
         return model.group(ob, name=item)
 
