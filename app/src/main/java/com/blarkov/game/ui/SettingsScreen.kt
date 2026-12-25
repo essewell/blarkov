@@ -95,11 +95,12 @@ fun SettingsPlate(game: GameState, onClose: () -> Unit, onStartOver: () -> Unit,
                         SlideRow("Shake", s.shake) { game.update(s.copy(shake = it)) }
                     }
                     Column(Modifier.weight(1f)) {
-                        SwitchRow("Left-handed layout", s.leftHanded) { game.update(s.copy(leftHanded = it)) }
+                        // Asked "Start over?", the question has the column: below the other rows its "Keep it" fell off the plate.
+                        if (!asking) SwitchRow("Left-handed layout", s.leftHanded) { game.update(s.copy(leftHanded = it)) }
                         // Not in a raid: the Coach reads it when the raid starts, and saving the profile while the gear is out of it would write an empty lockbox.
-                        if (allowStartOver) SwitchRow("Hints", game.profile.hints) { game.setHints(it) }
-                        ChoiceRow("HUD size", Settings.HUD_WORDS, s.hudSize) { game.update(s.copy(hudSize = it)) }
-                        if (allowStartOver) Box(Modifier.padding(top = 24.dp)) {
+                        if (allowStartOver && !asking) SwitchRow("Hints", game.profile.hints) { game.setHints(it) }
+                        if (!asking) ChoiceRow("HUD size", Settings.HUD_WORDS, s.hudSize) { game.update(s.copy(hudSize = it)) }
+                        if (allowStartOver) Box(Modifier.padding(top = if (asking) 0.dp else 24.dp)) {
                             if (!asking) HoldRow("Start over", "Hold to start over", { asking = true }, onConfirm = null)
                             else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text("Start over? The cottage, the stash and every mark are gone.", style = Type.Body)
