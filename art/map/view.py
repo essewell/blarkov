@@ -57,7 +57,11 @@ def tint_water(m, sc, rect):
     deep, wet = smooth(ragged, 0.35, 0.95), smooth(ragged, 0.18, 0.42)
     river = np.array([0.028, 0.058, 0.053])
     alb = sc.albedo * (1 - 0.45 * wet)[..., None]
-    sc.albedo[:] = alb * (1 - deep * 0.88)[..., None] + river * (deep * 0.88)[..., None]
+    from scipy import ndimage as _nd
+    mv = md.box_blur(m.moving_tile[np.clip(np.floor(gy[:, None]).astype(int), 0, m.h - 1), np.clip(np.floor(gx[None, :]).astype(int), 0, m.w - 1)].astype(np.float32),
+                     round(5 / 16 * sc.ppt), 2)
+    k = deep * (0.5 + 0.38 * mv)                                    # standing water lets the baked weed and film show through
+    sc.albedo[:] = alb * (1 - k)[..., None] + river * k[..., None]
     sc.surf[..., 2] = sc.surf[..., 2] * (1 - wet) + 0.93 * wet
 
 

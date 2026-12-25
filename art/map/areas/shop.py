@@ -13,6 +13,7 @@ PROPS = {}
 def counter(at=(0, 0), rot=0, seed=0, variant=0, w=2.2, h=0.8, height=1.0, **_):
     """variant 0 is the long run with the till; variant 1 is the return, a lift-up flap at its end and nothing on it but a ledger-stained top."""
     rng = np.random.default_rng(seed + variant * 7)
+    h = min(h, 1.0) * 0.82                                                                              # the map gives it a whole tile; the counter is shallower
     top_wood = mats.worn_wood(wear=0.85, grime=0.9, wet=0.1, seed=seed % 4, space='object', edge=0.012)
     front = mats.planks(board=0.16, axis='y', color='plank', wear=0.8, grime=0.85, seed=seed % 5, space='object')
     kick = mats.worn_wood(wear=0.9, grime=1.0, seed=(seed + 1) % 4, space='object')

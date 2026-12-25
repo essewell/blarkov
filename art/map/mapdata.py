@@ -69,15 +69,39 @@ def warp(x, y):
     return x + WARP_AMP * dx, y + WARP_AMP * dy
 
 
+def fat_water(water_tile):
+    """Water tiles that belong to a body at least three tiles across somewhere: its interior (every neighbour water) grown by two
+    tiles, so a bump on a pond goes with the pond. Ditches are one tile wide, have no interior, and so are never in it."""
+    p = np.pad(water_tile, 1, mode='edge')
+    h, w = water_tile.shape
+    inner = np.ones_like(water_tile)
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            inner = inner & p[dy:dy + h, dx:dx + w]
+    q = np.pad(inner, 2, mode='constant')
+    grown = np.zeros_like(inner)
+    for dy in range(5):
+        for dx in range(5):
+            grown = grown | q[dy:dy + h, dx:dx + w]
+    return grown & water_tile
+
+
 def water_mask(water_tile, x, y, res):
-    """The water as the renderer paints it (MapField.kt buildTexture): the tile mask looked up through warp(), blurred, cut back to a
-    clean edge and blurred again, so stairs and right angles round off. x, y are tile coordinates of a pixel grid at `res` per tile."""
+    """The water as the renderer paints it (MapField.kt waterMask): the tile mask looked up through warp(), blurred, cut back to a
+    clean edge and blurred again. Ditches use a small blur so a one tile cut stays a ditch; ponds, the basin and the river use a
+    wide one, which turns their two and three tile steps into long diagonals. x, y are tile coordinates of a pixel grid at `res` per tile."""
     h, w = water_tile.shape
     wx, wy = warp(x, y)
     ix, iy = np.clip(np.floor(wx).astype(int), 0, w - 1), np.clip(np.floor(wy).astype(int), 0, h - 1)
-    a = box_blur(water_tile[iy, ix].astype(np.float32), round(6 / 16 * res), 2)
-    t = np.clip((a - 0.3) / 0.4, 0, 1)
-    return box_blur((t * t * (3 - 2 * t)).astype(np.float32), round(4 / 16 * res), 2)
+    fat = fat_water(water_tile)
+
+    def cut(a, lo, hi):
+        t = np.clip((a - lo) / (hi - lo), 0, 1)
+        return t * t * (3 - 2 * t)
+    thin = box_blur((water_tile & ~fat)[iy, ix].astype(np.float32), round(6 / 16 * res), 2)
+    wide = box_blur(fat[iy, ix].astype(np.float32), round(14 / 16 * res), 2)
+    a = np.maximum(cut(thin, 0.3, 0.7), cut(wide, 0.38, 0.62))
+    return box_blur(a.astype(np.float32), round(4 / 16 * res), 2)
 
 
 def distance(mask, res):

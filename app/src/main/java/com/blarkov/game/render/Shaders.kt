@@ -112,18 +112,20 @@ void main() {
     vec2 w2 = texture(uNoise, vWorld * vec2(0.093, 0.071) + uTime * vec2(-0.011, 0.021) + 0.37).rg - 0.5;
     float ragged = water + w2.x * 0.35;
     float wet = smoothstep(0.18, 0.42, ragged);
-    float deep = smoothstep(0.06, 0.75, depth + w2.y * 0.18) * smoothstep(0.30, 0.60, ragged);
+    float deep = smoothstep(0.14, 0.95, depth + w2.y * 0.18) * smoothstep(0.30, 0.60, ragged);
     vec3 river = vec3(0.028, 0.058, 0.053);
     vec3 bed = albedo * mix(1.0, 0.5, wet);
     // Silt hangs in the shallows and the bed shows through; the middle is dark and cold.
-    bed = mix(bed, vec3(0.075, 0.085, 0.060), 0.35 * (1.0 - deep) * wet);
-    albedo = mix(bed, river, deep * 0.9);
-    // Foam: collars and wakes at piles and hard shores, torn into streaks that run with the current, and a ragged line at the bank.
+    bed = mix(bed, vec3(0.075, 0.085, 0.060), 0.5 * (1.0 - deep) * wet);
+    // Standing water (ponds, ditches: the current is slow there) lets the baked weed, leaves and oil film show through the dark.
+    float moving = smoothstep(0.12, 0.5, length(flow));
+    albedo = mix(bed, river, deep * mix(0.5, 0.9, moving));
+    // Foam: collars and wakes at piles and hard shores, torn into streaks that run with the current. No line round the bank: the
+    // baked ground has a dark wet lip there, and a pale outline of even width reads as a drawn edge.
     float fr = texture(uNoise, (vWorld - flow * uTime * 0.45) * vec2(0.65, 0.9) + 0.6).a;
     float fine = texture(uNoise, (vWorld - flow * uTime * 0.7) * 2.3).a;
     float streak = wf.r * (0.55 + 0.9 * fr) + (fine - 0.5) * 0.35 * wf.r;
-    float line = smoothstep(0.10, 0.0, abs(ragged - 0.44 - w1.y * 0.12)) * smoothstep(0.45, 0.62, texture(uNoise, vWorld * 0.21 + uTime * 0.01).a);
-    float foam = clamp(smoothstep(0.40, 0.72, streak) + line * 0.35, 0.0, 1.0) * wet;
+    float foam = clamp(smoothstep(0.40, 0.72, streak), 0.0, 1.0) * wet;
     albedo = mix(albedo, vec3(0.30, 0.33, 0.31), foam * 0.7);
     float speed = length(flow);
     n = mix(n, w1 * (0.95 + 0.6 * speed) + w2 * 0.5, wet);

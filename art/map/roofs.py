@@ -64,7 +64,7 @@ def _sooty_brick(seed, dark=0.5):
     """Roof brick under years of smoke: the ridge and stacks must not be the most saturated thing on the roof."""
     def build(g):
         b = mats.brick.surf(g)
-        b.color = g.mix(b.color * dark, shade(PAL['soot'], 0.9), 0.35)
+        b.color = g.mix(b.color * dark * 0.8, shade(PAL['soot'], 0.9), 0.55)
         return b
     return mats.custom('brick_sooty', build, wear=0.7, grime=0.95, seed=seed % 5, **W)
 
@@ -74,7 +74,7 @@ def _ply(seed):
     def build(g):
         s = mats.planks.surf(g, board=None)
         grey = g.mix(shade(PAL['pewter'], 0.62), shade(PAL['silt'], 0.6), g.noise(g.p, 2.5, 3))
-        s.color = g.mix(s.color, grey * (0.75 + 0.35 * g.noise(g.p, 20, 4)), 0.6)
+        s.color = g.mix(s.color, grey * (0.6 + 0.3 * g.noise(g.p, 20, 4)), 0.88)
         s.color = g.mix(s.color, shade(PAL['soot'], 0.9), g.step(g.noise(g.p, 1.8, 4), 0.55, 0.8) * 0.5)                # water stains
         s.gloss = g.mix(s.gloss, 0.45, 0.4)
         return s
@@ -584,9 +584,9 @@ def _panel_mat(seed, age, x0, pw, y0, y1, fans):
     def build(g):
         s = mats.galvanised.surf(g, rust=0.05 + 0.4 * age)
         u = ((g.world.x - x0) / pw).frac()
-        seam = g.step((u - 0.5).abs(), 0.44, 0.5)
+        seam = g.step((u - 0.5).abs(), 0.4, 0.49)
         edge = (g.world.y - y0).abs().min((g.world.y - y1).abs())
-        eaves = 1.0 - g.step(edge, 0.1, 0.9)
+        eaves = 1.0 - g.step(edge, 0.2, 1.7)
         ragged = g.step(g.noise(g.p, 5, 4), 0.3, 0.7)
         run = seam * ragged * (0.35 + 0.65 * age) + eaves * ragged * (0.5 + 0.5 * age)
         for fx, fy, ln in fans:                                      # a streak widens under the fan, then thins out and breaks up
@@ -597,6 +597,9 @@ def _panel_mat(seed, age, x0, pw, y0, y1, fans):
             run = run.max(inside * col * g.step(g.noise(g.vec(g.p.x * 9.0, g.p.y * 1.4, 0.0), 1.0, 4), 0.25, 0.6))
         _, rc = mats._rust(g, 0.55)
         s.color = g.mix(s.color, rc * 0.8, run.clamp() * 0.85)
+        tone = g.rand(((g.world.x - x0) / pw).floor())                                       # each panel its own shade, as if hung in different years
+        grime = g.step(g.noise(g.vec(g.p.x * 2.5, g.p.y * 0.18, 0.0), 1.0, 4), 0.45, 0.8)    # long dark water streaks down the run
+        s.color = s.color * (0.82 + 0.26 * tone) * (1.0 - 0.28 * grime * (0.4 + age))
         s.gloss = g.mix(s.gloss, 0.12, run.clamp())
         return s
     return mats.custom('panel_roof', build, wear=0.3 + 0.2 * age, grime=0.4 + 0.3 * age, seed=seed, **W)
