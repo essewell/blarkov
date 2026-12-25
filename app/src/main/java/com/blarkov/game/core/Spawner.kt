@@ -107,6 +107,7 @@ object Spawner {
         // PMC bots at spawns far from the player.
         val pmcSpots = map.pmcSpawns.filter { dist(it.first, it.second, player.x, player.y) > 35f }.shuffled(rng)
         for (i in 0 until minOf(START_PMCS, pmcSpots.size)) spawnPmc(w, pmcSpots[i])
+        if (w.keeperOut) Lockkeeper.spawn(w)
         return w
     }
 

@@ -90,7 +90,14 @@ class Bullet(
     var missReported = false
 }
 
-class Noise(val x: Float, val y: Float, val radius: Float, val source: Actor, val gunshot: Boolean)
+/**
+ * Something bots can hear. A [bark] says what the voice meant, and [aboutX], [aboutY] is where the barker saw the enemy
+ * (allies go there). [bell] is the Lockkeeper's handbell: [aboutX], [aboutY] is the bell itself.
+ */
+class Noise(
+    val x: Float, val y: Float, val radius: Float, val source: Actor, val gunshot: Boolean,
+    val bark: BarkKind? = null, val aboutX: Float = x, val aboutY: Float = y, val bell: Boolean = false,
+)
 
 /** A searchable container (crate, safe, dropped items). Items are revealed one by one while searching. */
 class LootBox(val id: Int, val kind: ContainerKind, val x: Float, val y: Float) {
@@ -126,6 +133,19 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     val noises = ArrayList<Noise>()
     val fx = ArrayList<Fx>()
     lateinit var player: Actor
+
+    /** Who stands where in cover, and what the bots may spend this tick on searching. See [Brain]. */
+    val cover = CoverBook()
+    val ai = AiBudget()
+    internal val bulletBlock: (Int, Int) -> Boolean = map::stopsBullets
+    private var tick = 0
+    /** After the Lockkeeper opens the sluice, lamps within [Tuning.SLUICE_BLACKOUT_RADIUS] of ([blackoutX], [blackoutY]) are out until [blackoutUntil]. */
+    var blackoutUntil = -1f
+    var blackoutX = 0f
+    var blackoutY = 0f
+    val blackout get() = time < blackoutUntil
+    /** The renderer asks this for every lamp: true while the sluice is open and the lamp is near the Pump House. */
+    fun lampOut(l: PointLight) = blackout && hypot(l.x - blackoutX, l.y - blackoutY) <= Tuning.SLUICE_BLACKOUT_RADIUS
 
     /** Weather and light for this raid. */
     var mood = Mood.LOW_TIDE
@@ -196,10 +216,14 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         if (status != RaidStatus.IN_PROGRESS) return
         time += dt
         noises.clear()
+        ai.reset()
         if (player.alive) autopilot?.update(this, dt)
         for (a in actors) if (a.alive) updateActor(a, dt)
         separateActors()
-        for (i in actors.indices) { val a = actors[i]; if (a.alive && !a.isPlayer) a.brain?.update(this, a, dt) }
+        // The first bot in the list must not always get the searches: start one further along every tick.
+        val n = actors.size
+        val start = if (n == 0) 0 else tick++ % n
+        for (k in 0 until n) { val a = actors[(start + k) % n]; if (a.alive && !a.isPlayer) a.brain?.update(this, a, dt) }
         if (leaving.isNotEmpty()) { actors.removeAll(leaving); leaving.clear() }
         updateBullets(dt)
         updateSearch(dt)
@@ -340,7 +364,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             // Triangular distribution: most shots near the centre, some at the edge of the cone.
             val off = (rng.nextFloat() - rng.nextFloat()) * spreadRad * (if (spec.pellets > 1) 1.3f else 1f)
             val ang = a.aim + off
-            bullets += Bullet(a.x, a.y, cos(ang) * ammo.speed, sin(ang) * ammo.speed, ammo, spec.damageMult, a, weaponId = wep.def.id, ammoId = ammoDef.id)
+            val round = if (a.penBonus > 0f) ammo.copy(penetration = ammo.penetration + a.penBonus) else ammo
+            bullets += Bullet(a.x, a.y, cos(ang) * ammo.speed, sin(ang) * ammo.speed, round, spec.damageMult, a, weaponId = wep.def.id, ammoId = ammoDef.id)
         }
         a.bloom = (a.bloom + spec.recoilKick * (if (a.crouch) 0.7f else 1f)).coerceAtMost(spec.recoilMax)
         noises += Noise(a.x, a.y, spec.loudness, a, true)
@@ -510,6 +535,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             v.killedDistance = dist(by.x, by.y, v.x, v.y)
             v.killedFromAngle = atan2(by.y - v.y, by.x - v.x)
         }
+        if (v.surrendered && by != null && by.isPlayer) { log.goodwillLost = true; fx += Fx.Message("A Wader with his hands up. Mira will hear of it.") }
+        for (o in actors) if (o.alive && o !== v) o.brain?.onAllyDown(this, o, v, by)
         if (by != null && by.isPlayer && !v.isPlayer) {
             log.kills += KillRecord(v.name, v.faction, weaponId, map.areaAt(v.x, v.y), dist(by.x, by.y, v.x, v.y), part)
             val base = if (v.faction == Faction.PMC || v.faction == Faction.KEEPER) 450 else 150
@@ -521,6 +548,24 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     }
 
     // ───────────────────────────────── healing ───────────────────────────────
+
+    /** A bot's voice: an event for the sound, and a noise other bots hear. [aboutX], [aboutY] is the enemy it saw, if any. */
+    fun bark(a: Actor, kind: BarkKind, radius: Float, aboutX: Float = a.x, aboutY: Float = a.y) {
+        fx += Fx.Bark(a.id, a.x, a.y, kind)
+        noises += Noise(a.x, a.y, radius, a, false, bark = kind, aboutX = aboutX, aboutY = aboutY)
+    }
+
+    /** The Lockkeeper's handbell: heard over the whole map, and every keeper comes to it. */
+    fun ringBell(a: Actor) {
+        fx += Fx.Bell(a.x, a.y, a.id)
+        noises += Noise(a.x, a.y, Tuning.BELL_RADIUS, a, true, aboutX = a.x, aboutY = a.y, bell = true)
+    }
+
+    /** The Lockkeeper opened the sluice at ([x], [y]): the lamps near it go out for a while. */
+    fun openSluice(x: Float, y: Float) {
+        blackoutUntil = time + Tuning.SLUICE_BLACKOUT_SEC; blackoutX = x; blackoutY = y
+        fx += Fx.SluiceOpen(x, y)
+    }
 
     /** Picks the right med for the situation and starts using it. */
     fun startHeal(a: Actor): Boolean {
