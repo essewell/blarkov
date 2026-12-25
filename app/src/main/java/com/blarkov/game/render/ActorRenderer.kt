@@ -2,6 +2,7 @@ package com.blarkov.game.render
 
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.DeathFall
+import com.blarkov.game.core.Faction
 import com.blarkov.game.core.Slot
 import kotlin.math.cos
 import kotlin.math.sin
@@ -65,15 +66,15 @@ class ActorRenderer(private val atlas: Atlas) {
     fun drawBody(v: ActorView, b: SpriteBatch) {
         val a = v.actor
         val wd = wardrobe(a)
-        ps = PERSON_SCALE * wd.size * BODY_SCALE
+        ps = PERSON_SCALE * wd.size * lerp(1f, BODY_SCALE, (v.deadFor * 2f).coerceIn(0f, 1f))
         val fall = (a.deathFall ?: DeathFall.SIDE).ordinal
         val slide = (v.deadFor * 3f).coerceIn(0f, 1f)
         // The bullet's push is still in the springs; a little more slide goes along its path.
         val x = v.x + v.fallX * slide + v.hitX.pos + cos(a.deathAngle) * HIT_SLIDE * slide
         val y = v.y + v.fallY * slide + v.hitY.pos + sin(a.deathAngle) * HIT_SLIDE * slide
-        val c = cos(v.aim); val s = sin(v.aim)
+        val c = cos(v.body); val s = sin(v.body)
         // The feet are where he was walking; they turn to the body over the first moments of the fall.
-        val lt = lerpAngle(v.legsAngle, v.aim, (v.deadFor / LEGS_TURN_SEC).coerceIn(0f, 1f))
+        val lt = lerpAngle(v.legsAngle, v.body, (v.deadFor / LEGS_TURN_SEC).coerceIn(0f, 1f))
         val lc = cos(lt); val ls = sin(lt)
         val h = lerp(1.4f, 0.3f, (v.deadFor * 2f).coerceIn(0f, 1f))
         val arms = wd.deathArms[fall]; val legs = wd.deathLegs[fall]
@@ -149,7 +150,7 @@ class ActorRenderer(private val atlas: Atlas) {
         val keep = b.opacity
 
         // Legs follow the movement, not the aim; a change of gait is crossfaded at the same stride.
-        if (!v.legsFade.done) b.draw(wd.legs.of(v.prevLegs).at(v.stride), v.x, v.y, cos(v.legsAngle), sin(v.legsAngle), ps, 0.7f * down)
+        if (!v.legsFade.done) b.draw(wd.legs.of(v.prevLegs).at(v.stride), v.x, v.y, cos(v.legsAngle + v.legsOffset), sin(v.legsAngle + v.legsOffset), ps, 0.7f * down)
         b.opacity = keep * (if (v.legsFade.done) 1f else v.legsFade.eased)
         b.draw(wd.legs.of(v.legs).at(v.stride), v.x, v.y, cos(v.legsAngle), sin(v.legsAngle), ps, 0.7f * down)
         b.opacity = keep
@@ -169,23 +170,25 @@ class ActorRenderer(private val atlas: Atlas) {
         // Breathing is slow when rested and quick and deep when spent; a heavy pack steadies it a little and swings it wider.
         val breathRate = lerp(1.9f, 4.2f, v.tired) * (1f - 0.18f * v.load)
         val breath = sin(v.time * breathRate) * (0.012f + 0.016f * v.tired + 0.006f * v.load)
-        val a0 = v.aim + sway * (1f - 0.6f * v.raised) + breath + v.twist.pos * 0.35f
+        val a0 = v.body + sway * (1f - 0.6f * v.raised) + breath + v.twist.pos * 0.35f
         val lead = v.lean * LEAN_FORWARD
         val bent = leanView(v)
-        val back = v.kick.pos * 0.3f - v.blocked * 0.10f + lead + v.dip.pos * 0.05f
+        val back = v.kick.pos * 0.5f - v.blocked * 0.10f + lead + v.dip.pos * 0.05f
         val c0 = cos(a0); val s0 = sin(a0)
         val x = v.x + cos(a.moveAngle) * 0.05f * v.moving + v.hitX.pos + c0 * (back + bob)
         val y = v.y + sin(a.moveAngle) * 0.05f * v.moving + v.hitY.pos + s0 * (back + bob)
         val h = TORSO_HEIGHT * down
         val squash = 1f - v.dip.pos * 0.04f
 
+        // A Runner stands out from the player by his outline: his pack is not drawn while he lives (the round tan pack is the player's), and it is on him again when he lies dead.
+        val slim = a.faction == Faction.PMC
         // Torso: rigid in the newer art, a frame of the pose in the older.
         if (wd.rigid) {
             views(b, wd.torso, x, y, c0, s0, anchors.chest, h, bent)
-            for (slot in BACK_TO_FRONT) { val it = a.equipment[slot] ?: continue; views(b, wd.gear(it.def.id), x, y, c0, s0, anchors.chest, h + 0.01f * (slot.ordinal), bent) }
+            for (slot in BACK_TO_FRONT) { if (slot == Slot.BACKPACK && slim) continue; val it = a.equipment[slot] ?: continue; views(b, wd.gear(it.def.id), x, y, c0, s0, anchors.chest, h + 0.01f * (slot.ordinal), bent) }
         } else {
             crossfade(b, cur.torso, before?.torso, v, t, x, y, c0, s0, h, squash)
-            for (slot in BACK_TO_FRONT) { val it = a.equipment[slot] ?: continue; layer(b, wd.gear(it.def.id).up, x, y, c0, s0, anchors.chest, h + 0.01f * (slot.ordinal)) }
+            for (slot in BACK_TO_FRONT) { if (slot == Slot.BACKPACK && slim) continue; val it = a.equipment[slot] ?: continue; layer(b, wd.gear(it.def.id).up, x, y, c0, s0, anchors.chest, h + 0.01f * (slot.ordinal)) }
         }
         val g = gun(a.weapon?.def?.id ?: "")
         val spec = a.weapon?.def?.weapon
@@ -204,7 +207,7 @@ class ActorRenderer(private val atlas: Atlas) {
             slung[2] = anchors.chest[2] + SLUNG_TURN
             layer(b, hung, x, y, c0, s0, slung, h + 0.015f, hangs)
         }
-        crossfade(b, cur.arms, before?.arms, v, t, x, y, c0, s0, h, squash)
+        crossfade(b, cur.arms, before?.arms, v, t, x, y, c0, s0, h, squash, anchors)
         views(b, wd.over, x, y, c0, s0, anchors.chest, h + 0.05f, bent)
 
         if (spec != null && g[0] != null && anchors.hasGrip) {
@@ -213,7 +216,7 @@ class ActorRenderer(private val atlas: Atlas) {
             val bareHands = (v.raised < 0.5f)
             val ga = a0 + anchors.grip[2] * DEG + v.blocked * BLOCKED_TURN + v.twist.pos * 0.5f + (if (bareHands) sin(v.time * (1.3f - 0.4f * v.load)) * (0.015f + 0.01f * v.load) else 0f)
             val gc = cos(ga); val gs = sin(ga)
-            val gx = (anchors.grip[0] + v.kick.pos * 0.35f - v.blocked * 0.12f + rack) * ps; val gy = anchors.grip[1] * ps
+            val gx = (anchors.grip[0] + v.kick.pos * 0.8f - v.blocked * 0.12f + rack) * ps; val gy = anchors.grip[1] * ps
             val wx = x + gx * c0 - gy * s0; val wy = y + gx * s0 + gy * c0
             val out = if (armsThen != null && t < 0.5f) magOut(before?.arms, armsThen) else magOut(cur.arms, armsNow)
             val emptied = out && g[1] != null
@@ -228,7 +231,7 @@ class ActorRenderer(private val atlas: Atlas) {
             // The spare magazine is in the left hand from the moment it leaves the gun.
             if (emptied && anchors.hasMag && g[2] != null) layer(b, g[2], x, y, c0, s0, anchors.mag, h + 0.04f)
         }
-        crossfade(b, cur.hands, before?.hands, v, t, x, y, c0, s0, h + 0.05f, squash)
+        crossfade(b, cur.hands, before?.hands, v, t, x, y, c0, s0, h + 0.05f, squash, anchors, swap = true)
 
         // Head: tilted into the aim in the rigid art; the older art draws it with each pose.
         val hat = a.equipment[Slot.HELMET]
@@ -253,16 +256,31 @@ class ActorRenderer(private val atlas: Atlas) {
         v.lampY = py + (lamp[0] * sin(body) + lamp[1] * cos(body)) * ps
     }
 
-    /** The arms of the pose being left, then those of the pose being entered over them, so nothing pops. */
-    private fun crossfade(b: SpriteBatch, now: Anim?, then: Anim?, v: ActorView, t: Float, x: Float, y: Float, c: Float, s: Float, h: Float, squash: Float) {
+    /**
+     * The arms (or hands) of the pose being left, then those of the pose entered over them, so nothing pops. [mixed] is where the gun is held now: each picture is moved by the difference between that grip and its own, so arms and hands stay on the gun while the poses blend.
+     * [swap] draws one pose and then the other, both whole: a hand is not blended, or a loose white hand floats beside the barrel.
+     */
+    private fun crossfade(b: SpriteBatch, now: Anim?, then: Anim?, v: ActorView, t: Float, x: Float, y: Float, c: Float, s: Float, h: Float, squash: Float, mixed: Anchors? = null, swap: Boolean = false) {
         val keep = b.opacity
         val blending = then != null && t < 1f
-        if (blending) b.draw(frame(then!!, v.prevPose, v.prevPoseTime, v.prevProgress, v), x, y, c, s, ps * squash, h)
-        if (now != null) {
-            b.opacity = keep * (if (blending) t else 1f)
-            b.draw(frame(now, v.pose, v.poseTime, v.progress, v), x, y, c, s, ps * squash, h)
+        val thenFirst = blending && (!swap || t < 0.5f)
+        if (thenFirst) {
+            val dx = shift(mixed, old, c, s, 0); val dy = shift(mixed, old, c, s, 1)
+            b.draw(frame(then!!, v.prevPose, v.prevPoseTime, v.prevProgress, v), x + dx, y + dy, c, s, ps * squash, h)
+        }
+        if (now != null && !(swap && blending && t < 0.5f)) {
+            b.opacity = keep * (if (blending && !swap) t else 1f)
+            val dx = shift(mixed, if (blending) this.cur else null, c, s, 0); val dy = shift(mixed, if (blending) this.cur else null, c, s, 1)
+            b.draw(frame(now, v.pose, v.poseTime, v.progress, v), x + dx, y + dy, c, s, ps * squash, h)
             b.opacity = keep
         }
+    }
+
+    /** One component of the world offset that puts a picture whose own grip is [own] onto the grip [mixed]; none when either has no grip. */
+    private fun shift(mixed: Anchors?, own: Anchors?, c: Float, s: Float, axis: Int): Float {
+        if (mixed == null || own == null || !mixed.hasGrip || !own.hasGrip) return 0f
+        val gx = (mixed.grip[0] - own.grip[0]) * ps; val gy = (mixed.grip[1] - own.grip[1]) * ps
+        return if (axis == 0) gx * c - gy * s else gx * s + gy * c
     }
 
     /** The picture of an animation at this moment: by progress for reloads and reactions, else by its own clock, breathing slower when rested. */

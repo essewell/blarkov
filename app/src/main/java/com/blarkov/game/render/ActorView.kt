@@ -28,6 +28,13 @@ class ActorView(val actor: Actor) {
     /** 0..1 through a walk cycle; the left foot lands at 0, the right at 0.5. */
     var stride = 0f; private set
     var legsAngle = actor.aim; private set
+    /** The turn from the old legs to the new when the feet swap to walking backwards (or back), so the old pair can fade out where it was. */
+    var legsOffset = 0f; private set
+    private var reversing = false
+    /** The way the body is drawn facing: follows the aim at about [BODY_TURN_RATE] a second, so a flick of the stick is not a one-frame spin. The bullet keeps the true aim. */
+    var body = actor.aim; private set
+    private var bodyNow = actor.aim
+    private var lastBody = actor.aim
     var moving = 0f; private set
     /** 0..1: how much of it the player can see now. */
     var seen = 0f; private set
@@ -82,13 +89,15 @@ class ActorView(val actor: Actor) {
     var oldGunFade = 0f; private set
     private var ringLeft = 0f
     private var raiseLeft = 0f
+    /** Seconds since the last hit while it still counts as a fresh one, for [Pose.choose]. */
+    private var hitFor = 0f
     private var burdenIn = 0f
     private val input = PoseInput()
     /** The gun in hand is a pistol: it is holstered, not slung, when the hands are busy. */
     val pistol get() = input.pistol
 
     /** Before each simulation step. */
-    fun remember() { lastX = actor.x; lastY = actor.y; lastAim = actor.aim }
+    fun remember() { lastX = actor.x; lastY = actor.y; lastAim = actor.aim; lastBody = bodyNow }
 
     /** A new gun in the hands plays the raise, and the old one lets go over its first half. */
     private fun swapGuns(dt: Float) {
@@ -104,6 +113,7 @@ class ActorView(val actor: Actor) {
     fun step(w: World, grid: RayGrid, effects: Effects, sightRange: Float, dt: Float) {
         val a = actor
         time += dt
+        bodyNow = if (a.alive) lerpAngle(bodyNow, a.aim, (dt * BODY_TURN_RATE).coerceAtMost(1f)) else a.aim
         val moved = a.walkDist - lastDist
         lastDist = a.walkDist
         val busy = a.reloading || a.healing
@@ -111,9 +121,15 @@ class ActorView(val actor: Actor) {
         moving += ((if (a.speedNow > 0.25f) 1f else 0f) - moving) * (dt * 14f).coerceAtMost(1f)
         // Walking backwards: the legs keep facing the way the body does and run in reverse.
         var want = a.moveAngle
-        val backwards = isBackwards(a.moveAngle, a.aim, BACKWARDS_RAD)
+        // Walking backwards starts past BACKWARDS_RAD and ends short of BACKWARDS_OUT_RAD, so a strafe near the limit does not swap the feet every few frames.
+        val backwards = stillBackwards(reversing, a.moveAngle, a.aim, BACKWARDS_RAD, BACKWARDS_OUT_RAD)
         if (backwards) want += PI_F
         if (moving < 0.5f) want = if (abs(wrapAngle(a.aim - legsAngle)) > STANCE_RAD) a.aim else legsAngle
+        else if (backwards != reversing) {
+            // The feet swap in one step; the old pair fades out where it was.
+            legsOffset = wrapAngle(legsAngle - want); legsAngle = want; prevLegs = legs; legsFade.restart()
+        }
+        reversing = backwards
         legsAngle = lerpAngle(legsAngle, want, (dt * 11f).coerceAtMost(1f))
         stride += (if (backwards) -moved else moved) / cycleLength(a.gait)
         val near = max(NEAR_REACH, muzzleDist)
@@ -129,12 +145,14 @@ class ActorView(val actor: Actor) {
         lastFlinch = a.flinch
         if (ringLeft > 0f) ringLeft -= dt
         if (raiseLeft > 0f) raiseLeft -= dt
+        if (hitFor > 0f) hitFor -= dt
         swapGuns(dt)
         choosePose(w, sprinting, dt)
         // Bent over a body or a bandage he is down on his haunches, not standing with a bent back.
         val kind = if ((pose == Pose.LOOT || pose == Pose.HEAL) && moving < 0.4f) LegsSet.CROUCH_IDLE else legsKind(a.crouch, sprinting, moving)
         if (kind != legs) { prevLegs = legs; legs = kind; legsFade.restart() }
         legsFade.step(dt)
+        if (legsFade.done) legsOffset = 0f
         val p = w.player
         val canSee = a.isPlayer || a === p || (!p.alive && p.lastDamagedBy === a) ||
             (hypotF(a.x - p.x, a.y - p.y) < sightRange && grid.sees(p.x, p.y, a.x, a.y))
@@ -174,9 +192,12 @@ class ActorView(val actor: Actor) {
     private fun struck() {
         val a = actor
         val side = sin(a.flinchAngle - a.aim)
-        val push = 1.6f + 1.4f * (1f - load * 0.4f)
+        val push = 4.5f + 3.5f * (1f - load * 0.4f)
         hitX.vel += cos(a.flinchAngle) * push; hitY.vel += sin(a.flinchAngle) * push
-        twist.vel += side * 3.2f - cos(a.flinchAngle - a.aim) * 0.8f
+        twist.vel += side * 9f - cos(a.flinchAngle - a.aim) * 2.5f
+        kick.vel -= 2f
+        // A man who is fighting does not change his arms (the flinch pose is for one with his gun down), so the hit shows in the body alone.
+        hitFor = HIT_SHOW_SEC
     }
 
     private fun choosePose(w: World, sprinting: Boolean, dt: Float) {
@@ -189,6 +210,7 @@ class ActorView(val actor: Actor) {
         i.armed = spec != null && !a.surrendered
         i.sprinting = sprinting; i.breathless = a.breathless; i.raised = raised
         i.flinching = a.flinch > 0f
+        i.freshHit = !a.isPlayer && hitFor > 0f
         // From a run to a raised gun takes its own six frames.
         if (Pose.isSprint(pose) && !sprinting && raiseLeft <= 0f) raiseLeft = Pose.RAISE_SEC
         i.raiseLeft = raiseLeft
@@ -253,7 +275,8 @@ class ActorView(val actor: Actor) {
     fun fired() {
         val spec = actor.weapon?.def?.weapon
         val k = Recoil.punch(actor.weapon?.def)
-        kick.vel -= (1.3f + 0.5f * k).coerceAtMost(4f)
+        kick.vel -= (1.6f + 0.9f * k).coerceAtMost(7f)
+        ringLeft = 0f
         twist.vel += (if ((time * 997f).toInt() % 2 == 0) 1f else -1f) * (0.6f + 0.35f * k).coerceAtMost(2.6f)
         if (spec?.pump == true) pumpClock = 0f
         raised = 1f
@@ -262,6 +285,7 @@ class ActorView(val actor: Actor) {
     fun frame(alpha: Float) {
         x = lerp(lastX, actor.x, alpha); y = lerp(lastY, actor.y, alpha)
         aim = lerpAngle(lastAim, actor.aim, alpha)
+        body = lerpAngle(lastBody, bodyNow, alpha)
     }
 
     companion object {
@@ -277,11 +301,15 @@ class ActorView(val actor: Actor) {
         private const val PISTOL_CELLS = 2
         private const val RAISED_SEC = 1.6f
         private const val BACKWARDS_RAD = 1.9f
+        private const val BACKWARDS_OUT_RAD = 1.45f
+        private const val BODY_TURN_RATE = 28f
         private const val STANCE_RAD = 0.8f
         private const val NEAR_REACH = 1.0f
         private const val BLOCKED_FULL = 0.7f
         private const val SEEN_RATE = 7f
         private const val POOL_AT = 0.7f
+        /** How long after a hit a bot flinches with his arms even though his gun is up. */
+        private const val HIT_SHOW_SEC = 0.15f
         private const val CHEST_AT = 0.52f
     }
 }
