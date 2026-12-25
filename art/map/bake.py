@@ -37,6 +37,7 @@ def parse():
     ap.add_argument('--only', default=None, help='one chunk, cx,cy')
     ap.add_argument('--part', default='1/1', help='i/n: only every n-th chunk, starting at the i-th')
     ap.add_argument('--force', action='store_true', help='bake chunks that are up to date too')
+    ap.add_argument('--keys', action='store_true', help='bake nothing: write <out>/keys.json, the key every chunk has now (webp.py checks the bakes against it)')
     ap.add_argument('--strict', action='store_true', help='fail when a prop kind has no builder')
     ap.add_argument('--out', default=str(render.SCRATCH / 'map'))
     ap.add_argument('--samples', type=int, default=None)
@@ -121,6 +122,11 @@ def main():
         r = tuple(float(v) for v in a.rect.split(','))
         dt = build_chunk(m, int(r[0] // 8), int(r[1] // 8), a.out, a.samples, r, a.ppt, a.name)
         print(f'RECT {a.name}: {dt:.1f} s')
+        return
+    if a.keys:
+        keys = {f'{cx}_{cy}': chunk_key(m, cx, cy, a.samples) for cy in range(m.h // 8 + (m.h % 8 > 0)) for cx in range(m.w // 8 + (m.w % 8 > 0))}
+        (Path(a.out) / 'keys.json').write_text(json.dumps(keys, indent=0, sort_keys=True) + '\n')
+        print(f'KEYS {len(keys)} chunks')
         return
     part, parts = (int(v) for v in a.part.split('/'))
     todo = todo[part - 1::parts]

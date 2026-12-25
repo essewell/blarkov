@@ -42,7 +42,7 @@ def tint_water(m, sc, rect):
     from scipy import ndimage
     H, W = sc.albedo.shape[:2]
     gx, gy = rect[0] + (np.arange(W) + 0.5) / sc.ppt, rect[1] + (np.arange(H) + 0.5) / sc.ppt
-    mask = md.water_mask(m.water_tile, gx[None, :], gy[:, None], sc.ppt)
+    mask = md.water_mask(m.water_tile, gx[None, :], gy[:, None], sc.ppt, m.deck_tile)
     for p in m.props:                               # MapField.clearHulls: boats afloat are not drowned by the river tint
         if p['kind'] in ('punt', 'eel_punt'):
             dx, dy = gx[None, :] - p['x'], gy[:, None] - p['y']
