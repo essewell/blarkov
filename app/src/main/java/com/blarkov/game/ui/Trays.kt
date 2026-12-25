@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -202,12 +203,15 @@ fun TrayView(
     onTap: (ItemStack) -> Unit, onHold: (ItemStack) -> Unit,
     modifier: Modifier = Modifier, dim: (ItemStack) -> Boolean = { false }, selected: ItemStack? = null,
     canDrag: Boolean = true, acceptsDrops: Boolean = true, marked: (ItemStack) -> Boolean = { false },
+    /** Drawn in cell units under the items and out of the way of touches: what a search has not uncovered yet. */
+    underlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val info = remember(key) { TrayInfo(key).also { host.trays[key] = it } }
     info.grid = grid; info.cellDp = cell.value; info.accepts = acceptsDrops
     DisposableEffect(key) { onDispose { host.trays.remove(key) } }
     val dragging = host.drag
     GridTray(grid.w, grid.h, cell, modifier) {
+        underlay()
         for (it in grid.items) {
             if (dragging != null && dragging.stack === it.stack) continue
             val s = it.stack
@@ -233,8 +237,10 @@ fun TrayView(
 fun SlotTarget(
     host: TrayHost, key: String, slot: Slot, label: String, stack: ItemStack?, width: Dp, height: Dp = width,
     onTap: (ItemStack) -> Unit, onHold: (ItemStack) -> Unit, modifier: Modifier = Modifier, dim: Boolean = false,
+    /** False for a slot that is only there to be taken from: a body's. */
+    acceptsDrops: Boolean = true,
 ) {
-    val info = remember(key) { SlotInfo(key, slot).also { host.slots[key] = it } }
+    val info = remember(key) { SlotInfo(key, slot).also { if (acceptsDrops) host.slots[key] = it } }
     DisposableEffect(key) { onDispose { host.slots.remove(key) } }
     val dragging = host.drag
     val hovered = dragging?.let { d -> (host.targetFor(d) as? DropTarget.OnSlot)?.takeIf { it.info === info } }

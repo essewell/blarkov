@@ -15,7 +15,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | people | `people` | people as stacked parts, new Harrier | everything else: looks, six guns, gear, icons, small sprites, judging |
 | audio | `audio` | finished and landed: 331 cues, music, mixer, haptics | ears: nobody has heard it; items under "For integration" |
 | render | `render` | weather, water, wind, lamps, layered people (landed) | speed, judging, fixes |
-| ui | `ui` | menus landed; raid HUD, loot panel, pause and results rebuilt (not landed) | two judging rounds |
+| ui | `ui` | art direction, backdrops, portraits, icon, wordmark; all menus; raid HUD, loot panel, pause, chart in the raid, results (landed) | two judging rounds on a free phone; left-handed, HUD size and font scale 1.3 in the raid not yet looked at |
 | then | main checkout | | merge, play on the emulator, judge, fix, repeat; README, credits, PR text |
 
 ## For integration
