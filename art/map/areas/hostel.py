@@ -1179,8 +1179,8 @@ def _felt(seed, fresh=False):
         lap = g.step(((g.p.x / 0.86 + 0.5).frac() - 0.5).abs(), 0.43, 0.5)
         grit = g.noise(g.p, 150, 2)
         bleach = g.step(g.noise(g.p, 4.2, 4), 0.45, 0.85) * (0.3 if fresh else 1.0)
-        c = g.mix(shade(PAL['soot'], 1.15), shade(PAL['pewter'], 0.62), n * 0.45 + bleach * 0.55)
-        c = g.mix(c, shade(PAL['soot'], 0.5), lap * 0.9)
+        c = g.mix(shade(PAL['pewter'], 0.55), shade(PAL['pewter'], 0.95), n * 0.5 + bleach * 0.5)
+        c = g.mix(c, shade(PAL['soot'], 0.7), lap * 0.8)
         if not fresh:
             c = g.mix(c, shade(PAL['sedge'], 0.8), g.step(g.noise(g.p, 7, 4), 0.6, 0.85) * 0.5)
         return Surf(c * (0.84 + grit * 0.3), grit * 0.004 - lap * 0.004, 0.22)
