@@ -1,0 +1,19 @@
+{
+ "name": "door/bottle_closed",
+ "w": 132,
+ "h": 25,
+ "px": 7.0,
+ "py": 13.0,
+ "ppt": 128,
+ "height": 2.0,
+ "anchors": {
+  "hinge": [
+   0.0,
+   0.0
+  ],
+  "center": [
+   0.46,
+   0.0
+  ]
+ }
+}
