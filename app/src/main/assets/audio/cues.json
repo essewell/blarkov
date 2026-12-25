@@ -1,0 +1,412 @@
+{
+ "version": 1,
+ "sampleRate": 44100,
+ "cues": {
+  "gun.harrier.shot.far": {
+   "group": "gun.shot",
+   "files": [
+    "audio/gun/gun_harrier_shot_far_0.ogg",
+    "audio/gun/gun_harrier_shot_far_1.ogg",
+    "audio/gun/gun_harrier_shot_far_2.ogg",
+    "audio/gun/gun_harrier_shot_far_3.ogg"
+   ],
+   "loop": false,
+   "channels": 1,
+   "durationMs": 1795,
+   "peakDb": -1.0,
+   "lufs": -30.9,
+   "ref_m": 80.0
+  },
+  "gun.harrier.shot.indoor": {
+   "group": "gun.shot",
+   "files": [
+    "audio/gun/gun_harrier_shot_indoor_0.ogg",
+    "audio/gun/gun_harrier_shot_indoor_1.ogg",
+    "audio/gun/gun_harrier_shot_indoor_2.ogg",
+    "audio/gun/gun_harrier_shot_indoor_3.ogg"
+   ],
+   "loop": false,
+   "channels": 1,
+   "durationMs": 1214,
+   "peakDb": -1.0,
+   "lufs": -26.9,
+   "ref_m": 6.0
+  },
+  "gun.harrier.shot.near": {
+   "group": "gun.shot",
+   "files": [
+    "audio/gun/gun_harrier_shot_near_0.ogg",
+    "audio/gun/gun_harrier_shot_near_1.ogg",
+    "audio/gun/gun_harrier_shot_near_2.ogg",
+    "audio/gun/gun_harrier_shot_near_3.ogg"
+   ],
+   "loop": false,
+   "channels": 1,
+   "durationMs": 1479,
+   "peakDb": -1.0,
+   "lufs": -35.5,
+   "ref_m": 8.0
+  }
+ },
+ "groups": {
+  "gun.shot": {
+   "bus": "sfx",
+   "priority": 90,
+   "maxVoices": 8,
+   "normMode": "peak",
+   "normLevel": -1.0,
+   "quality": 4.5,
+   "loop": false,
+   "stereo": false
+  },
+  "gun.mech": {
+   "bus": "sfx",
+   "priority": 72,
+   "maxVoices": 6,
+   "normMode": "peak",
+   "normLevel": -4.0,
+   "quality": 4.0,
+   "loop": false,
+   "stereo": false
+  },
+  "gun.dry": {
+   "bus": "sfx",
+   "priority": 78,
+   "maxVoices": 2,
+   "normMode": "peak",
+   "normLevel": -8.0,
+   "quality": 3.5,
+   "loop": false,
+   "stereo": false
+  },
+  "case": {
+   "bus": "sfx",
+   "priority": 28,
+   "maxVoices": 6,
+   "normMode": "peak",
+   "normLevel": -12.0,
+   "quality": 3.0,
+   "loop": false,
+   "stereo": false
+  },
+  "impact": {
+   "bus": "sfx",
+   "priority": 62,
+   "maxVoices": 8,
+   "normMode": "peak",
+   "normLevel": -3.0,
+   "quality": 4.0,
+   "loop": false,
+   "stereo": false
+  },
+  "miss": {
+   "bus": "sfx",
+   "priority": 82,
+   "maxVoices": 4,
+   "normMode": "peak",
+   "normLevel": -5.0,
+   "quality": 4.0,
+   "loop": false,
+   "stereo": false
+  },
+  "body.hit": {
+   "bus": "sfx",
+   "priority": 86,
+   "maxVoices": 6,
+   "normMode": "peak",
+   "normLevel": -3.0,
+   "quality": 4.0,
+   "loop": false,
+   "stereo": false
+  },
+  "body.fall": {
+   "bus": "sfx",
+   "priority": 66,
+   "maxVoices": 4,
+   "normMode": "peak",
+   "normLevel": -5.0,
+   "quality": 3.5,
+   "loop": false,
+   "stereo": false
+  },
+  "body.gear": {
+   "bus": "foley",
+   "priority": 40,
+   "maxVoices": 4,
+   "normMode": "peak",
+   "normLevel": -14.0,
+   "quality": 3.0,
+   "loop": false,
+   "stereo": false
+  },
+  "step": {
+   "bus": "foley",
+   "priority": 52,
+   "maxVoices": 10,
+   "normMode": "peak",
+   "normLevel": -9.0,
+   "quality": 3.5,
+   "loop": false,
+   "stereo": false
+  },
+  "gear": {
+   "bus": "foley",
+   "priority": 46,
+   "maxVoices": 8,
+   "normMode": "peak",
+   "normLevel": -18.0,
+   "quality": 3.0,
+   "loop": false,
+   "stereo": false
+  },
+  "voice.bark": {
+   "bus": "voice",
+   "priority": 76,
+   "maxVoices": 4,
+   "normMode": "peak",
+   "normLevel": -6.0,
+   "quality": 3.5,
+   "loop": false,
+   "stereo": false
+  },
+  "voice.player": {
+   "bus": "voice",
+   "priority": 96,
+   "maxVoices": 2,
+   "normMode": "peak",
+   "normLevel": -6.0,
+   "quality": 3.5,
+   "loop": false,
+   "stereo": false
+  },
+  "heart": {
+   "bus": "voice",
+   "priority": 60,
+   "maxVoices": 1,
+   "normMode": "peak",
+   "normLevel": -6.0,
+   "quality": 3.0,
+   "loop": false,
+   "stereo": false
+  },
+  "bell": {
+   "bus": "world",
+   "priority": 100,
+   "maxVoices": 2,
+   "normMode": "peak",
+   "normLevel": -2.0,
+   "quality": 4.0,
+   "loop": false,
+   "stereo": false
+  },
+  "door": {
+   "bus": "foley",
+   "priority": 62,
+   "maxVoices": 4,
+   "normMode": "peak",
+   "normLevel": -6.0,
+   "quality": 3.5,
+   "loop": false,
+   "stereo": false
+  },
+  "box": {
+   "bus": "foley",
+   "priority": 56,
+   "maxVoices": 3,
+   "normMode": "peak",
+   "normLevel": -8.0,
+   "quality": 3.5,
+   "loop": false,
+   "stereo": false
+  },
+  "search": {
+   "bus": "foley",
+   "priority": 50,
+   "maxVoices": 3,
+   "normMode": "peak",
+   "normLevel": -14.0,
+   "quality": 3.0,
+   "loop": false,
+   "stereo": false
+  },
+  "item": {
+   "bus": "foley",
+   "priority": 47,
+   "maxVoices": 4,
+   "normMode": "peak",
+   "normLevel": -12.0,
+   "quality": 3.0,
+   "loop": false,
+   "stereo": false
+  },
+  "med": {
+   "bus": "foley",
+   "priority": 66,
+   "maxVoices": 2,
+   "normMode": "peak",
+   "normLevel": -10.0,
+   "quality": 3.0,
+   "loop": false,
+   "stereo": false
+  },
+  "sluice": {
+   "bus": "world",
+   "priority": 88,
+   "maxVoices": 2,
+   "normMode": "peak",
+   "normLevel": -3.0,
+   "quality": 3.5,
+   "loop": false,
+   "stereo": false
+  },
+  "prop": {
+   "bus": "world",
+   "priority": 34,
+   "maxVoices": 3,
+   "normMode": "peak",
+   "normLevel": -10.0,
+   "quality": 3.0,
+   "loop": false,
+   "stereo": false
+  },
+  "ani": {
+   "bus": "world",
+   "priority": 26,
+   "maxVoices": 3,
+   "normMode": "peak",
+   "normLevel": -10.0,
+   "quality": 3.0,
+   "loop": false,
+   "stereo": false
+  },
+  "dist.gun": {
+   "bus": "sfx",
+   "priority": 42,
+   "maxVoices": 3,
+   "normMode": "peak",
+   "normLevel": -4.0,
+   "quality": 3.5,
+   "loop": false,
+   "stereo": false
+  },
+  "ripple": {
+   "bus": "sfx",
+   "priority": 20,
+   "maxVoices": 1,
+   "normMode": "peak",
+   "normLevel": -20.0,
+   "quality": 2.0,
+   "loop": false,
+   "stereo": false
+  },
+  "bed.wind": {
+   "bus": "world",
+   "priority": 20,
+   "maxVoices": 1,
+   "normMode": "lufs",
+   "normLevel": -30.0,
+   "quality": 2.5,
+   "loop": true,
+   "stereo": true
+  },
+  "bed.water": {
+   "bus": "world",
+   "priority": 20,
+   "maxVoices": 2,
+   "normMode": "lufs",
+   "normLevel": -30.0,
+   "quality": 2.5,
+   "loop": true,
+   "stereo": true
+  },
+  "bed.rain": {
+   "bus": "world",
+   "priority": 22,
+   "maxVoices": 2,
+   "normMode": "lufs",
+   "normLevel": -28.0,
+   "quality": 2.5,
+   "loop": true,
+   "stereo": true
+  },
+  "bed.int": {
+   "bus": "world",
+   "priority": 18,
+   "maxVoices": 1,
+   "normMode": "lufs",
+   "normLevel": -34.0,
+   "quality": 2.5,
+   "loop": true,
+   "stereo": true
+  },
+  "bed.machine": {
+   "bus": "world",
+   "priority": 24,
+   "maxVoices": 2,
+   "normMode": "lufs",
+   "normLevel": -34.0,
+   "quality": 2.5,
+   "loop": true,
+   "stereo": true
+  },
+  "bed.far": {
+   "bus": "world",
+   "priority": 16,
+   "maxVoices": 1,
+   "normMode": "lufs",
+   "normLevel": -36.0,
+   "quality": 2.5,
+   "loop": true,
+   "stereo": true
+  },
+  "ir": {
+   "bus": "world",
+   "priority": 0,
+   "maxVoices": 0,
+   "normMode": "peak",
+   "normLevel": -1.0,
+   "quality": 4.0,
+   "loop": false,
+   "stereo": true
+  },
+  "ui": {
+   "bus": "ui",
+   "priority": 100,
+   "maxVoices": 6,
+   "normMode": "peak",
+   "normLevel": -8.0,
+   "quality": 4.0,
+   "loop": false,
+   "stereo": false
+  },
+  "ui.loop": {
+   "bus": "ui",
+   "priority": 100,
+   "maxVoices": 1,
+   "normMode": "peak",
+   "normLevel": -14.0,
+   "quality": 3.5,
+   "loop": true,
+   "stereo": false
+  },
+  "music": {
+   "bus": "music",
+   "priority": 100,
+   "maxVoices": 2,
+   "normMode": "lufs",
+   "normLevel": -22.0,
+   "quality": 3.5,
+   "loop": false,
+   "stereo": true
+  }
+ },
+ "weaponAlias": {
+  "w_p9": "tern",
+  "w_kord": "adder",
+  "w_rook": "rook",
+  "w_vk74": "harrier",
+  "w_kestrel": "kestrel",
+  "w_boar": "boar",
+  "w_strelok": "heron"
+ }
+}
