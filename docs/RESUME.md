@@ -13,10 +13,17 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | core | `core` | progression, items, saves, bot behaviour and the Lockkeeper (landed); first raid and Coach (not landed) | balance, review, fixes |
 | map | `building` | layout with tests, first pass of the props | rest of the props, terrain, building shells, full bake, two judging rounds |
 | people | `people` | people as stacked parts, new Harrier | everything else: looks, six guns, gear, icons, small sprites, judging |
-| audio | `audio` | all cues, music, mixer engine (not landed, nobody has heard them) | review, fixes, a run on the test phone |
-| render | `render` | weather, water, wind, lamps, layered people (not landed) | speed, judging, fixes |
+| audio | `audio` | finished and landed: 331 cues, music, mixer, haptics | ears: nobody has heard it; items under "For integration" |
+| render | `render` | weather, water, wind, lamps, layered people (landed) | speed, judging, fixes |
 | ui | `ui` | art direction, backdrops, portraits, icon, wordmark; menu screens half written | menus, raid HUD, results, two judging rounds |
 | then | main checkout | | merge, play on the emulator, judge, fix, repeat; README, credits, PR text |
+
+## For integration
+
+- Title music plays once at launch and then the hideout loop, because there was no title screen yet: tie `music.title` to the new title screen, and start music again after the app was in the background.
+- `MusicStreamer` ignores the `gainDb` in cues.json.
+- Shots, hurt, barks, bell, sluice and power on have not been played on the test phone; the automatic raid ended after about 21 seconds ("Left early"). Re-render the offline sound scenes after the last level changes.
+- The loot fixes have not been tried on the test phone.
 
 ## Closed from the last pause
 
