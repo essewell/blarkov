@@ -5,6 +5,7 @@ import com.blarkov.game.core.Fx
 import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Mood
 import com.blarkov.game.core.RippleTracker
+import com.blarkov.game.core.Tuning
 import com.blarkov.game.core.Tile
 import com.blarkov.game.core.Weather
 import com.blarkov.game.core.World
@@ -73,7 +74,7 @@ class RaidScene(val map: GameMap) {
         for (i in 0 until w.actors.size) actors.of(w.actors[i]).step(w, grid, effects, far, dt)
         effects.consume(w, actors, camera, dt)
         ripples.advance(dt); ripples.consume(w, 0)
-        for (i in 0 until w.fx.size) { val f = w.fx[i]; if (f is Fx.SluiceOpen) blackOut(f.x, f.y, SLUICE_DARK_RADIUS, SLUICE_DARK_SEC) }
+        for (i in 0 until w.fx.size) { val f = w.fx[i]; if (f is Fx.SluiceOpen) blackOut(f.x, f.y, Tuning.SLUICE_BLACKOUT_RADIUS, Tuning.SLUICE_BLACKOUT_SEC) }
         for (d in doors) d.step(w, dt)
         val p = w.player
         val under = map.indoors(p.x, p.y) || inDoorway(p.x, p.y)
@@ -110,8 +111,6 @@ class RaidScene(val map: GameMap) {
         private const val UNDER_EAVES = 1.2f
         private const val DOORWAY = 1.3f
         private const val ROOF_RATE = 3.5f
-        private const val SLUICE_DARK_RADIUS = 16f
-        private const val SLUICE_DARK_SEC = 45f
         private const val SPRINT_ZOOM_SPEED = 3.6f
     }
 }
