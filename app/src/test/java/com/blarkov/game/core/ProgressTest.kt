@@ -50,7 +50,7 @@ class ItemsTest {
         val kit = ItemStack(Catalog.MEDKIT); a.equipment.pickUp(kit)
         w.useItem(kit)
         assertFalse(a.healing)
-        a.health.damage(Part.CHEST, 20f)
+        a.health.damage(Part.THORAX, 20f)
         w.useItem(kit)
         assertTrue(a.healing)
     }

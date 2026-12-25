@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -133,15 +132,8 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
             if (!lootOpen) for (t in hud.taskTicks) TaskTickTag(t)
         }
 
-        // ── Middle: what is happening, and what just happened ──
-        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                ThreeMinutes(hud)
-                for (msg in hud.messages.takeLast(2)) Plate(Modifier.alpha(PLATE_ALPHA), fixings = false, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp)) { Text(msg, style = Type.Body, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            }
-            Spacer(Modifier.height(28.dp))
-            for ((words, frac) in HudRules.progress(hud).take(1)) ProgressPlate(words, frac)
-        }
+        // Behind the open bags only the middle is free; in the open the middle is the player, so it all sits at the foot.
+        if (lootOpen) Happening(hud, Modifier.align(Alignment.Center))
 
         if (!lootOpen) {
             // ── The side keys, mirrored for the left hand ──
@@ -165,8 +157,9 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
                 }
             }
 
-            // ── Foot, middle: the breath line, the bag and the one thing you can do here ──
+            // ── Foot, middle: what is happening, the breath line, the bag and the one thing you can do here ──
             Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Happening(hud)
                 BreathLine(hud)
                 Row(Modifier.alpha(keyAlpha), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
                     HudKey("Bag", "bag", k(56)) { session.send(Cmd.OpenInventory) }
@@ -176,6 +169,17 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
                 }
             }
         }
+    }
+}
+
+/** What is happening, and what just happened. One message only beside a progress plate: more would reach up to the player. */
+@Composable
+private fun Happening(hud: HudState, modifier: Modifier = Modifier) {
+    val progress = HudRules.progress(hud).firstOrNull()
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        ThreeMinutes(hud)
+        for (msg in hud.messages.takeLast(if (progress == null) 2 else 1)) Plate(Modifier.alpha(PLATE_ALPHA), fixings = false, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp)) { Text(msg, style = Type.Body, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        progress?.let { (words, frac) -> ProgressPlate(words, frac) }
     }
 }
 

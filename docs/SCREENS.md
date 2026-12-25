@@ -203,7 +203,7 @@ Mood lines: Low Tide "Clear enough. You can be seen a long way." Ebb Rain "Sound
 | Exits | top middle, strip 300 x 40 | each exit a mark at its bearing, name and distance for the nearest one only; open is `glyph_exit` in Signal, closed is `glyph_shut` in Pewter |
 | Ammo | upper right, left of Chart, 112 x 40 | "24 / 90", mode as rounds; the weapon's name only for 3 s after a swap |
 | Body | upper left under the clock, 44 x 88 | only when something is wrong; the hurt part filled from the foot, `glyph_bleed` "Bleeding", `glyph_fracture` "Leg broken" |
-| Progress | middle, 40 below the centre, 220 x 32 | words and tide line: "Reloading", "Dressing the wound", "Leaving by the Toll Arch 4" |
+| Progress | foot, middle, over the breath line, 220 x 32; the player stays uncovered | words and tide line: "Reloading", "Dressing the wound", "Leaving by the Toll Arch 4" |
 | Coach | under the exits strip, one line, 14 sp | goes away by itself after 6 s |
 | Note | above the progress, 2 s | "Locked. Needs the Purser's key.", "Picked up 60 FMJ" |
 
