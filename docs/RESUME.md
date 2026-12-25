@@ -11,11 +11,11 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | Lane | Worktree | Done | Still to do |
 |---|---|---|---|
 | core | `core` | finished, reviewed and landed: 17 defects fixed, each with a test | nothing; balance is measured on simulated raids only |
-| map | `building` | layout, all props, terrain, shells; the whole map is baked (140 chunks, 26 MB) and reviewed once | landing the bake, fixes from the first review (tree crowns, bushes, boats, wall tops), second review |
-| people | `people` | seven looks with every animation, seven guns, all gear, icons, small sprites; reviewed once; nothing landed yet, so the game still shows the old people | fixes from the first review (guns from above, the Boar and Rook shapes, the Lockkeeper), renderer match, second review |
+| map | `building` | layout, all props, terrain, shells; the whole map is baked (140 chunks, 26 MB) and reviewed once | fixes from the first review are written and being rendered (tree crowns, bushes, boats, wall tops), then landing the bake, second review |
+| people | `people` | seven looks with every animation, seven guns, all gear, icons, small sprites; first review fixed and landed: the game shows the new people; reviewed twice | fixes from the second review, in progress (aim pose hides the gun, necks and shoulder pads of the dead, packs that float, Kestrel and Heron too thin, Rook icon) |
 | audio | `audio` | finished and landed: 331 cues, music, mixer, haptics | ears: nobody has heard it; items under "For integration" |
 | render | `render` | finished, reviewed and landed | the frame rate on a real phone; low health look, death pool and lamp shadows of people not seen on screen yet |
-| ui | `ui` | all screens built and landed; reviewed once | fixes from the first review (menus showed old state after buying, 1920x1080 cut off, loading screen), title music, second review |
+| ui | `ui` | all screens built; first review fixed and landed (menus, 1920x1080, loading card, Lost screen, music, Hints, prices) | second review, in progress, then its fixes |
 | then | main checkout | | merge, play on the emulator, judge, fix, repeat; README, credits, PR text |
 
 ## For integration
@@ -26,6 +26,8 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 - `MusicStreamer` ignores the `gainDb` in cues.json.
 - Shots, hurt, barks, bell, sluice and power on have not been played on the test phone; the automatic raid ended after about 21 seconds ("Left early"). Re-render the offline sound scenes after the last level changes.
 - The loot fixes have not been tried on the test phone.
+- Opening the chart in a raid: a stall of about 14 s was seen once and not reproduced. The chart no longer rolls a new forecast; its 2200x1600 picture is still uploaded in one go. Trace it on the Pixel.
+- Screens not checked: HUD scale 1.15, left-handed layout, text size 1.3 beyond the main keys. Splint and Tea have no icon.
 
 ## Closed from the last pause
 
