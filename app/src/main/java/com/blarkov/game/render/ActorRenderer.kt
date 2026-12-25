@@ -1,276 +1,229 @@
 package com.blarkov.game.render
 
-import android.util.SparseArray
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.DeathFall
-import com.blarkov.game.core.Faction
-import com.blarkov.game.core.Gait
 import com.blarkov.game.core.Slot
-import com.blarkov.game.core.Tuning
-import com.blarkov.game.core.World
-import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.max
 import kotlin.math.sin
 
-/** People are drawn larger than their model (art bible, section 2), so they read on a phone. */
-const val PERSON_SCALE = 1.45f
+/** Where things attach, read from the arms picture: x and y in tiles from the middle of the person, then a turn in degrees. */
+private class Anchors {
+    val chest = FloatArray(3)
+    val head = FloatArray(3)
+    val grip = FloatArray(3)
+    val mag = FloatArray(3)
+    var hasGrip = false
+    var hasMag = false
 
-/** What the picture of one person remembers between frames. Simulation state stays in [Actor]. */
-class ActorView(val actor: Actor) {
-    private var lastX = actor.x
-    private var lastY = actor.y
-    private var lastAim = actor.aim
-    private var lastDist = actor.walkDist
-    /** Interpolated for this frame. */
-    var x = actor.x; private set
-    var y = actor.y; private set
-    var aim = actor.aim; private set
-    /** 0..1 through a walk cycle; the left foot lands at 0, the right at 0.5. */
-    var stride = 0f; private set
-    var legsAngle = actor.aim; private set
-    var moving = 0f; private set
-    /** 0..1: how much of it the player can see now. */
-    var seen = 0f; private set
-    /** 0 at rest, 1 raised to shoot. */
-    var raised = 0f; private set
-    /** 0..1: gun pulled back because something is right in front. */
-    var blocked = 0f; private set
-    val kick = Spring(520f, 30f)
-    val twist = Spring(380f, 26f)
-    var deadFor = -1f; private set
-    /** A body lies longer than the person stood. This moves the picture off walls it would lie across. */
-    var fallX = 0f; private set
-    var fallY = 0f; private set
-    var time = actor.id * 1.7f; private set
-    /** World position of the muzzle and the ejection port, from the last frame drawn. */
-    var muzzleX = actor.x; var muzzleY = actor.y
-    var ejectX = actor.x; var ejectY = actor.y
-    /** From the person to the muzzle. */
-    var muzzleDist = Tuning.MUZZLE_OFFSET
+    fun read(s: Sprite, alt: Sprite?) {
+        fill(chest, s.anchor("chest") ?: alt?.anchor("chest"), 0f, 0f)
+        fill(head, s.anchor("head") ?: alt?.anchor("head"), 0.035f, 0.045f)
+        val g = s.anchor("grip") ?: alt?.anchor("grip")
+        hasGrip = g != null
+        fill(grip, g, 0.2f, 0.1f)
+        val m = s.anchor("mag")
+        hasMag = m != null
+        fill(mag, m, 0f, 0f)
+    }
 
-    /** Before each simulation step. */
-    fun remember() { lastX = actor.x; lastY = actor.y; lastAim = actor.aim }
-
-    /** After each simulation step. */
-    fun step(w: World, grid: RayGrid, effects: Effects, sightRange: Float, dt: Float) {
-        val a = actor
-        time += dt
-        val moved = a.walkDist - lastDist
-        lastDist = a.walkDist
-        val busy = a.reloading || a.healing
-        raised += ((if (!busy && (a.triggerHeld || a.sinceShot < RAISED_SEC)) 1f else 0f) - raised) * (dt * 12f).coerceAtMost(1f)
-        moving += ((if (a.speedNow > 0.25f) 1f else 0f) - moving) * (dt * 14f).coerceAtMost(1f)
-        // Walking backwards: the legs keep facing the way the body does and run in reverse.
-        var want = a.moveAngle
-        val backwards = abs(wrapAngle(a.moveAngle - a.aim)) > BACKWARDS_RAD
-        if (backwards) want += PI_F
-        if (moving < 0.5f) want = if (abs(wrapAngle(a.aim - legsAngle)) > STANCE_RAD) a.aim else legsAngle
-        legsAngle = lerpAngle(legsAngle, want, (dt * 11f).coerceAtMost(1f))
-        stride += (if (backwards) -moved else moved) / cycleLength(a.gait)
-        val near = max(NEAR_REACH, muzzleDist)
-        val free = if (a.alive) grid.free(a.x, a.y, a.aim, near) else near
-        blocked += (((near - free) / BLOCKED_FULL).coerceIn(0f, 1f) - blocked) * (dt * 12f).coerceAtMost(1f)
-        kick.step(dt); twist.step(dt)
-        val p = w.player
-        val canSee = a.isPlayer || a === p || (hypotF(a.x - p.x, a.y - p.y) < sightRange && grid.sees(p.x, p.y, a.x, a.y))
-        seen = (seen + (if (canSee) dt else -dt) * SEEN_RATE).coerceIn(0f, 1f)
-        if (!a.alive) {
-            if (deadFor < 0f) { deadFor = 0f; findRoom(grid) }
-            else if (deadFor < POOL_AT && deadFor + dt >= POOL_AT) effects.pool(a.x + fallX + cos(a.aim) * 0.15f, a.y + fallY + sin(a.aim) * 0.15f)
-            deadFor += dt
+    fun mix(a: Anchors, b: Anchors, t: Float) {
+        for (i in 0..2) {
+            chest[i] = lerp(a.chest[i], b.chest[i], t); head[i] = lerp(a.head[i], b.head[i], t)
+            grip[i] = lerp(if (a.hasGrip) a.grip[i] else b.grip[i], if (b.hasGrip) b.grip[i] else a.grip[i], t)
+            mag[i] = lerp(if (a.hasMag) a.mag[i] else b.mag[i], if (b.hasMag) b.mag[i] else a.mag[i], t)
         }
+        hasGrip = a.hasGrip || b.hasGrip; hasMag = if (t > 0.5f) b.hasMag else a.hasMag
     }
 
-    private fun findRoom(grid: RayGrid) {
-        val along = push(grid, actor.aim, BODY_LONG); val across = push(grid, actor.aim + PI_F / 2f, BODY_WIDE)
-        val c = cos(actor.aim); val s = sin(actor.aim)
-        fallX = c * along - s * across; fallY = s * along + c * across
-    }
-
-    /** How far to move along [angle] so that [half] is free on both sides, or the middle when it is too tight. */
-    private fun push(grid: RayGrid, angle: Float, half: Float): Float {
-        val ahead = grid.free(actor.x, actor.y, angle, half); val behind = grid.free(actor.x, actor.y, angle + PI_F, half)
-        return if (ahead < half && behind < half) (ahead - behind) / 2f else ahead - behind
-    }
-
-    /** The sound of a footstep and the foot landing are the same moment: pull the cycle toward it. */
-    fun footstep(left: Boolean) {
-        val at = if (left) 0f else 0.5f
-        var d = (at - stride) % 1f
-        if (d > 0.5f) d -= 1f
-        if (d < -0.5f) d += 1f
-        stride += d * 0.35f
-    }
-
-    fun fired() {
-        val k = actor.weapon?.def?.weapon?.recoilKick ?: 1f
-        kick.vel -= (1.3f + 0.5f * k).coerceAtMost(4f)
-        twist.vel += (if ((time * 997f).toInt() % 2 == 0) 1f else -1f) * (0.6f + 0.35f * k).coerceAtMost(2.6f)
-        raised = 1f
-    }
-
-    fun frame(alpha: Float) {
-        x = lerp(lastX, actor.x, alpha); y = lerp(lastY, actor.y, alpha)
-        aim = lerpAngle(lastAim, actor.aim, alpha)
-    }
-
-    companion object {
-        private const val BODY_LONG = 1.3f
-        private const val BODY_WIDE = 0.65f
-        /** Tiles walked in one full cycle, two footsteps. */
-        fun cycleLength(g: Gait) = 2f * when (g) { Gait.CREEP -> Tuning.STRIDE_CREEP; Gait.WALK -> Tuning.STRIDE_WALK; Gait.SPRINT -> Tuning.STRIDE_SPRINT }
-        private const val RAISED_SEC = 1.6f
-        private const val BACKWARDS_RAD = 1.9f
-        private const val STANCE_RAD = 0.8f
-        private const val NEAR_REACH = 1.0f
-        private const val BLOCKED_FULL = 0.7f
-        private const val SEEN_RATE = 7f
-        private const val POOL_AT = 0.7f
+    private fun fill(out: FloatArray, src: FloatArray?, dx: Float, dy: Float) {
+        out[0] = src?.get(0) ?: dx; out[1] = src?.get(1) ?: dy; out[2] = if (src != null && src.size > 2) src[2] else 0f
     }
 }
 
-/** All people in the raid, by actor id. */
-class ActorViews {
-    private val views = SparseArray<ActorView>()
-
-    fun byId(id: Int): ActorView? = views.get(id)
-
-    fun of(a: Actor): ActorView {
-        val v = views.get(a.id)
-        if (v != null && v.actor === a) return v
-        return ActorView(a).also { views.put(a.id, it) }
-    }
-
-    fun remember(w: World) { for (i in 0 until w.actors.size) of(w.actors[i]).remember() }
-}
-
-/** Puts a person together from atlas layers, all facing east in the art and turned here. Layer order and anchors: art/characters. */
+/**
+ * Puts a person together from atlas layers, all facing east in the art and turned here: legs by movement, then torso,
+ * vest, rig and pack, arms, the gun with its magazine, hands, head and helmet. Pose changes are crossfaded; recoil, sway,
+ * weight, wall and hit reactions are procedural. Layer order and anchors: art/characters/people.py.
+ */
 class ActorRenderer(private val atlas: Atlas) {
-    /** All the animations of one outfit. */
-    private inner class Look(name: String) {
-        private val look = if (atlas.find("torso/$name/aim") != null || atlas.findAnim("torso/$name/ready") != null || name == FALLBACK) name else FALLBACK
-        val idle = atlas.anim("legs/$look/idle")
-        val walk = atlas.anim("legs/$look/walk")
-        val sprint = atlas.anim("legs/$look/sprint")
-        val crouch = atlas.anim("legs/$look/crouch")
-        val ready = Layers(look, "ready", "ready"); val aim = Layers(look, "aim", "aim")
-        val pistolReady = Layers(look, "pistol_ready", "ready"); val pistolAim = Layers(look, "pistol_aim", "aim")
-        val reload = Layers(look, "reload", "reload"); val reloadShell = Layers(look, "reload_shell", "reload"); val reloadPistol = Layers(look, "reload_pistol", "reload")
-        val heal = Layers(look, "heal", "heal"); val loot = Layers(look, "loot", "loot"); val hit = Layers(look, "hit", "hit")
-        val deaths = Array(DeathFall.values().size) { atlas.anim("death/${look}_${DeathFall.values()[it].name.lowercase()}") }
-    }
+    private val wardrobes = HashMap<String, Wardrobe>()
+    private val cur = Anchors()
+    private val old = Anchors()
+    private val mix = Anchors()
 
-    private inner class Layers(look: String, name: String, fallback: String) {
-        private val use = if (atlas.findAnim("torso/$look/$name") != null || atlas.find("torso/$look/$name") != null) name else fallback
-        val torso = atlas.anim("torso/$look/$use")
-        val arms = atlas.anim("arms/$look/$use")
-        /** Hands lie over the gun, the head over both. */
-        val hands = atlas.anim("hands/$look/$use")
-        val head = atlas.anim("head/$look/$use")
-    }
+    private fun wardrobe(a: Actor): Wardrobe { val look = Outfits.lookOf(a); return wardrobes[look] ?: Wardrobe(atlas, look).also { wardrobes[look] = it } }
+    private val guns = HashMap<String, Array<Sprite?>>()
 
-    private val looks = arrayOfNulls<Look>(Faction.values().size)
-    private val items = HashMap<String, Sprite>()
+    /** Weapon, its empty-magazine-well picture, and its magazine, found once and quietly. */
+    private fun gun(id: String): Array<Sprite?> = guns.getOrPut(id) { arrayOf(atlas.find("wpn/$id"), atlas.find("wpn/${id}_empty"), atlas.find("mag/$id")) }
 
-    private fun look(f: Faction): Look = looks[f.ordinal] ?: Look(when (f) { Faction.PLAYER -> "player"; Faction.SCAV -> "wader"; Faction.PMC -> "runner"; Faction.KEEPER -> "wader" }).also { looks[f.ordinal] = it }
-    private fun item(prefix: String, id: String): Sprite = items[id] ?: atlas.sprite(prefix + id).also { items[id] = it }
-
+    /** Lies in the order of the fall: legs, torso, vest, rig, pack, arms, head, helmet. */
     fun drawBody(v: ActorView, b: SpriteBatch) {
         val a = v.actor
-        val anim = look(a.faction).deaths[(a.deathFall ?: DeathFall.SIDE).ordinal]
-        val s = anim.at((v.deadFor * DEATH_FPS / DEATH_FRAMES).coerceIn(0f, 0.999f))
+        val wd = wardrobe(a)
+        val fall = (a.deathFall ?: DeathFall.SIDE).ordinal
         val slide = (v.deadFor * 3f).coerceIn(0f, 1f)
-        b.draw(s, v.x + v.fallX * slide, v.y + v.fallY * slide, cos(v.aim), sin(v.aim), PERSON_SCALE, lerp(1.4f, 0.3f, (v.deadFor * 2f).coerceIn(0f, 1f)))
+        val x = v.x + v.fallX * slide; val y = v.y + v.fallY * slide
+        val c = cos(v.aim); val s = sin(v.aim)
+        val h = lerp(1.4f, 0.3f, (v.deadFor * 2f).coerceIn(0f, 1f))
+        val arms = wd.deathArms[fall]; val legs = wd.deathLegs[fall]
+        if (!wd.layeredDeath || arms == null || legs == null) {
+            val an = wd.bodies[fall]
+            b.draw(an.at((v.deadFor * DEATH_FPS / DEATH_FRAMES).coerceIn(0f, 0.999f)), x, y, c, s, PERSON_SCALE, h)
+            return
+        }
+        val t = (v.deadFor * DEATH_FPS / DEATH_FRAMES).coerceIn(0f, 0.999f)
+        val arm = arms.at(t)
+        val k = (t * ViewSet.STAGES).toInt().coerceIn(0, ViewSet.STAGES - 1)
+        cur.read(arm, null)
+        b.draw(legs.at(t), x, y, c, s, PERSON_SCALE, h)
+        layer(b, wd.torso.falls[fall][k], x, y, c, s, cur.chest, h)
+        for (slot in WORN) { val it = a.equipment[slot] ?: continue; layer(b, wd.gear(it.def.id).falls[fall][k], x, y, c, s, cur.chest, h + 0.02f) }
+        b.draw(arm, x, y, c, s, PERSON_SCALE, h + 0.03f)
+        layer(b, wd.head.falls[fall][k], x, y, c, s, cur.head, h + 0.1f)
+        val hat = a.equipment[Slot.HELMET]
+        if (hat != null) layer(b, wd.gear(hat.def.id).falls[fall][k], x, y, c, s, cur.head, h + 0.12f)
     }
 
-    /** [looting] is true while the player's hands are in a container. */
-    fun draw(v: ActorView, b: SpriteBatch, looting: Boolean) {
+    /** A rigid piece at an anchor of the body, turned with the body and by the anchor's own angle. */
+    private fun layer(b: SpriteBatch, s: Sprite?, x: Float, y: Float, c: Float, sn: Float, at: FloatArray, h: Float, opacity: Float = 1f, extra: Float = 0f) {
+        if (s == null) return
+        val ax = at[0] * PERSON_SCALE; val ay = at[1] * PERSON_SCALE
+        val turn = at[2] * DEG + extra
+        val keep = b.opacity
+        b.opacity = keep * opacity
+        b.draw(s, x + ax * c - ay * sn, y + ax * sn + ay * c, c * cos(turn) - sn * sin(turn), sn * cos(turn) + c * sin(turn), PERSON_SCALE, h)
+        b.opacity = keep
+    }
+
+    /** Both ends of a crossfade between two standing views: the upright one, and the bent one drawn over it as [lean] rises. */
+    private fun views(b: SpriteBatch, set: ViewSet, x: Float, y: Float, c: Float, s: Float, at: FloatArray, h: Float, lean: Float) {
+        layer(b, set.up, x, y, c, s, at, h)
+        if (lean > 0.02f && set.lean !== set.up) layer(b, set.lean, x, y, c, s, at, h, lean)
+    }
+
+    fun draw(v: ActorView, b: SpriteBatch) {
         val a = v.actor
-        val l = look(a.faction)
-        val crouched = a.crouch
-        // Legs, turned with movement, then a step of the walk matched to the ground covered.
-        val legs = if (v.moving < 0.4f && !crouched) l.idle else when (a.gait) { Gait.CREEP -> l.crouch; Gait.WALK -> l.walk; Gait.SPRINT -> l.sprint }
-        val down = if (crouched) CROUCH_HEIGHT else 1f
-        val flinch = a.flinch / Tuning.HIT_FLINCH_SEC
-        // The body rides the hips: a small lean into the walk, a bob twice per cycle, a knock when hit.
-        val bob = sin(v.stride * 4f * PI_F) * 0.012f * v.moving
-        val sway = sin(v.stride * 2f * PI_F) * 0.035f * v.moving
-        val ox = cos(a.moveAngle) * 0.05f * v.moving + cos(a.flinchAngle) * 0.09f * flinch
-        val oy = sin(a.moveAngle) * 0.05f * v.moving + sin(a.flinchAngle) * 0.09f * flinch
-        b.draw(legs.at(v.stride), v.x, v.y, cos(v.legsAngle), sin(v.legsAngle), PERSON_SCALE, 0.7f * down)
+        val wd = wardrobe(a)
+        val cur = wd.pose(v.pose) ?: return
+        val fading = !v.poseFade.done
+        val before = if (fading) wd.pose(v.prevPose) else null
+        val down = if (a.crouch) CROUCH_HEIGHT else 1f
+        val keep = b.opacity
 
-        val gun = a.weapon
-        val spec = gun?.def?.weapon
-        val pistol = spec != null && gun.def.w <= PISTOL_CELLS
-        val layers: Layers; val phase: Float
-        when {
-            looting -> { layers = l.loot; phase = v.time * 30f / 16f }
-            a.reloading -> { layers = if (pistol) l.reloadPistol else if (spec?.pump == true) l.reloadShell else l.reload; phase = if (spec?.pump == true) shellPhase(a) else a.reloadFrac }
-            a.healing -> { layers = l.heal; phase = v.time * 1.5f }
-            flinch > 0f && v.raised < 0.5f -> { layers = l.hit; phase = 1f - flinch }
-            v.raised > 0.5f -> { layers = if (pistol) l.pistolAim else l.aim; phase = 0f }
-            else -> { layers = if (pistol) l.pistolReady else l.ready; phase = v.time * READY_LOOPS_PER_SEC }
-        }
-        val torso = layers.torso.at(phase)
-        val breath = sin(v.time * 1.9f) * 0.012f
-        val angle = v.aim + sway * (1f - 0.6f * v.raised) + breath + v.twist.pos * 0.35f + wrapAngle(a.flinchAngle - v.aim) * 0.05f * flinch
-        val c = cos(angle); val s = sin(angle)
-        val back = v.kick.pos * 0.3f - v.blocked * 0.10f
-        val x = v.x + ox + c * (back + bob); val y = v.y + oy + s * (back + bob)
+        // Legs follow the movement, not the aim; a change of gait is crossfaded at the same stride.
+        if (!v.legsFade.done) b.draw(wd.legs.of(v.prevLegs).at(v.stride), v.x, v.y, cos(v.legsAngle), sin(v.legsAngle), PERSON_SCALE, 0.7f * down)
+        b.opacity = keep * (if (v.legsFade.done) 1f else v.legsFade.eased)
+        b.draw(wd.legs.of(v.legs).at(v.stride), v.x, v.y, cos(v.legsAngle), sin(v.legsAngle), PERSON_SCALE, 0.7f * down)
+        b.opacity = keep
+
+        val armsNow = frame(cur.arms, v.pose, v.poseTime, v.progress, v)
+        val armsThen = if (before != null) frame(before.arms, v.prevPose, v.prevPoseTime, v.prevProgress, v) else null
+        read(this.cur, armsNow, cur.torso, v)
+        if (armsThen != null && before != null) read(old, armsThen, before.torso, v)
+        val t = v.poseFade.eased
+        val anchors = if (armsThen != null) mix.also { it.mix(old, this.cur, t) } else this.cur
+
+        // Where the body is: a lean and bob into the walk, the push of a hit, the dip of a heavy step, the shove of recoil.
+        val heavy = 1f + 1.6f * v.load
+        val bob = sin(v.stride * 4f * PI_F) * 0.012f * heavy * v.moving
+        val swayAmp = (0.035f + 0.02f * v.load) * v.moving
+        val sway = sin(v.stride * 2f * PI_F) * swayAmp
+        // Breathing is slow when rested and quick and deep when spent; a heavy pack steadies it a little and swings it wider.
+        val breathRate = lerp(1.9f, 4.2f, v.tired) * (1f - 0.18f * v.load)
+        val breath = sin(v.time * breathRate) * (0.012f + 0.016f * v.tired + 0.006f * v.load)
+        val a0 = v.aim + sway * (1f - 0.6f * v.raised) + breath + v.twist.pos * 0.35f
+        val lead = v.lean * LEAN_FORWARD
+        val back = v.kick.pos * 0.3f - v.blocked * 0.10f + lead + v.dip.pos * 0.05f
+        val c0 = cos(a0); val s0 = sin(a0)
+        val x = v.x + cos(a.moveAngle) * 0.05f * v.moving + v.hitX.pos + c0 * (back + bob)
+        val y = v.y + sin(a.moveAngle) * 0.05f * v.moving + v.hitY.pos + s0 * (back + bob)
         val h = TORSO_HEIGHT * down
-        b.draw(torso, x, y, c, s, PERSON_SCALE, h)
-        worn(a, Slot.BACKPACK, b, x, y, c, s, h)
-        worn(a, Slot.ARMOR, b, x, y, c, s, h + 0.02f)
-        worn(a, Slot.RIG, b, x, y, c, s, h + 0.03f)
-        b.draw(layers.arms.at(phase), x, y, c, s, PERSON_SCALE, h)
+        val squash = 1f - v.dip.pos * 0.04f
 
-        if (gun != null && spec != null) {
-            val grip = torso.anchor("grip") ?: torso.anchor("hand") ?: DEFAULT_GRIP
-            // Close to a wall the gun comes back and swings aside instead of poking through it. Recoil moves it further than the arms.
-            val ga = angle + v.blocked * BLOCKED_TURN + v.twist.pos * 0.5f + (if (v.raised < 0.5f) sin(v.time * 1.3f) * 0.015f else 0f)
+        // Torso: rigid in the newer art, a frame of the pose in the older.
+        if (wd.rigid) {
+            views(b, wd.torso, x, y, c0, s0, anchors.chest, h, v.lean)
+            for (slot in BACK_TO_FRONT) { val it = a.equipment[slot] ?: continue; views(b, wd.gear(it.def.id), x, y, c0, s0, anchors.chest, h + 0.01f * (slot.ordinal), v.lean) }
+        } else {
+            crossfade(b, cur.torso, before?.torso, v, t, x, y, c0, s0, h, squash)
+            for (slot in BACK_TO_FRONT) { val it = a.equipment[slot] ?: continue; layer(b, wd.gear(it.def.id).up, x, y, c0, s0, anchors.chest, h + 0.01f * (slot.ordinal)) }
+        }
+        crossfade(b, cur.arms, before?.arms, v, t, x, y, c0, s0, h, squash)
+        views(b, wd.over, x, y, c0, s0, anchors.chest, h + 0.05f, v.lean)
+
+        val g = gun(a.weapon?.def?.id ?: "")
+        val spec = a.weapon?.def?.weapon
+        if (spec != null && g[0] != null && anchors.hasGrip) {
+            val holding = (if (Pose.handsFree(v.pose)) 0f else 1f)
+            val was = if (fading) (if (Pose.handsFree(v.prevPose)) 0f else 1f) else holding
+            val show = lerp(was, holding, t)
+            // Close to a wall the gun comes back and swings aside. Recoil moves it further than the arms; a pump gun racks.
+            val rack = if (v.pumpClock >= 0f) -PUMP_BACK * sin(PI_F * ((v.pumpClock - PUMP_AT) / PUMP_LEN).coerceIn(0f, 1f)) else 0f
+            val bareHands = (v.raised < 0.5f)
+            val ga = a0 + anchors.grip[2] * DEG + v.blocked * BLOCKED_TURN + v.twist.pos * 0.5f + (if (bareHands) sin(v.time * (1.3f - 0.4f * v.load)) * (0.015f + 0.01f * v.load) else 0f)
             val gc = cos(ga); val gs = sin(ga)
-            val gx = (grip[0] + v.kick.pos * 0.35f - v.blocked * 0.12f) * PERSON_SCALE; val gy = grip[1] * PERSON_SCALE
-            val wx = x + gx * c - gy * s; val wy = y + gx * s + gy * c
-            val w = item("wpn/", gun.def.id)
-            if (!looting && !a.healing) b.draw(w, wx, wy, gc, gs, PERSON_SCALE, h)
-            val m = w.anchor("muzzle") ?: DEFAULT_MUZZLE; val e = w.anchor("eject") ?: DEFAULT_GRIP
+            val gx = (anchors.grip[0] + v.kick.pos * 0.35f - v.blocked * 0.12f + rack) * PERSON_SCALE; val gy = anchors.grip[1] * PERSON_SCALE
+            val wx = x + gx * c0 - gy * s0; val wy = y + gx * s0 + gy * c0
+            val emptied = anchors.hasMag && g[1] != null
+            if (show > 0.01f) { b.opacity = keep * show; b.draw(if (emptied) g[1]!! else g[0]!!, wx, wy, gc, gs, PERSON_SCALE, h); b.opacity = keep }
+            val m = g[0]!!.anchor("muzzle") ?: DEFAULT_MUZZLE; val e = g[0]!!.anchor("eject") ?: DEFAULT_GRIP
             v.muzzleX = wx + (m[0] * gc - m[1] * gs) * PERSON_SCALE; v.muzzleY = wy + (m[0] * gs + m[1] * gc) * PERSON_SCALE
             v.ejectX = wx + (e[0] * gc - e[1] * gs) * PERSON_SCALE; v.ejectY = wy + (e[0] * gs + e[1] * gc) * PERSON_SCALE
             v.muzzleDist = hypotF(v.muzzleX - v.x, v.muzzleY - v.y)
+            // The spare magazine is in the left hand from the moment it leaves the gun.
+            if (emptied && g[2] != null) layer(b, g[2], x, y, c0, s0, anchors.mag, h + 0.04f)
         }
-        b.draw(layers.hands.at(phase), x, y, c, s, PERSON_SCALE, h)
-        b.draw(layers.head.at(phase), x, y, c, s, PERSON_SCALE, h + 0.2f)
+        crossfade(b, cur.hands, before?.hands, v, t, x, y, c0, s0, h + 0.05f, squash)
+
+        // Head: tilted into the aim in the rigid art; the older art draws it with each pose.
+        if (wd.rigid) views(b, wd.head, x, y, c0, s0, anchors.head, h + 0.2f, v.lean)
+        else crossfade(b, cur.head, before?.head, v, t, x, y, c0, s0, h + 0.2f, squash)
         val hat = a.equipment[Slot.HELMET]
         if (hat != null) {
-            val at = torso.anchor("head") ?: NO_OFFSET
-            val hx = at[0] * PERSON_SCALE; val hy = at[1] * PERSON_SCALE
-            b.draw(item("gear/", hat.def.id), x + hx * c - hy * s, y + hx * s + hy * c, c, s, PERSON_SCALE, h + 0.2f)
+            val set = wd.gear(hat.def.id)
+            if (wd.rigid) views(b, set, x, y, c0, s0, anchors.head, h + 0.22f, v.lean) else layer(b, set.up, x, y, c0, s0, anchors.head, h + 0.22f)
+        }
+        b.opacity = keep
+    }
+
+    /** The arms of the pose being left, then those of the pose being entered over them, so nothing pops. */
+    private fun crossfade(b: SpriteBatch, now: Anim?, then: Anim?, v: ActorView, t: Float, x: Float, y: Float, c: Float, s: Float, h: Float, squash: Float) {
+        val keep = b.opacity
+        val blending = then != null && t < 1f
+        if (blending) b.draw(frame(then!!, v.prevPose, v.prevPoseTime, v.prevProgress, v), x, y, c, s, PERSON_SCALE * squash, h)
+        if (now != null) {
+            b.opacity = keep * (if (blending) t else 1f)
+            b.draw(frame(now, v.pose, v.poseTime, v.progress, v), x, y, c, s, PERSON_SCALE * squash, h)
+            b.opacity = keep
         }
     }
 
-    private fun worn(a: Actor, slot: Slot, b: SpriteBatch, x: Float, y: Float, c: Float, s: Float, h: Float) {
-        val i = a.equipment[slot] ?: return
-        b.draw(item("gear/", i.def.id), x, y, c, s, PERSON_SCALE, h)
+    /** The picture of an animation at this moment: by progress for reloads and reactions, else by its own clock, breathing slower when rested. */
+    private fun frame(an: Anim, pose: String, time: Float, progress: Float, v: ActorView): Sprite {
+        if (Pose.followsProgress(pose)) return an.at(progress)
+        val rate = if (Pose.breathes(pose)) lerp(BREATH_LOOPS, BREATH_LOOPS_TIRED, v.tired) else 1f
+        return an.atTime(time * rate)
     }
 
-    /** Pump guns load shell by shell: one pass of the animation per shell. */
-    private fun shellPhase(a: Actor): Float {
-        val beats = max(1, a.reloadPlan.size - 1)
-        return (a.reloadFrac * beats) % 1f
-    }
+    private fun read(into: Anchors, arms: Sprite, torso: Anim?, v: ActorView) = into.read(arms, torso?.frames?.get(0))
 
     private companion object {
-        const val FALLBACK = "runner"
-        const val PISTOL_CELLS = 2
+        val WORN = arrayOf(Slot.BACKPACK, Slot.ARMOR, Slot.RIG)
+        val BACK_TO_FRONT = WORN
+        const val DEG = 0.017453292f
         const val CROUCH_HEIGHT = 0.62f
         const val TORSO_HEIGHT = 1.4f
         const val DEATH_FPS = 30f
         const val DEATH_FRAMES = 18f
-        const val READY_LOOPS_PER_SEC = 0.35f
+        const val BREATH_LOOPS = 0.35f
+        const val BREATH_LOOPS_TIRED = 0.9f
         const val BLOCKED_TURN = 0.55f
+        const val LEAN_FORWARD = 0.07f
+        const val PUMP_AT = 0.2f
+        const val PUMP_LEN = 0.4f
+        const val PUMP_BACK = 0.07f
         val DEFAULT_GRIP = floatArrayOf(0.2f, 0.1f)
         val DEFAULT_MUZZLE = floatArrayOf(0.4f, 0f)
-        val NO_OFFSET = floatArrayOf(0f, 0f)
     }
 }

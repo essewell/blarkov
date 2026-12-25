@@ -6,11 +6,11 @@ import kotlin.random.Random
 /** Screens a debug launch can open. [id] is the text used on the command line. */
 enum class SceneName(val id: String) {
     TITLE("title"), HIDEOUT("hideout"), STASH("stash"), TRADERS("traders"), RAID("raid"), LOOT("loot"),
-    MAP("map"), DEATH("death"), EXTRACT("extract"), RESULT("result"),
+    MAP("map"), DEATH("death"), EXTRACT("extract"), RESULT("result"), LINEUP("lineup"),
     DEPLOY("deploy"), TASKS("tasks"), SETTINGS("settings"), CHART("chart");
 
     /** Scenes that play out in a raid world; the rest are menu screens or the results screen. */
-    val inRaid get() = this == RAID || this == LOOT || this == DEATH || this == EXTRACT
+    val inRaid get() = this == RAID || this == LOOT || this == DEATH || this == EXTRACT || this == LINEUP
 
     companion object { fun byId(id: String): SceneName? = values().firstOrNull { it.id == id } }
 }
@@ -106,6 +106,7 @@ object DebugSetup {
         val (wantX, wantY) = when {
             scene.x != null && scene.y != null -> scene.x to scene.y
             scene.scene == SceneName.LOOT -> LOOT_X to LOOT_Y
+            scene.scene == SceneName.LINEUP -> LINEUP_X to LINEUP_Y
             scene.scene == SceneName.EXTRACT -> map.extracts.first { it.id == TOLL_ARCH_ID }.let { it.cx to it.cy }
             else -> START_X to START_Y
         }
@@ -116,6 +117,7 @@ object DebugSetup {
         val wader = ensureChandleryWader(w, map)
         when (scene.scene) {
             SceneName.LOOT -> openChandleryCabinet(w, scene.revealed)
+            SceneName.LINEUP -> lineUp(w, map, px, py)
             SceneName.DEATH -> if (wader != null) {
                 wader.x = px + DEATH_RANGE; wader.y = py
                 w.kill(player, wader, Part.THORAX, shotAngle = PI.toFloat())
@@ -125,6 +127,52 @@ object DebugSetup {
         if (scene.auto) w.autopilot = Autopilot()
         return w
     }
+
+    /**
+     * Every look, then every gun, then every vest, helmet, rig and pack, standing still in three rows on the road. The player
+     * is the "player" look at the left end of the first row. The scene is for judging the art, so nobody here moves or shoots.
+     */
+    private fun lineUp(w: World, map: GameMap, px: Float, py: Float) {
+        w.godMode = true
+        w.actors.removeAll { it !== w.player }
+        val guns = listOf(Catalog.P9, Catalog.KORD, Catalog.ROOK, Catalog.VK74, Catalog.KESTREL, Catalog.BOAR, Catalog.STRELOK)
+        val kits = listOf(
+            listOf(Catalog.VEST_SOFT, Catalog.HELM_CAP, Catalog.RIG_CHEST, Catalog.BAG_SLING),
+            listOf(Catalog.VEST_POLICE, Catalog.HELM_COMBAT, Catalog.RIG_TAC, Catalog.BAG_DAY),
+            listOf(Catalog.VEST_CARRIER, Catalog.HELM_HEAVY, Catalog.RIG_TAC, Catalog.BAG_RAID),
+            listOf(Catalog.VEST_HEAVY, Catalog.HELM_COMBAT, Catalog.RIG_CHEST, Catalog.BAG_DAY),
+            listOf(Catalog.VEST_SOFT), listOf(Catalog.HELM_COMBAT), listOf(Catalog.RIG_TAC, Catalog.BAG_SLING),
+        )
+        // Columns 0..7 across; the player stands in column 3 of the middle row, so the camera looks at the middle of it all.
+        val x0 = px - LINEUP_STEP * LINEUP_PLAYER_COL
+        fun at(col: Int, row: Int) = map.nearestWalkable(x0 + col * LINEUP_STEP, py + (row - 1) * LINEUP_ROW)
+        fun put(id: Int, faction: Faction, col: Int, row: Int, gun: ItemDef?, kit: List<ItemDef>, aim: Float, boss: Boolean = false) {
+            val p = at(col, row)
+            val a = Actor(id, "Lineup $id", faction, p.first, p.second)
+            a.isBoss = boss; a.aim = aim; a.moveAngle = aim
+            if (gun != null) { a.equipment.equip(ItemStack.loadedWeapon(gun)); a.activeSlot = if (gun.w >= 3) Slot.PRIMARY else Slot.HOLSTER }
+            for (d in kit) a.equipment.equip(ItemStack(d))
+            w.addActor(a)
+        }
+        w.player.x = px; w.player.y = py; w.player.aim = 0f
+        // The look follows the id: PMC by parity (runner, runner_b), Waders by remainder of three, the Keeper's hands, then the Lockkeeper.
+        val looks = listOf(Faction.PMC to 2, Faction.PMC to 1, Faction.SCAV to 3, null, Faction.SCAV to 5, Faction.SCAV to 4, Faction.KEEPER to 7, Faction.KEEPER to 9)
+        val loadout = listOf(Catalog.VEST_POLICE, Catalog.RIG_CHEST)
+        looks.forEachIndexed { col, l ->
+            if (l == null) return@forEachIndexed
+            put(LINEUP_ID + l.second, l.first, col, 1, Catalog.VK74, loadout, 0f, boss = col == looks.size - 1)
+        }
+        guns.forEachIndexed { i, g -> put(LINEUP_ID + 200 + i, Faction.PMC, i, 0, g, emptyList(), PI.toFloat() / 5f * (i % 3 - 1)) }
+        kits.forEachIndexed { i, k -> put(LINEUP_ID + 300 + i, Faction.PMC, i, 2, Catalog.KORD, k, -PI.toFloat() / 6f * (i % 3)) }
+    }
+
+    private const val LINEUP_ID = 5_000
+    /** An open stretch of ground on the east bank, 20 by 10 tiles of nothing. */
+    private const val LINEUP_X = 40.5f
+    private const val LINEUP_Y = 16.5f
+    private const val LINEUP_STEP = 2.4f
+    private const val LINEUP_ROW = 3f
+    private const val LINEUP_PLAYER_COL = 3
 
     /** Makes sure one Wader walks the Chandlery's forecourt, starting at the end of its round farthest from the player. */
     private fun ensureChandleryWader(w: World, map: GameMap): Actor? {

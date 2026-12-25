@@ -19,6 +19,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,6 +33,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.blarkov.game.audio.AudioEngine
+import com.blarkov.game.audio.UiSounds
+import com.blarkov.game.ui.theme.ProvideFeedback
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.Brackwater
 import com.blarkov.game.core.DebugScene
@@ -74,6 +79,7 @@ class MainActivity : ComponentActivity() {
     /** False for debug launches: they run on a throwaway profile and never touch the real save. */
     private var persist = true
     private var debugScene: DebugScene? = null
+    private var titlePlayed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,7 +100,16 @@ class MainActivity : ComponentActivity() {
         router = Router(Dest.Title)
         scene?.let(::openDebugScene)
         setContent {
+            val audio = remember { AudioEngine.get(applicationContext) }
+            val ui = remember { UiSounds(audio, audio.cues) }
+            val shown = screen
+            // the title theme once per launch, the hideout theme every time the menu comes back
+            LaunchedEffect(shown is Screen.Menu) {
+                if (shown is Screen.Menu) audio.cues.find(if (titlePlayed) "music.hideout" else "music.title")?.let { audio.playMusic(it, true, 1.5f) }
+                if (shown is Screen.Menu) titlePlayed = true
+            }
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFE0B050), background = Color.Black)) {
+              ProvideFeedback(ui.feedback()) {
                 when (val s = screen) {
                     Screen.Menu -> MenuHost(game, router, onRaid = { deploy() }, onExit = { finish() })
                     is Screen.Raid -> {
@@ -103,6 +118,7 @@ class MainActivity : ComponentActivity() {
                     }
                     is Screen.PostRaid -> PostRaidScreen(s.result) { router.reset(Dest.Hideout); screen = Screen.Menu }
                 }
+              }
             }
         }
     }
