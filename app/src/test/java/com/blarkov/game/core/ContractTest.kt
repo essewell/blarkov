@@ -99,7 +99,7 @@ class MapModelTest {
     }
 
     @Test fun layoutAndLockIdsUnchanged() {
-        assertEquals(setOf("station", "dorm104", "dorm212", "office"), map.doors.values.mapNotNull { it.lockId }.toSet())
+        assertEquals(setOf("station", "dorm104", "dorm212", "office", "lock"), map.doors.values.mapNotNull { it.lockId }.toSet())
         assertEquals(setOf("checkpoint", "culvert", "crane", "railgate", "boat"), map.extracts.map { it.id }.toSet())
     }
 }

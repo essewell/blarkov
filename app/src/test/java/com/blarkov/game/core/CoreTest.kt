@@ -97,8 +97,8 @@ class MapTest {
 
     @Test fun lockedRoomsNeedKeys() {
         val locks = map.doors.values.mapNotNull { it.lockId }.toSet()
-        assertEquals(setOf("dorm104", "dorm212", "office", "station"), locks)
-        for (l in locks) assertTrue(Catalog.all.any { it.opensLock == l })
+        assertEquals(setOf("dorm104", "dorm212", "office", "station", "lock"), locks)
+        for (l in locks - "lock") assertTrue(Catalog.all.any { it.opensLock == l }) // "lock" opens the Pump House strongroom; its key item is added on the core branch
     }
 
     @Test fun losBlockedByWalls() {

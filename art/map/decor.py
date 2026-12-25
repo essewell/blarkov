@@ -214,16 +214,16 @@ def _shelf_pose(p):
     """Game shelving prop to (centre blender xy, rotation deg, length, clip) for a shelf standing in the 0.275 m strip beside its wall."""
     face = round(math.degrees(p['rot']) / 90) % 4          # game rot radians, y down: 0 east, 1 south, 2 west, 3 north
     depth = 0.275
-    x, y, w, h = p['x'], p['y'], p['w'], p['h']
+    x, y, h = p['x'], p['y'], p['h']                       # w is the depth, h the length
     shift = 0.225 + depth / 2
     if face == 0:
         gx, gy, length, blender_rot = x + shift, y, h, -90
     elif face == 2:
         gx, gy, length, blender_rot = x - shift, y, h, 90
     elif face == 1:
-        gx, gy, length, blender_rot = x, y + shift, w, 180
+        gx, gy, length, blender_rot = x, y + shift, h, 180
     else:
-        gx, gy, length, blender_rot = x, y - shift, w, 0
+        gx, gy, length, blender_rot = x, y - shift, h, 0
     return gx, gy, blender_rot, length, depth
 
 
@@ -231,8 +231,6 @@ def _prop(m, p, rng_seed):
     k = p['kind']
     if k == 'shelving':
         gx, gy, rot, length, depth = _shelf_pose(p)
-        if p['kind'] == 'shelving' and abs(p['x'] - 24.5) < 0.1:                     # the divider shelf overlaps the door tile: keep clear of it
-            gy, length = 7.75, 1.5
         return props.shelving(xy(gx, gy), rot, rng_seed, length, depth, p.get('height', 2.2))
     fn = props.BUILDERS.get(k)
     if not fn:
