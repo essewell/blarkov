@@ -65,11 +65,16 @@ class ActorRenderer(private val atlas: Atlas) {
     fun drawBody(v: ActorView, b: SpriteBatch) {
         val a = v.actor
         val wd = wardrobe(a)
-        ps = PERSON_SCALE * wd.size
+        ps = PERSON_SCALE * wd.size * BODY_SCALE
         val fall = (a.deathFall ?: DeathFall.SIDE).ordinal
         val slide = (v.deadFor * 3f).coerceIn(0f, 1f)
-        val x = v.x + v.fallX * slide; val y = v.y + v.fallY * slide
+        // The bullet's push is still in the springs; a little more slide goes along its path.
+        val x = v.x + v.fallX * slide + v.hitX.pos + cos(a.deathAngle) * HIT_SLIDE * slide
+        val y = v.y + v.fallY * slide + v.hitY.pos + sin(a.deathAngle) * HIT_SLIDE * slide
         val c = cos(v.aim); val s = sin(v.aim)
+        // The feet are where he was walking; they turn to the body over the first moments of the fall.
+        val lt = lerpAngle(v.legsAngle, v.aim, (v.deadFor / LEGS_TURN_SEC).coerceIn(0f, 1f))
+        val lc = cos(lt); val ls = sin(lt)
         val h = lerp(1.4f, 0.3f, (v.deadFor * 2f).coerceIn(0f, 1f))
         val arms = wd.deathArms[fall]; val legs = wd.deathLegs[fall]
         if (!wd.layeredDeath || arms == null || legs == null) {
@@ -81,7 +86,7 @@ class ActorRenderer(private val atlas: Atlas) {
         val arm = arms.at(t)
         val k = (t * ViewSet.STAGES).toInt().coerceIn(0, ViewSet.STAGES - 1)
         cur.read(arm, null)
-        b.draw(legs.at(t), x, y, c, s, ps, h)
+        b.draw(legs.at(t), x, y, lc, ls, ps, h)
         val onBack = fall == DeathFall.BACK.ordinal; val onFront = fall == DeathFall.FRONT.ordinal
         fun worn(slot: Slot) { val it = a.equipment[slot] ?: return; layer(b, wd.gear(it.def.id).falls[fall][k], x, y, c, s, cur.chest, h + 0.02f) }
         if (onBack) worn(Slot.BACKPACK)
@@ -89,6 +94,8 @@ class ActorRenderer(private val atlas: Atlas) {
         for (slot in WORN) if (slot != Slot.BACKPACK || !(onBack || onFront)) worn(slot)
         if (onFront) worn(Slot.BACKPACK)
         b.draw(arm, x, y, c, s, ps, h + 0.03f)
+        // The gun he was holding stays in his hand where the art puts it.
+        if (cur.hasGrip) a.weapon?.let { layer(b, gun(it.def.id)[0], x, y, c, s, cur.grip, h + 0.04f) }
         layer(b, wd.over.falls[fall][k], x, y, c, s, cur.chest, h + 0.05f)
         val hat = a.equipment[Slot.HELMET]
         val head = (if (hat != null) wd.bare.falls[fall][k] else null) ?: wd.head.falls[fall][k]
@@ -186,12 +193,16 @@ class ActorRenderer(private val atlas: Atlas) {
         val holding = if (Pose.handsFree(v.pose)) 0f else 1f
         val was = if (fading) (if (Pose.handsFree(v.prevPose)) 0f else 1f) else holding
         val show = lerp(was, holding, t)
-        if (spec != null && g[0] != null && !v.pistol && show < 0.99f) {
+        // A long gun that is not in the hands hangs on the back: the one in use while the hands are busy, and the other one when a pistol is out.
+        val long = a.equipment[Slot.PRIMARY]?.takeIf { it.def.weapon != null && it.def.w > PISTOL_CELLS }
+        val hung = if (long == null) null else gun(long.def.id)[0]
+        val hangs = if (long === a.weapon) 1f - show else 1f
+        if (hung != null && hangs > 0.01f) {
             val turn = anchors.chest[2] * DEG
             slung[0] = anchors.chest[0] + SLUNG_X * cos(turn) - SLUNG_Y * sin(turn)
             slung[1] = anchors.chest[1] + SLUNG_X * sin(turn) + SLUNG_Y * cos(turn)
             slung[2] = anchors.chest[2] + SLUNG_TURN
-            layer(b, g[0], x, y, c0, s0, slung, h + 0.015f, 1f - show)
+            layer(b, hung, x, y, c0, s0, slung, h + 0.015f, hangs)
         }
         crossfade(b, cur.arms, before?.arms, v, t, x, y, c0, s0, h, squash)
         views(b, wd.over, x, y, c0, s0, anchors.chest, h + 0.05f, bent)
@@ -207,6 +218,9 @@ class ActorRenderer(private val atlas: Atlas) {
             val out = if (armsThen != null && t < 0.5f) magOut(before?.arms, armsThen) else magOut(cur.arms, armsNow)
             val emptied = out && g[1] != null
             if (show > 0.01f) { b.opacity = keep * show; b.draw(if (emptied) g[1]!! else g[0]!!, wx, wy, gc, gs, ps, h); b.opacity = keep }
+            // Changing guns: the one put away lets go over the first half of the raise.
+            val put = v.oldGun?.let { gun(it)[0] }
+            if (put != null && v.oldGunFade > 0f) { b.opacity = keep * v.oldGunFade; b.draw(put, wx, wy, gc, gs, ps, h - 0.005f); b.opacity = keep }
             val m = g[0]!!.anchor("muzzle") ?: DEFAULT_MUZZLE; val e = g[0]!!.anchor("eject") ?: DEFAULT_GRIP
             v.muzzleX = wx + (m[0] * gc - m[1] * gs) * ps; v.muzzleY = wy + (m[0] * gs + m[1] * gc) * ps
             v.ejectX = wx + (e[0] * gc - e[1] * gs) * ps; v.ejectY = wy + (e[0] * gs + e[1] * gc) * ps
@@ -268,6 +282,10 @@ class ActorRenderer(private val atlas: Atlas) {
         const val TORSO_HEIGHT = 1.4f
         const val DEATH_FPS = 30f
         const val DEATH_FRAMES = 18f
+        /** A body lies about 2.5 tiles long beside a standing man 1.1 wide: drawn a little smaller it stops looking giant. */
+        const val BODY_SCALE = 0.86f
+        const val HIT_SLIDE = 0.25f
+        const val LEGS_TURN_SEC = 0.15f
         const val BREATH_LOOPS = 0.35f
         const val BREATH_LOOPS_TIRED = 0.9f
         const val BLOCKED_TURN = 0.55f
@@ -276,6 +294,7 @@ class ActorRenderer(private val atlas: Atlas) {
         const val SLUNG_X = -0.12f
         const val SLUNG_Y = -0.13f
         const val SLUNG_TURN = 104f
+        const val PISTOL_CELLS = 2
         const val PUMP_AT = 0.2f
         const val PUMP_LEN = 0.4f
         const val PUMP_BACK = 0.07f
