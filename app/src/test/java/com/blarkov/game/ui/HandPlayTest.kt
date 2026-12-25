@@ -87,3 +87,10 @@ class CompareTest {
         assertEquals(want, line.verdict)
     }
 }
+
+class DocketLineTest {
+    @Test fun aDocketNamesEveryObjectiveNotJustHowManyMore() {
+        assertEquals("Bring 3 Bandages, bring 1 Field medkit", TraderLines.objectiveLine(listOf("Bring 3 Bandages", "Bring 1 Field medkit")))
+        assertEquals("Put down 6 Waders", TraderLines.objectiveLine(listOf("Put down 6 Waders")))
+    }
+}

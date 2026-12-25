@@ -381,7 +381,7 @@ private fun TaskDocket(game: GameState, def: TaskDef, turn: Float, onClick: () -
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(def.title, style = Paper.Title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!isDone) {
-                    Text(def.objectives.first().text + if (def.objectives.size > 1) " and ${def.objectives.size - 1} more" else "", style = Paper.Small, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(TraderLines.objectiveLine(def.objectives.map { it.text }), style = Paper.Small, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text("Reward: ${def.reward.text()}", style = Paper.Small, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     if (multi && progressed) TideGauge(have / total.toFloat(), Modifier.fillMaxWidth().height(10.dp), still = true)
                 }
