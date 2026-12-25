@@ -51,4 +51,33 @@ object Tuning {
     /** Body falls toward the shot: within this of straight-on it falls back, within it of straight-behind it falls forward. */
     const val FALL_BACK_ARC_RAD = 1.05f
     const val FALL_FRONT_ARC_RAD = 2.09f
+
+    // Stamina and sprinting (docs/CONTENT.md section 1).
+    const val STAMINA_MAX = 100f
+    /** Pushing the move stick past this share of its travel sprints. */
+    const val SPRINT_STICK = 0.92f
+    const val SPRINT_MULT = 1.35f
+    const val STAMINA_DRAIN_LIGHT = 12f
+    const val STAMINA_DRAIN_AT_HEAVY_KG = 26f
+    /** Carried kg at which the drain reaches [STAMINA_DRAIN_AT_HEAVY_KG]. */
+    const val STAMINA_HEAVY_KG = 40f
+    const val STAMINA_REGEN = 14f
+    const val STAMINA_REGEN_DELAY_SEC = 0.8f
+    /** Regeneration is multiplied by this while carrying [LOAD_FREE_KG] or more. */
+    const val STAMINA_REGEN_HEAVY_MULT = 0.5f
+    const val STAMINA_RECOVER_AT = 25f
+    /** Breathing hard is heard this far, and re-announced this often. */
+    const val BREATH_NOISE_RADIUS = 4f
+    const val BREATH_NOISE_INTERVAL_SEC = 0.6f
+    /** The gun comes up this long after sprinting stops. */
+    const val GUN_UP_SEC = 0.2f
+
+    // What the player hears at the screen edge (see [RippleTracker]).
+    /** Beyond this, or behind a wall, a sound is outside sight and gets a ripple. */
+    const val RIPPLE_SIGHT_TILES = 12f
+    const val RIPPLE_STEP_RADIUS = 10f
+    const val RIPPLE_DOOR_RADIUS = 14f
+    const val RIPPLE_BARK_RADIUS = 22f
+    const val RIPPLE_LIFE_SEC = 1.6f
+    const val RIPPLE_MAX = 12
 }

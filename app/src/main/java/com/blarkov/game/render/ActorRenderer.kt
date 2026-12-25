@@ -173,7 +173,7 @@ class ActorRenderer(private val atlas: Atlas) {
     private val looks = arrayOfNulls<Look>(Faction.values().size)
     private val items = HashMap<String, Sprite>()
 
-    private fun look(f: Faction): Look = looks[f.ordinal] ?: Look(when (f) { Faction.PLAYER -> "player"; Faction.SCAV -> "wader"; Faction.PMC -> "runner" }).also { looks[f.ordinal] = it }
+    private fun look(f: Faction): Look = looks[f.ordinal] ?: Look(when (f) { Faction.PLAYER -> "player"; Faction.SCAV -> "wader"; Faction.PMC -> "runner"; Faction.KEEPER -> "wader" }).also { looks[f.ordinal] = it }
     private fun item(prefix: String, id: String): Sprite = items[id] ?: atlas.sprite(prefix + id).also { items[id] = it }
 
     fun drawBody(v: ActorView, b: SpriteBatch) {
