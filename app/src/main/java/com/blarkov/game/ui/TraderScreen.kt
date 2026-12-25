@@ -206,11 +206,12 @@ private fun GoodsCard(game: GameState, t: Trader, o: Offer, modifier: Modifier, 
     val fb = LocalFeedback.current
     val state = offerState(p, o)
     Plate(
-        modifier.alpha(if (state == OfferState.LOCKED) 0.6f else 1f).semantics { role = Role.Button }
+        modifier.semantics { role = Role.Button }
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { fb.tick(); onSlip() },
-        texture = Tex.Steel, fixings = false, contentPadding = PaddingValues(8.dp),
+        texture = Tex.Steel, deep = state == OfferState.LOCKED, fixings = false, contentPadding = PaddingValues(8.dp),
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // The card itself stays solid: a see-through one showed the nails of the counter.
+        Row(Modifier.alpha(if (state == OfferState.LOCKED) 0.65f else 1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
           // Large letters and narrow phones need the width for the words and the price.
           val tight = LocalDensity.current.fontScale > BIG_FONT || LocalConfiguration.current.screenWidthDp < 800
           SteelWell(Modifier.size(if (tight) ART_W_TIGHT else ART_W, ART_H)) { ItemTile(ItemStack(o.def), "", Modifier.fillMaxSize()) }
