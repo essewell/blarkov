@@ -131,7 +131,7 @@ object DebugSetup {
                 w.openBody = runner
             } else openChandleryCabinet(w, scene.revealed)
             SceneName.LINEUP -> lineUp(w, map, px, py)
-            SceneName.NOTICE -> notice(w, map, px, py)
+            SceneName.NOTICE -> notice(w, map, px, py, scene.seed)
             SceneName.DEATH -> if (wader != null) {
                 wader.x = px + DEATH_RANGE; wader.y = py
                 w.kill(player, wader, Part.THORAX, shotAngle = PI.toFloat())
@@ -180,20 +180,20 @@ object DebugSetup {
         kits.forEachIndexed { i, k -> put(LINEUP_ID + 300 + i, Faction.PMC, i, 2, Catalog.KORD, k, -PI.toFloat() / 6f * (i % 3)) }
     }
 
-    /** A Wader and two Runners walk away from the player, turn round and see him: for judging what being noticed looks like. */
-    private fun notice(w: World, map: GameMap, px: Float, py: Float) {
+    /** Someone walks away from the player, turns round and sees him: for judging what being noticed looks like. Three Waders with an odd seed, one Runner with an even one, since Runners fight everybody. */
+    private fun notice(w: World, map: GameMap, px: Float, py: Float, seed: Int) {
         w.godMode = true
         w.actors.removeAll { it !== w.player }
         w.player.aim = PI.toFloat()
-        for (row in -1..1) {
+        for (row in if (seed % 2 != 0) -1..1 else 0..0) {
             val near = map.nearestWalkable(px - NOTICE_NEAR, py + row * NOTICE_ROW); val far = map.nearestWalkable(px - NOTICE_FAR, py + row * NOTICE_ROW)
-            val a = if (row == 0) Spawner.spawnScav(w, listOf(far, near)) else Spawner.spawnPmc(w, near).also { it.brain = Brain(BrainProfile.PMC, listOf(far, near)) }
+            val a = if (seed % 2 != 0) Spawner.spawnScav(w, listOf(far, near)) else Spawner.spawnPmc(w, near).also { it.brain = Brain(BrainProfile.PMC, listOf(far, near)) }
             a.x = near.first; a.y = near.second; a.aim = PI.toFloat(); a.moveAngle = a.aim
         }
     }
 
     private const val NOTICE_NEAR = 4f
-    private const val NOTICE_FAR = 6.5f
+    private const val NOTICE_FAR = 9f
     private const val NOTICE_ROW = 2.4f
     private const val LINEUP_ID = 5_000
     /** An open stretch of ground on the east bank, 20 by 10 tiles of nothing. */

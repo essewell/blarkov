@@ -3,8 +3,11 @@ package com.blarkov.game.render
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.Brackwater
 import com.blarkov.game.core.Catalog
+import com.blarkov.game.core.DebugScene
+import com.blarkov.game.core.DebugSetup
 import com.blarkov.game.core.Faction
 import com.blarkov.game.core.ItemStack
+import com.blarkov.game.core.SceneName
 import com.blarkov.game.core.Slot
 import com.blarkov.game.core.Tuning
 import com.blarkov.game.core.World
@@ -286,6 +289,48 @@ class PeopleTest {
         a.raise = 1f
         repeat(30) { v.step(w, grid, fx, 40f, 1f / 60f) }
         assertEquals("aim, with no shot fired", Pose.AIM, v.pose)
+    }
+
+    @Test fun noticingRunsOnceFromFirstSightToTheGunBeingUp() {
+        val n = Notice(); val dt = 1f / 60f
+        assertFalse(n.step(false, 0f, dt)); assertFalse(n.on); assertEquals(0f, n.mark, 0f)
+        assertTrue("the first moment", n.step(true, 0.02f, dt)); assertTrue(n.on)
+        repeat(10) { assertFalse("only once", n.step(true, 0.4f, dt)) }
+        assertEquals(0.4f, n.tell, 0f); assertEquals(1f, n.mark, 0f)
+        n.step(true, 1f, dt); assertFalse("the gun is up", n.on)
+        repeat(30) { n.step(true, 0.1f, dt) }
+        assertFalse("lost and seen again in the same fight is no surprise", n.on); assertEquals(0f, n.mark, 0f)
+        n.step(false, 0f, dt)
+        assertTrue("a new fight is", n.step(true, 0f, dt))
+        repeat(150) { n.step(true, 0f, dt) }
+        assertFalse("shot by someone unseen: he does not stand like that for ever", n.on)
+    }
+
+    @Test fun theGunGoesAcrossTheChestAndComesOutBeforeTheAim() {
+        val i = PoseInput()
+        i.tell = 0f; assertEquals(Pose.RAISE, Pose.choose(i)); assertEquals(0f, Pose.tellProgress(0.2f), 0f)
+        i.tell = 0.6f; i.raised = 0.6f; assertEquals("still coming out", Pose.RAISE, Pose.choose(i)); assertTrue(Pose.tellProgress(0.6f) in 0.3f..0.9f)
+        i.tell = 0.9f; i.raised = 0.9f; assertEquals(Pose.AIM, Pose.choose(i)); assertEquals(1f, Pose.tellProgress(0.9f), 0f)
+        i.tell = 0.2f; i.pistol = true; assertEquals(Pose.PISTOL_RAISE, Pose.choose(i))
+        i.sprinting = true; i.raised = 0f; assertEquals("running for cover he runs", Pose.PISTOL_SPRINT, Pose.choose(i))
+    }
+
+    @Test fun theMarkIsOnlyOverSomeoneInSightWhoSawThePlayer() {
+        val map = Brackwater.build(); val grid = RayGrid(map); val fx = Effects(grid)
+        /** The most the mark ever shows while the Wader sees the player, with the player's own sight reaching [sight] tiles. */
+        fun shown(sight: Float): Pair<Float, Float> {
+            val w = DebugSetup.raidWorld(DebugScene(SceneName.NOTICE, seed = 1), map, Actor(0, "You", Faction.PLAYER, 5f, 5f))
+            val views = w.actors.filter { !it.isPlayer }.map { ActorView(it) }
+            var mark = 0f; var look = 0f
+            repeat(20 * 60) {
+                w.update(1f / 60f)
+                for (v in views) { v.remember(); v.step(w, grid, fx, sight, 1f / 60f); mark = maxOf(mark, v.mark); look = maxOf(look, kotlin.math.abs(v.look)) }
+            }
+            return mark to look
+        }
+        val (mark, look) = shown(40f)
+        assertEquals(1f, mark, 0.01f); assertTrue("the head leads the shoulders: $look", look > 0.3f)
+        assertEquals("noticed by someone he cannot see: nothing", 0f, shown(0.5f).first, 0f)
     }
 
     @Test fun aNewGunPlaysTheRaiseAndTheOldOneLetsGo() {
