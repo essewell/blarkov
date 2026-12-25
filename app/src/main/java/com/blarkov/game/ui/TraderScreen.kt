@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.blarkov.game.core.ItemStack
 import com.blarkov.game.core.Objective
@@ -113,7 +114,7 @@ fun TraderScreen(game: GameState, traderId: String, tab: TraderTab, setTab: (Tra
                         Plate(Modifier.fillMaxWidth().arrives(0), fixings = false, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                             Column {
                                 Text(t.name, style = Type.Title)
-                                Text(t.blurb, style = Type.Note.copy(color = Ink.PewterLight), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Text(t.blurb, style = Type.Note.copy(color = Ink.PewterLight), maxLines = 4, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         PaperPlate(Modifier.fillMaxWidth().arrives(1), turn = -0.4f, contentPadding = PaddingValues(10.dp)) {
@@ -189,8 +190,10 @@ private fun GoodsTab(game: GameState, t: Trader, say: (String) -> Unit) {
 }
 
 private val ART_W = 112.dp
+private val ART_W_BIG_FONT = 80.dp
 private val ART_H = 56.dp
 private val TAG_W = 96.dp
+private const val BIG_FONT = 1.15f
 
 /** One thing on the shelf: its art, its name and what it does, and a brass price tag at the foot. Tap the card for the slip. */
 @Composable
@@ -206,10 +209,10 @@ private fun GoodsCard(game: GameState, t: Trader, o: Offer, modifier: Modifier, 
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                ItemTile(ItemStack(o.def), "", Modifier.size(ART_W, ART_H))
+                ItemTile(ItemStack(o.def), "", Modifier.size(if (LocalDensity.current.fontScale > BIG_FONT) ART_W_BIG_FONT else ART_W, ART_H))
                 Column(Modifier.weight(1f)) {
-                    Text(o.def.name + if (o.count > 1) " x ${o.count}" else "", style = Type.Label, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(offerLine(o), style = Type.Note.copy(color = Ink.PewterLight), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(o.def.name + if (o.count > 1) " x ${o.count}" else "", style = Type.Label, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(offerLine(o), style = Type.Note.copy(color = Ink.PewterLight), maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
             }
             when (state) {

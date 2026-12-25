@@ -196,7 +196,7 @@ private fun LoadoutColumn(game: GameState, host: TrayHost, cell: Dp, tap: (ItemS
             @Composable fun slot(s: Slot, w: Dp, h: Dp) = SlotTarget(host, "slot:${s.name}", s, s.label(), e[s], w, h, tap, hold, dim = e[s]?.let { !filter.matches(it) } ?: false)
             if (narrow) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { for (s in listOf(Slot.PRIMARY, Slot.HOLSTER)) slot(s, 144.dp, 56.dp) }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (s in listOf(Slot.ARMOR, Slot.HELMET, Slot.RIG, Slot.BACKPACK)) slot(s, 56.dp, 56.dp) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { for (s in listOf(Slot.ARMOR, Slot.HELMET, Slot.RIG, Slot.BACKPACK)) slot(s, 56.dp, 56.dp) }
             } else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { for (s in listOf(Slot.PRIMARY, Slot.HOLSTER)) slot(s, 144.dp, 56.dp) }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -132,7 +132,7 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("What you bring", style = Type.Heading)
                         // The number that matters is said first and large, at the head of the cloth.
-                        Text("${Words.marks(e.valueAtRisk())} at risk", style = Type.Number.copy(fontSize = Type.Number.fontSize * 1.5f, lineHeight = Type.Number.lineHeight * 1.5f))
+                        Text("${Words.marks(e.valueAtRisk())} at risk", style = Type.Number.copy(fontSize = Type.Number.fontSize * (if (narrow) 1.25f else 1.5f), lineHeight = Type.Number.lineHeight * (if (narrow) 1.25f else 1.5f)))
                         val main = e[Slot.PRIMARY]
                         com.blarkov.game.ui.theme.SteelWell(Modifier.size(240.dp, 72.dp)) {
                             if (main != null) ItemTile(main, itemSubtitle(main), Modifier.fillMaxSize())
