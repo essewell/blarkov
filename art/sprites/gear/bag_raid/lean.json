@@ -1,9 +1,9 @@
 {
  "name": "gear/bag_raid/lean",
  "w": 123,
- "h": 111,
+ "h": 100,
  "px": 86.0,
- "py": 53.0,
+ "py": 47.0,
  "ppt": 128,
  "height": 1.45,
  "anchors": {}
