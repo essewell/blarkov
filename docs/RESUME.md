@@ -17,6 +17,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | render | `render` | finished, reviewed and landed | the frame rate on a real phone; low health look, death pool and lamp shadows of people not seen on screen yet |
 | ui | `ui` | finished, reviewed twice and landed (36 findings) | see "loose ends" |
 | loose ends | `core`, `audio`, `ui`, `render` | started 06:00 on 25 December | real raids on the test phone and raids cut off by Android; sound events and `gainDb`; Gravik's portrait and unchecked screen sizes; `tools/capture.sh`, README, credits, release build |
+| in motion | `people` | started 06:22 on 25 December | people and combat judged in the running game, fixed, judged again |
 | then | main checkout | | merge, play on the emulator, judge, fix, repeat; README, credits, PR text |
 
 ## For integration
@@ -28,7 +29,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 - Shots, hurt, barks, bell, sluice and power on have not been played on the test phone; the automatic raid ended after about 21 seconds ("Left early"). Re-render the offline sound scenes after the last level changes.
 - The loot fixes have not been tried on the test phone.
 - Opening the chart in a raid: a stall of about 14 s was seen once and not reproduced. The chart no longer rolls a new forecast; its 2200x1600 picture is still uploaded in one go. Trace it on the Pixel.
-- Screens not checked: HUD scale 1.15, left-handed layout, text size 1.3 beyond the main keys. Splint and Tea have no icon.
+- Screens not checked: HUD scale 1.15, left-handed layout, text size 1.3 beyond the main keys.
 
 ## Closed from the last pause
 

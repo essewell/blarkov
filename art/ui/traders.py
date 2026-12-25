@@ -1,9 +1,12 @@
 """The three traders in their places of work. You know them by shape, hands and tools. No face is ever lit.
 
+The Traders screen covers everything below .59 of the height with plates, so head, hands and bench all sit above that line.
+
     bash art/blender.sh art/ui/traders.py                 all
     bash art/blender.sh art/ui/traders.py mira            one
     $PY art/ui/finish.py traders
 """
+import importlib
 import sys
 from pathlib import Path
 
@@ -20,93 +23,105 @@ def walls(mat, back, half=2.2, top=3.0, front=-4.0):
         model.box((.3, back - front, top), mat, (s * (half + .15), (back + front) / 2, 0), bevel=0)
 
 
-def gun(at, tilt, kind, seed):
-    """A long gun racked on a wall, side on, muzzle to the right. Shapes only: stock, action, barrel."""
-    wood, iron = mats.worn_wood(axis='x', color='rust_light' if seed % 2 else 'plank', wear=.4), mats.gunmetal(wear=.4)
-    stock = [(-.52, -.05), (-.5, .03), (-.3, .025), (-.2, .03), (.22, .03), (.24, .012), (.2, -.012), (-.1, -.02), (-.2, -.035), (-.27, -.07), (-.31, -.06), (-.3, -.03), (-.36, -.045)]
-    parts = [model.slab(stock, wood, -.016, .016, .008, rot=(90, 0, 0))]
-    parts.append(bar((-.18, 0, .034), (.62 if kind else .5, 0, .034), .011, iron))
-    if kind == 1:
-        parts.append(bar((-.05, 0, .012), (.5, 0, .012), .012, iron))
-    else:
-        parts.append(bar((-.12, -.01, .062), (.14, -.01, .062), .013, iron))
-        for x in (-.08, .1):
-            parts.append(ball(.018, iron, (x, -.01, .055)))
-    parts.append(model.box((.2, .03, .045), iron, (-.12, 0, .005), bevel=.006))
-    parts.append(model.tube([(-.2, 0, -.03), (-.17, 0, -.065), (-.12, 0, -.06), (-.1, 0, -.02)], .004, iron, sides=8))
-    model.group(parts, at, (0, tilt, 0))
+def rack_gun(name, at, tilt=62, loaded=True):
+    """One of the game's own guns, hung flat: art/weapons builds it, so the wall and the goods beside it agree. tilt 90 shows its plan."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'weapons'))
+    w = importlib.import_module(name)
+    parts = list(w.build())
+    if loaded:
+        parts.append(model.group(w.mag(), at=(.12, .062, .042)))
+    return model.group(parts, at, (tilt, 0, 0))
 
 
-def wool_cap(at, mat, r=.112, tilt=(0, 0, 0)):
-    x, y, z = at
-    o = [model.lathe([(0, .125), (.045, .121), (.08, .1), (.1, .062), (.107, .03), (.107, .0)], mat, segments=48),
-         model.lathe([(.104, .052), (.116, .05), (.119, .03), (.119, .0), (.116, -.018), (.104, -.02)], mat, segments=48)]
-    model.group(o, at, tilt).scale = (r / .112, r / .112 * 1.12, r / .112)
+def waxed(color='oilskin', k=.62):
+    """Oilskin or hide that keeps its shape: the big soft creases of mats.oilskin make a hat look crumpled this close."""
+    c = shade(PAL[color], k)
+    return mats.custom('waxed', lambda g: Surf(g.mix(shade(c, .72), shade(c, 1.2), g.noise(g.p, 5, 4)), g.noise(g.p, 60, 3) * .0005, .34 + g.noise(g.p, 9, 3) * .14),
+                       grime=.2, wear=.1, edge=.012)
+
+
+def souwester(at, mat, tilt):
+    """Six stitched panels and a stiff brim, short over the eyes and long down the neck. Faces -y."""
+    t = np.linspace(0, 2 * math.pi, 96, endpoint=False)
+    seam = np.abs(np.sin(t * 3)) ** .45                                                   # each panel bellies out between its seams
+    rings = [(a * .104 * (1 - .07 * (1 - seam) * (a > .1)), z) for a, z in ((.02, .122), (.35, .119), (.62, .107), (.84, .08), (.97, .04), (1.0, 0))]
+    long = np.clip(np.sin(t), 0, 1) ** 1.5
+    rings += [(.106 + (.062 + .06 * long) * q, -.034 * q ** 1.3 * (1 + 1.1 * long) - d) for q, d in ((.1, 0), (.5, 0), (1, 0), (1.02, .005), (.9, .007))]
+    v = np.concatenate([np.column_stack([np.cos(t) * r, np.sin(t) * r * 1.1, np.zeros(96) + z]) for r, z in rings])
+    i = np.arange((len(rings) - 1) * 96)
+    j = i // 96 * 96 + (i % 96 + 1) % 96
+    o = [model.mesh(v, [list(q)[::-1] for q in np.stack([i, j, j + 96, i + 96], -1)] + [list(range(96))], mat, smooth=50)]
+    o.append(model.lathe([(.102, .012), (.1085, .012), (.1085, -.002), (.102, -.002)], m('leather'), segments=64))
+    o[-1].scale = (1, 1.1, 1)
+    return model.group(o, at, tilt)
 
 
 def gravik():
-    """Quartermaster. A wide back at a bench, everything racked and counted."""
-    camera((.55, -2.75, 1.72), (-.02, .3, 1.42), 1.72, shift=(0, .07))
-    lime = mats.custom('lime', damp(lambda g: mats.limewash.surf(g, flake=.6)), grime=.6, space='world')
-    walls(lime, 1.3)
-    for j in range(7):                                                                    # board wall behind the rack
-        model.board(4.4, .17, .03, m('darkwood'), 30 + j, (0, 1.27, 1.32 + j * .175), (90, 0, 0))
-    for i in range(5):
-        z = 1.42 + i * .19
-        gun((.42 + .05 * (i % 2), 1.2, z), 0, i % 2, i)
-        for x in (.1, .74):
-            model.box((.03, .09, .02), m('wood'), (x, 1.21, z - .022), bevel=.004)
-    model.box((1.0, .16, .03), m('wood'), (-.78, 1.17, 1.88), bevel=.005)
-    for i in range(9):
-        model.box((.09, .1, .065), m(('oxide', 'bottle', 'cloth')[i % 3]), (-1.18 + (i % 5) * .105, 1.17, 1.91 + (i // 5) * .067), bevel=.004)
-    for x in (-.55, -.42):
-        tin((x, 1.17, 1.91), .045, .12, 'galv')
-    # bench with a rifle in pieces under his hands, and the lamp beyond it
-    for j in range(4):
-        model.board(3.4, .2, .06, m('wood'), 50 + j, (0, .42 + j * .205, .92))
-    model.box((3.4, .05, .2), m('wood'), (0, .32, .74), bevel=.01)
-    hurricane((-.8, .66, .98), 1.0, watts=40, glow=18)
-    model.box((.5, .28, .012), m('cloth'), (.22, .52, .98), -8, bevel=.003)
-    gun((.26, .56, 1.01), 0, 1, 3)
+    """Quartermaster. A wall of a man behind his bench, a gun open under his hands, the rest of the stock hung up behind him."""
+    camera((0, -2.6, 1.98), (.0, .3, 1.32), 1.72, shift=(0, -.163))
+    walls(mats.limewash(space='world', grime=.6), 1.3)
+    for j in range(10):
+        model.board(4.4, .17, .03, m('darkwood'), 30 + j, (0, 1.27, .92 + j * .175), (90, 0, 0))
+    for name, x, z, loaded in (('w_boar', -.58, 1.75, True), ('w_vk74', -.5, 1.52, True), ('w_rook', -.52, 1.29, False)):
+        rack_gun(name, (x, 1.2, z), loaded=loaded)
+        for k in (-.1, .28):
+            bar((x + k, 1.27, z - .045), (x + k, 1.13, z - .035), .009, m('brass'), 10)
+    model.box((1.1, .17, .03), m('wood'), (.86, 1.17, 1.72), bevel=.005)                  # rounds, boxed and counted
+    model.box((1.1, .17, .03), m('wood'), (.86, 1.17, 1.98), bevel=.005)
     for i in range(12):
-        model.cylinder(.008, .058, m('brass'), (.58 + (i % 6) * .025, .8 + (i // 6) * .025, .98), segments=14)
-    tin((.62, .62, .98), .04, .09, 'oxide', False)
+        model.box((.09, .1, .065), m(('oxide', 'bottle', 'cloth')[i % 3]), (.42 + (i % 6) * .105, 1.17, 1.75 + (i // 6) * .067), bevel=.004)
+    for x in (.42, .53, .75):
+        tin((x, 1.17, 2.01), .045, .12, 'galv')
+    # the bench, right across the front
+    for j in range(4):
+        model.board(3.4, .2, .06, m('wood'), 50 + j, (0, .0 + j * .205, .94))
+    model.box((3.4, .05, .24), m('wood'), (0, -.1, .72), bevel=.01)
+    top = 1.0
+    hurricane((.47, .34, top), .95, watts=34, glow=16)
+    model.box((.86, .3, .008), m('cloth'), (-.02, .09, top), -3, bevel=.003)
+    model.group(importlib.import_module('w_kestrel').build(), (-.17, .1, top + .045), (18, 0, -3))
+    for i in range(8):
+        model.cylinder(.009, .062, m('brass'), (.24 + (i % 4) * .028, .34 + (i // 4) * .028, top), segments=14)
+    jaws = [model.box((.16, .12, .05), m('bottle'), (0, 0, 0), bevel=.012), model.box((.05, .07, .09), m('bottle'), (.03, 0, .04), bevel=.01)]     # vice
+    for x, w in ((-.045, .035), (.03, .05)):
+        jaws += [model.box((w, .13, .05), m('bottle'), (x, 0, .12), bevel=.008), model.box((.008, .11, .022), m('steel'), (x + (.02 if x < 0 else -.028), 0, .155), bevel=.002)]
+    jaws += [bar((-.17, 0, .1), (.03, 0, .1), .015, m('steel')), bar((-.16, -.08, .085), (-.16, .08, .115), .006, m('brass'), 10)]
+    model.group(jaws, (-.5, .34, top), 24)
     # the man: shoulders first
-    shirt, hide, wool = mats.canvas(color='wool', grime=.4), mats.leather(wear=.6), mats.wool(color='soot', rib=.012)
-    robe([(-.05, .06, .3, .27, .2, .7), (-.05, .06, .7, .265, .2, .3), (-.05, .06, .95, .27, .205, .2), (-.05, .05, 1.15, .3, .21, .25), (-.05, .05, 1.34, .335, .2, .12),
-          (-.05, .07, 1.47, .30, .165, .05), (-.05, .1, 1.55, .17, .13, 0), (-.05, .12, 1.6, .1, .1, 0)], shirt, 7, 4)
-    robe([(-.05, .07, .3, .295, .22, .3), (-.05, .07, .62, .285, .218, .15), (-.05, .065, .93, .282, .216, .05), (-.05, .065, .965, .286, .22, 0)], hide, 5, 2)        # apron, wrapped right round
-    model.tube([(-.05 + math.cos(a) * .292, .065 + math.sin(a) * .226, .94) for a in np.linspace(0, 6.283, 17)], .013, hide, sides=8, per=2)
-    for s in (-1, 1):                                                                    # straps cross between the shoulder blades
-        model.loft([(-.05 + s * .19, -.125, .95), (-.05 + s * .1, -.155, 1.15), (-.05 - s * .06, -.145, 1.33), (-.05 - s * .15, -.075, 1.47), (-.05 - s * .17, .06, 1.535)],
-                   [(.007, .034)] * 5, hide, sides=10)
-    model.box((.045, .02, .045), m('brass'), (-.05, -.172, 1.21), 0, bevel=.006)
-    model.loft([(-.05, -.18, .93), (-.03, -.2, .86), (-.02, -.2, .76)], [(.007, .03)] * 3, hide, sides=10)
-    neck = mats.skin(grime=.4)
-    model.loft([(-.05, .1, 1.54), (-.045, .13, 1.63), (-.04, .165, 1.7)], [.078, .07, .072], neck, sides=24)
-    ball(.1, neck, (-.035, .19, 1.75), 1.22)
-    robe([(-.05, .105, 1.5, .14, .13, .5), (-.05, .115, 1.57, .125, .12, .5), (-.05, .12, 1.61, .098, .1, .1)], wool, 6, 8)                                         # muffler
-    beard = mats.wool(color='soot', rib=.01)
-    ob = ball(.082, beard, (-.03, .245, 1.68), 1.0)
-    model.wrinkle(ob, .02, 30, 2)
+    shirt, hide, skin = mats.canvas(color='wool', grime=.4), waxed('leather', .8), mats.skin(grime=.45)
+    robe([(0, .72, .7, .3, .2, .2), (0, .71, 1.0, .31, .205, .2), (0, .69, 1.18, .335, .21, .2), (0, .67, 1.33, .355, .2, .1),
+          (0, .65, 1.43, .31, .17, .05), (0, .62, 1.5, .18, .14, 0), (0, .6, 1.55, .1, .1, 0)], shirt, 7, 4)
+    robe([(0, .695, .7, .27, .222, .2), (0, .68, 1.0, .262, .224, .12), (0, .665, 1.2, .235, .222, .05), (0, .655, 1.3, .19, .205, 0)], hide, 5, 2)             # apron
     for s in (-1, 1):
-        ball(.022, neck, (-.035 + s * .1, .19, 1.755), 1.5, 16)
-    ball(.099, mats.wool(color='soot', rib=.01), (-.036, .172, 1.735), 1.0)                                       # cropped hair below the cap
-    wool_cap((-.035, .19, 1.785), wool, .113, (-20, 0, 0))
-    for s, el, wr in ((1, (.36, .2, 1.13), (.26, .47, 1.07)), (-1, (-.47, .2, 1.14), (-.12, .46, 1.07))):
-        a = (-.05 + s * .235, .06, 1.43)
-        sleeve([a, (-.05 + s * .345, .08, 1.29), el], [.1, .1, .088], shirt, 3 + s, .1)
-        model.lathe([(.075, -.03), (.093, -.026), (.095, .02), (.075, .026)], shirt, el, (30, s * 50, 0), segments=32)                                             # rolled cuff
-        mid = tuple((p + q) / 2 for p, q in zip(el, wr))
-        model.loft([el, mid, wr], [.062, .058, .04], neck, sides=24)
-        hand(wr, (-s * .5, .7, -.35), (0, .3, 1), neck, s, .75, 1.18)
-    light('AREA', (1.9, -1.4, 2.6), 24, hexc('#9DB2BA'), 1.2, (0, .2, 1.4))
-    light('AREA', (1.2, 1.0, 2.7), 26, hexc('#9DB2BA'), .5, (0, .1, 1.5))
+        model.loft([(s * .15, .475, 1.27), (s * .17, .49, 1.36), (s * .19, .56, 1.455), (s * .2, .66, 1.49)], [(.012, .02)] * 4, hide, sides=12)
+        model.cylinder(.014, .008, m('brass'), (s * .152, .462, 1.285), (90, 0, 0), segments=20, bevel=.002)
+    robe([(0, .56, 1.38, .15, .135, .6), (0, .555, 1.45, .15, .135, .5), (0, .55, 1.51, .125, .12, .4), (0, .55, 1.55, .1, .1, .1)], m('red'), 6, 8)                 # muffler
+    ball(.098, m('dark'), (0, .5, 1.6), 1.2)
+    beard = model.loft([(0, .46, 1.56), (0, .435, 1.52), (0, .415, 1.475), (0, .41, 1.42)], [(.06, .088), (.062, .092), (.045, .072), (.012, .028)],
+                       mats.wool(color='soot', rib=.012), sides=36)
+    model.wrinkle(beard, .016, 26, 2)
+    cap, felt = (0, .51, 1.685), mats.wool(color='wool', rib=0)
+    model.group([model.lathe([(0, .098), (.075, .1), (.122, .092), (.136, .076), (.13, .058), (.112, .036), (.108, .03)], felt, segments=64),
+                 model.lathe([(.104, .044), (.111, .042), (.113, .004), (.106, 0)], hide, segments=64),
+                 model.slab([(math.sin(a) * .108, -math.cos(a) * .108) for a in np.linspace(1.15, -1.15, 24)]
+                            + [(math.sin(a) * .15, -.03 - math.cos(a) * .15) for a in np.linspace(-1.05, 1.05, 24)], hide, 0, .006, .002, rot=(16, 0, 0))],
+                cap, (7, -4, 0))
+    model.lathe([(.026, 0), (.03, 0), (.026, .045), (.02, .045), (.02, .035), (0, .034)], m('brass'), (.04, .4, 1.61), (82, 0, 0), segments=32)                    # his loupe: the one glint in the face
+    ball(.018, m('bottleglass'), (.04, .362, 1.605), .5)
+    for s, el, wr in ((1, (.44, .5, 1.13), (.2, .23, 1.1)), (-1, (-.43, .5, 1.13), (-.2, .22, 1.1))):
+        sleeve([(s * .27, .66, 1.42), (s * .385, .62, 1.29), el], [.108, .108, .092], shirt, 3 + s, .1)
+        model.lathe([(.075, -.03), (.096, -.026), (.098, .02), (.075, .026)], shirt, el, (-35, s * 40, 0), segments=32)                                             # rolled cuff
+        mid = tuple((p + q) / 2 + d for p, q, d in zip(el, wr, (0, 0, .012)))
+        model.loft([el, mid, wr], [.066, .06, .042], skin, sides=24)
+        hand(wr, (-s * .75, -.55, -.22), (0, -.35, 1), skin, -s, .55, 1.15)
+    bar((-.07, .1, 1.1), (-.13, .3, 1.22), .007, m('steel'), 10)                          # the driver in his hand
+    light('AREA', (-1.7, -1.4, 2.7), 30, hexc('#9DB2BA'), 1.2, (-.35, 1.0, 1.6))
+    light('AREA', (-.95, 1.0, 2.6), 26, hexc('#9DB2BA'), .4, (0, .6, 1.5))
 
 
 def mira():
     """The medic. Head down over the basin, sleeves up, everything boiled and lined up. Her hat hides her."""
-    camera((-.35, -2.35, 1.66), (.0, .3, 1.36), 1.4, shift=(0, .13))
+    camera((-.35, -2.35, 1.66), (.0, .3, 1.36), 1.52, shift=(0, -.21))
     tile = mats.custom('tiles', lambda g: _tiles(g), grime=.5, wear=.1, space='object')
     walls(mats.limewash(space='world', grime=.6), 1.2)
     panel(4.4, 1.62, .03, tile, (0, 1.2, 0))
@@ -126,7 +141,7 @@ def mira():
             else:
                 bottle((x, 1.1, z + .025), rng.uniform(.024, .034), rng.uniform(.13, .21))
                 x += .078
-    cloth, coat = m('linen'), mats.oilskin(color='wet_oilskin', wet=.1)
+    cloth, coat = m('linen'), waxed()
     model.box((2.6, .72, .05), m('wood'), (0, .4, .92), bevel=.01)                       # table with a cloth on it
     model.drape((1.5, .78), lambda x, y: x * 0, cloth, .01, 4, at=(0, .36, .975), rot=0, seed=6)
     cream = mats.enamel(color=shade(PAL['chalk'], .8), wear=.3, edge=.008)
@@ -153,7 +168,7 @@ def mira():
     robe([(0, .6, 1.4, .105, .11, .4), (0, .58, 1.46, .1, .105, .3), (0, .56, 1.5, .085, .09, 0)], m('cloth'), 5, 2)                                                      # scarf
     skin = mats.skin(grime=.25)
     ball(.088, m('dark'), (0, .53, 1.535), 1.2)
-    brim_hat((0, .53, 1.565), coat, .108, .072, (-30, 4, 176), .05, .07, .115)
+    souwester((0, .53, 1.575), coat, (30, -4, 0))
     for s, el, wr in ((1, (.27, .52, 1.09), (.12, .27, 1.105)), (-1, (-.26, .5, 1.1), (.0, .26, 1.115))):
         sleeve([(s * .185, .66, 1.32), (s * .25, .62, 1.2), el], [.078, .07, .062], mats.canvas(color='wool'), 5 + s, .1)
         model.lathe([(.05, -.02), (.066, -.018), (.068, .02), (.05, .024)], mats.canvas(color='wool'), el, (-40, s * 40, 0), segments=28)
@@ -176,7 +191,7 @@ def _tiles(g):
 
 def broker():
     """Behind the counter of the toll office. A hat, a pair of gloves, a ledger, and a wall of other people's keys."""
-    camera((.1, -2.6, 1.6), (.02, .3, 1.38), 1.45, shift=(0, .13))
+    camera((.1, -2.6, 1.6), (.02, .3, 1.38), 1.6, shift=(0, -.22))
     walls(mats.planks(board=.14, axis='y', space='object', color='darkwood', grime=.5), 1.25)
     drawers(3.2, 2.32, .2, (0, 1.16, .5), 14, 11, 'darkwood', 'wood')                      # pigeonholes with labels
     rng = np.random.default_rng(6)
@@ -234,9 +249,9 @@ def broker():
     sleeve([(.225, .6, 1.38), (.33, .5, 1.21), (.35, .34, 1.09), (.27, .22, 1.085)], [.088, .078, .068, .052], coat, 6)
     hand((.262, .21, 1.09), (-.5, -.62, -.1), (.25, -.1, 1), glove, 1, .7, 1.02)
     bar((.155, .085, 1.045), (.245, .15, 1.21), .0045, m('dark'), 10)                    # pen
-    light('AREA', (-1.7, -1.5, 2.6), 14, hexc('#9DB2BA'), 1.2, (0, .4, 1.3))
-    light('AREA', (1.15, .8, 2.45), 30, hexc('#9DB2BA'), .4, (.05, .5, 1.55))
-    light('AREA', (-.9, .95, 2.6), 12, hexc('#9DB2BA'), .4, (0, .55, 1.55))
+    light('AREA', (-1.7, -1.5, 2.6), 20, hexc('#9DB2BA'), 1.2, (0, .4, 1.3))
+    light('AREA', (1.15, .8, 2.45), 62, hexc('#9DB2BA'), .4, (.05, .5, 1.55))
+    light('AREA', (-.9, .95, 2.6), 34, hexc('#9DB2BA'), .4, (0, .55, 1.55))
 
 
 WHO = {'gravik': gravik, 'mira': mira, 'broker': broker}

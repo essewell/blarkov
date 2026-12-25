@@ -71,10 +71,10 @@ def steel():
 
 def brass():
     h, w = 256, 512
-    k = 1 + band(h, w, 40, 2, 18) * .05 + band(h, w, 90, 30) * .015
-    a = rgb('#B0924F') * k[..., None] + lines(h, w, 50, 110, (3, 12))[..., None] * 26
-    dull = np.clip(band(h, w, 60, 8) - 1.6, 0, 1)[..., None] * .4
-    return a * (1 - dull) + rgb('#6F6239') * dull
+    k = 1 + band(h, w, 9, 1, 40) * .024 + band(h, w, 240, 70) * .012                # a fine brushed line: a coarse one, or a dark fleck, reads as pine
+    a = rgb('#AE8F4B') * k[..., None] + lines(h, w, 50, 90, (3, 12))[..., None] * 14
+    dull = np.clip(band(h, w, 200, 50) * .5, 0, 1)[..., None] * .16
+    return a * (1 - dull) + rgb('#6F6A45') * dull
 
 
 def timber():
@@ -86,9 +86,16 @@ def timber():
         drift = band(bh * 2, w, 1400, 200, 2.5)[:bh] * .05
         ring = np.sin((y * rng.uniform(5, 8) + drift * 9 + rng.uniform(0, 6)) * 6.28)
         fine = band(bh * 2, w, 60, 2, 34)[:bh]
-        k = rng.uniform(.88, 1.08) * (1 + ring * .035 + fine * .085 - np.clip(fine - 1.5, 0, 2) * .16)
+        k = (rng.uniform(.88, 1.08) - .98) * 1.7 + .98                              # no two boards from the same tree
+        k = k * (1 + ring * .05 + fine * .085 - np.clip(fine - 1.5, 0, 2) * .16)
         e = np.minimum(y * bh, (1 - y) * bh)
         k = k * np.clip(.25 + e / 3.0, 0, 1) + np.exp(-((y * bh - 3.5) / 1.4) ** 2) * .16
+        x, end = np.arange(w)[None], (190, 700, 420, 930)[i]                          # where this board butts the next, a nail either side
+        k = k * np.clip(.2 + np.abs(x - end) / 3.0, 0, 1) + np.exp(-((x - end - 3.5) / 1.4) ** 2) * .12
+        for nx in (end - 26, end + 26):
+            for ny in (34, bh - 34):
+                d = np.hypot(x - nx, y * bh - ny)
+                k = k * (1 - .75 * np.clip(6.5 - d, 0, 1)) + np.exp(-(((x - nx + 2) ** 2 + (y * bh - ny + 2) ** 2) / 5)) * .3 - np.exp(-((x - nx - 7) / 16) ** 2 - ((y * bh - ny) / 5) ** 2) * .1
         a[i * bh:(i + 1) * bh] = rgb('#453A2E') * k[..., None]
     return a
 

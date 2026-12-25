@@ -134,7 +134,7 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
                         // The number that matters is said first and large, at the head of the cloth.
                         Text("${Words.marks(e.valueAtRisk())} at risk", style = Type.Number.copy(fontSize = Type.Number.fontSize * (if (narrow) 1.25f else 1.5f), lineHeight = Type.Number.lineHeight * (if (narrow) 1.25f else 1.5f)))
                         val main = e[Slot.PRIMARY]
-                        com.blarkov.game.ui.theme.SteelWell(Modifier.size(240.dp, 72.dp)) {
+                        com.blarkov.game.ui.theme.SteelWell(Modifier.size(284.dp, 72.dp)) {
                             if (main != null) ItemTile(main, itemSubtitle(main), Modifier.fillMaxSize())
                             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("No main weapon", style = Type.Note.copy(color = Ink.PewterLight)) }
                         }
@@ -148,7 +148,7 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
                             }
                         }
                         Text(DeployInfo.loadText(kg), style = Type.Body)
-                        if (narrow) Text(DeployInfo.lockboxLine(p), style = Type.Note.copy(color = Ink.PewterLight))
+                        Text(DeployInfo.lockboxLine(p), style = Type.Note.copy(color = Ink.PewterLight))
                     }
                 }
                 // ── The tide table ────────────────────────────────────────
@@ -162,7 +162,6 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
                     }
                 }
                 if (!narrow) Column(Modifier.weight(1f).fillMaxHeight().arrives(2), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(DeployInfo.lockboxLine(p), style = Type.Body.copy(shadow = Shadow(Color.Black, Offset(0f, 2f), 6f)))
                     meal()
                     // A second slip on the free timber, so neither has to scroll for the other.
                     PaperPlate(Modifier.fillMaxWidth().weight(1f, fill = false), turn = -0.4f, contentPadding = PaddingValues(14.dp)) { Column(Modifier.verticalScroll(rememberScrollState())) { tasks() } }
