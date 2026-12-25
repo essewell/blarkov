@@ -17,7 +17,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | render | `render` | finished, reviewed and landed | the frame rate on a real phone; low health look, death pool and lamp shadows of people not seen on screen yet |
 | ui | `ui` | finished, reviewed twice and landed (36 findings) | see "loose ends" |
 | loose ends | `core`, `audio`, `ui`, `render` | finished and landed: raids, screens, sound events (366 of 377 staged events sound, 11 are silent by design), README, credits, release build | the 17 pictures of `tools/capture.sh` were never all taken |
-| between raids | `ui` | second round played by hand on the phone and fixed: sell warnings at both places, a next-step line at the cottage (Hints setting hides it), overload wording from core, large-text fits | not played: raid HUD at 1.15 / left-handed (raid screens are not `ui`), a drag from worn gear onto a cell that fits, killing the app mid-sell |
+| between raids | `ui` | second round played by hand on the phone and fixed: sell warnings at both places, a next-step line at the cottage (Hints setting hides it), overload wording from core, large-text fits | not played: the raid HUD at 1.15 and left-handed (raid screens are not `ui`) |
 | whole review | `render` | finished and landed (012e95f2): 35 findings, nearly all true and fixed | Android parts not yet tried on a phone, see the next row |
 | interruptions and loot | `core` | started 11:57 on 25 December | sound loss, shade, chart, screen off, second raid, release build on the test phone; loot value back into its band |
 | in motion | `people` | two reviews, all fixes landed (25 December, 11:00) | see "runner look" |
