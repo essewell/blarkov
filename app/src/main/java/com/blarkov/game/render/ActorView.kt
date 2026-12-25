@@ -51,6 +51,8 @@ class ActorView(val actor: Actor) {
     /** World position of the muzzle and the ejection port, from the last frame drawn. */
     var muzzleX = actor.x; var muzzleY = actor.y
     var ejectX = actor.x; var ejectY = actor.y
+    /** Where a lantern on the body hangs, from the last frame drawn; the person's own place when there is none. */
+    var lampX = actor.x; var lampY = actor.y
     /** From the person to the muzzle. */
     var muzzleDist = Tuning.MUZZLE_OFFSET
 
@@ -74,6 +76,8 @@ class ActorView(val actor: Actor) {
     private var raiseLeft = 0f
     private var burdenIn = 0f
     private val input = PoseInput()
+    /** The gun in hand is a pistol: it is holstered, not slung, when the hands are busy. */
+    val pistol get() = input.pistol
 
     /** Before each simulation step. */
     fun remember() { lastX = actor.x; lastY = actor.y; lastAim = actor.aim }

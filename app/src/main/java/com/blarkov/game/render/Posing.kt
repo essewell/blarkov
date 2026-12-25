@@ -42,6 +42,9 @@ object Pose {
     /** Poses with nothing in the hands: no gun is drawn. */
     fun handsFree(p: String) = p == HEAL || p == LOOT || p == EMPTY || p == EMPTY_SPRINT || p == SURRENDER || p == BELL
 
+    /** Poses in which the person is bent forward: the torso, head, vest and pack are drawn in their `lean` view. Sprinting is not one: it uses `up`. */
+    fun leans(p: String) = p == BREATHLESS || p == HEAL || p == LOOT
+
     /** Poses that breathe slowly on their own and speed up when tired. */
     fun breathes(p: String) = p == READY || p == PISTOL_READY || p == EMPTY || p == SURRENDER
 
