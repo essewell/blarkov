@@ -114,8 +114,10 @@ object Burden {
     /** 0 fresh, 1 gasping. */
     fun tired(stamina: Float, max: Float, breathless: Boolean): Float = if (breathless) 1f else (1f - stamina / max).coerceIn(0f, 1f).let { it * it }
 
-    /** The weapon's own settle time: heavy guns swing slowly. */
-    fun gunStiffness(weight: Float) = 560f / (1f + 0.16f * weight)
+    /** The weapon's own settle time: heavy guns swing slowly; an automatic one is pulled back in time for the next round, so each shot of a burst shows. */
+    fun gunStiffness(weight: Float, automatic: Boolean = false) = (if (automatic) AUTO_STIFFNESS else 560f) / (1f + 0.16f * weight)
+
+    private const val AUTO_STIFFNESS = 1200f
 }
 
 /**

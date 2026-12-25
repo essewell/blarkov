@@ -21,7 +21,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | whole review | `render` | finished and landed (012e95f2): 35 findings, nearly all true and fixed | Android parts not yet tried on a phone, see the next row |
 | interruptions and loot | `core` | started 11:57 on 25 December | sound loss, shade, chart, screen off, second raid, release build on the test phone; loot value back into its band |
 | in motion | `people` | two reviews, all fixes landed (25 December, 11:00) | see "runner look" |
-| runner look | `people` | Runners have their own art and people show that they noticed you, landed (c025ecc8) | judged in motion (10 findings: friendly fire, flankers walking into the player, rain glitter, flash off the gun); being fixed |
+| runner look | `people` | finished and landed (3132883f): Runner art, people show that they noticed you, all ten findings of the motion review | six of the ten fixes are checked by tests only; look at them in the joined build, see "For integration" |
 | place | `building` | first review's fixes landed (5a0dd1e0) | second review running, then its fixes. Left out of the first: road and rails beyond the map edge, door notches in roofs, lighter container lids |
 | then | main checkout | | merge, play on the emulator, judge, fix, repeat; README, credits, PR text |
 
@@ -36,7 +36,9 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
   - later, on the Pixel: the sprite pictures take about 220 MB of graphics memory; packing them as ASTC would make that about 55. Pace frames with Choreographer if a trace shows it is needed. The raid asks for 60 Hz; 120 is not offered.
 - Music levels come from `play_db` in cues.json; `gainDb` only records what the build did (docs/SOUND.md).
 - Sounds took 2 to 3 minutes to load on the busy test phone. Listen to the first seconds of a raid on the Pixel.
-- Survival was measured before the second combat round (50 / 57 / 75%, first raid 70%); measure again when the runner look is in.
+- Survival with the runner look in, 100 raids a kit: 52 / 55 / 66% (was 48 / 60 / 75% over 300). The best kit may have become harder, because enemies hardly shoot each other any more (3% of hits, was 15%). Measure again with `-Pblarkov.balance.raids=300` once the loot values have landed, before tuning.
+- Not yet seen in the running game, tests only: enemies holding fire behind a friend, flankers stopping near the player, a man in a doorway opening the roof, the beat of automatic fire, the new blood, two men no longer overlapping. The lineup scene hides Waders and Keepers behind the wrecked tram (`LINEUP_X/Y` in `DebugScene.kt`).
+- `CoursesTest.anAutomaticRaidIsAWholeRaid` accepts a run through as well as a survived raid, since the autopilot now leaves by the checkpoint in that seed.
 - Real raids: 13 courses (`bash tools/play.sh all`, see ARCHITECTURE "Whole raids") play from start to end on the test phone and in `CoursesTest`. They are played by the autopilot at 10 times speed; nobody has played a whole raid by hand on a real phone.
 - If the raid thread meets 30 broken frames in a row, the raid ends, the kit comes back and the title says so (`MainActivity.raidBroke`).
 - From the whole review: a killed Wader who had given up costs Mira's hand-ins and order until the next raid is over; exits that open by chance read "not known" in a raid until level 2 of the radio or until the player is near them; losing window focus (notification shade, split screen) pauses the raid.

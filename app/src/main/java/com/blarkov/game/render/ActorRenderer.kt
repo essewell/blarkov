@@ -230,7 +230,7 @@ class ActorRenderer(private val atlas: Atlas) {
             // The spare magazine is in the left hand from the moment it leaves the gun.
             if (emptied && anchors.hasMag && g[2] != null) layer(b, g[2], x, y, c0, s0, anchors.mag, h + 0.04f)
         }
-        crossfade(b, cur.hands, before?.hands, v, t, x, y, c0, s0, h + 0.05f, squash, anchors, swap = true)
+        crossfade(b, cur.hands, before?.hands, v, t, x, y, c0, s0, h + 0.05f, squash, anchors, swapHands = true)
 
         // Head: tilted into the aim in the rigid art; the older art draws it with each pose.
         val hat = a.equipment[Slot.HELMET]
@@ -259,9 +259,11 @@ class ActorRenderer(private val atlas: Atlas) {
      * The arms (or hands) of the pose being left, then those of the pose entered over them, so nothing pops. [mixed] is where the gun is held now: each picture is moved by the difference between that grip and its own, so arms and hands stay on the gun while the poses blend.
      * [swap] draws one pose and then the other, both whole: a hand is not blended, or a loose white hand floats beside the barrel.
      */
-    private fun crossfade(b: SpriteBatch, now: Anim?, then: Anim?, v: ActorView, t: Float, x: Float, y: Float, c: Float, s: Float, h: Float, squash: Float, mixed: Anchors? = null, swap: Boolean = false) {
+    private fun crossfade(b: SpriteBatch, now: Anim?, then: Anim?, v: ActorView, t: Float, x: Float, y: Float, c: Float, s: Float, h: Float, squash: Float, mixed: Anchors? = null, swapHands: Boolean = false) {
         val keep = b.opacity
         val blending = then != null && t < 1f
+        // Two pictures moved to one grip but far apart in their own show their shoulder pads twice: past that they are swapped, like hands.
+        val swap = swapHands || (blending && mixed != null && gripsApart(old, cur) > SWAP_GRIPS_APART)
         val thenFirst = blending && (!swap || t < 0.5f)
         if (thenFirst) {
             val dx = shift(mixed, old, c, s, 0); val dy = shift(mixed, old, c, s, 1)
@@ -274,6 +276,9 @@ class ActorRenderer(private val atlas: Atlas) {
             b.opacity = keep
         }
     }
+
+    private fun gripsApart(a: Anchors, b: Anchors): Float =
+        if (!a.hasGrip || !b.hasGrip) 0f else hypotF(a.grip[0] - b.grip[0], a.grip[1] - b.grip[1])
 
     /** One component of the world offset that puts a picture whose own grip is [own] onto the grip [mixed]; none when either has no grip. */
     private fun shift(mixed: Anchors?, own: Anchors?, c: Float, s: Float, axis: Int): Float {
@@ -295,6 +300,8 @@ class ActorRenderer(private val atlas: Atlas) {
         val WORN = arrayOf(Slot.BACKPACK, Slot.ARMOR, Slot.RIG)
         val BACK_TO_FRONT = WORN
         const val DEG = 0.017453292f
+        /** Tiles between the grips of two poses beyond which their arms are not blended. */
+        const val SWAP_GRIPS_APART = 0.12f
         const val CROUCH_HEIGHT = 0.62f
         const val TORSO_HEIGHT = 1.4f
         const val DEATH_FPS = 30f
