@@ -227,5 +227,5 @@ How a Harrier shot is built: a mechanism layer (hammer, bolt carrier as a stiff-
 ## What is not verified
 
 - Nobody has heard any of it. Measurements: crack attack under 1 ms on all Harrier versions, near/far/indoor spectra as designed (highs die first, far loses its top octaves), variations differ (wave difference 0.7, spectral 2.9 dB), concrete and the other surfaces each have their own spectrum and decay, and the wind bed loops without a seam (jump 0.6 times typical, head to tail within 0.2 dB). Whether it sounds good needs ears; guns in particular may need their blast and tail balance trimmed by ear.
-- Engine integration is not written. The numbers above (ref_m, selection table, ducking) are proposals, not tested in game.
+- The engine is written (`docs/SOUND_ENGINE.md`) and tested on the JVM, not on a phone. The numbers above (ref_m, selection table, ducking) are implemented as proposed but not yet heard in game.
 - Most of the cue list below is planned, not built. The Built column says which.
