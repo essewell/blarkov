@@ -90,8 +90,14 @@ class AudioEngine private constructor(context: Context) : AudioOut {
     override fun muffle(cutoffHz: Float, holdSec: Float, releaseSec: Float) = mixer.muffle(cutoffHz, holdSec, releaseSec)
     override fun ring(level: Float, decaySec: Float) = mixer.ring(level, decaySec)
     override fun reverb(preset: ReverbPreset, fadeSec: Float) = mixer.reverb(preset, fadeSec)
-    override fun playMusic(cue: CueDef, loop: Boolean, fadeSec: Float) { if (foreground) music.play(cue, loop, fadeSec) }
-    override fun stopMusic(fadeSec: Float) = music.stop(fadeSec)
+    /** The looping track that should be playing: going to the background stops the streamer, coming back starts this again. */
+    @Volatile private var resumeMusic: CueDef? = null
+
+    override fun playMusic(cue: CueDef, loop: Boolean, fadeSec: Float) {
+        resumeMusic = if (loop) cue else null
+        if (foreground) music.play(cue, loop, fadeSec)
+    }
+    override fun stopMusic(fadeSec: Float) { resumeMusic = null; music.stop(fadeSec) }
 
     /** Called every frame by whoever draws, so the sample bank can age its cache. */
     fun tick() = bank.tick()
@@ -101,7 +107,7 @@ class AudioEngine private constructor(context: Context) : AudioOut {
     fun setForeground(on: Boolean) {
         if (foreground == on) return
         foreground = on
-        if (on) { requestFocus(); registerNoisy() } else { mixer.stopAll(0.05f); music.stop(0.05f); abandonFocus(); unregisterNoisy() }
+        if (on) { requestFocus(); registerNoisy(); resumeMusic?.let { music.play(it, true, MUSIC_RESUME_FADE_SEC) } } else { mixer.stopAll(0.05f); music.stop(0.05f); abandonFocus(); unregisterNoisy() }
         lock.withLock { wake.signalAll() }
     }
 
@@ -190,6 +196,7 @@ class AudioEngine private constructor(context: Context) : AudioOut {
     companion object {
         private const val TAG = "AudioEngine"
         const val MASTER = 0.85f
+        private const val MUSIC_RESUME_FADE_SEC = 1.5f
         @Volatile private var instance: AudioEngine? = null
 
         fun get(context: Context): AudioEngine = instance ?: synchronized(this) { instance ?: AudioEngine(context).also { instance = it } }

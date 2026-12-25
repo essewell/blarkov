@@ -2,7 +2,9 @@ package com.blarkov.game.ui
 
 import android.content.SharedPreferences
 import androidx.compose.runtime.snapshots.Snapshot
+import com.blarkov.game.core.Forecast
 import com.blarkov.game.core.GameMap
+import com.blarkov.game.core.Mood
 import com.blarkov.game.core.Profile
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
@@ -31,5 +33,22 @@ class GameStateTest {
         g.changed()
         assertEquals(1, g.rev)
         assertTrue(p === g.profile)
+    }
+
+    @Test fun hintsSwitchReachesTheProfile() {
+        val g = game()
+        assertTrue(g.profile.hints)
+        g.setHints(false)
+        assertEquals(false, g.profile.hints)
+    }
+
+    @Test fun theChartInARaidRollsNothingNew() {
+        val g = game()
+        g.profile.forecast = null
+        g.raidStarted(Forecast(1, Mood.EBB_RAIN, emptySet(), false, 0))
+        exitMarks(g)
+        assertEquals("opening the chart must not put a new forecast into the profile", null, g.profile.forecast)
+        g.raidEnded()
+        assertEquals(null, g.raidForecast)
     }
 }

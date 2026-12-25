@@ -91,7 +91,8 @@ data class ExitMark(val id: String, val name: String, val state: State, val note
 
 fun exitMarks(game: GameState): List<ExitMark> {
     val p = game.profile
-    val radio = p.hideout.radio(p.nextForecast(game.map))
+    // In a raid the radio's word is about that raid; asking for a new forecast there would roll one nobody will use.
+    val radio = p.hideout.radio(game.raidForecast ?: p.nextForecast(game.map))
     return game.map.extracts.map { e ->
         when (e.kind) {
             ExtractKind.ALWAYS -> ExitMark(e.id, e.name, ExitMark.State.OPEN, null)

@@ -93,10 +93,10 @@ fun ResultScreen(data: ResultData, mood: Mood, firstLoss: Boolean, onDone: () ->
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (lost) 0.62f else 0.42f)))
 
         SafeFrame {
-            // The foot is the key's: both sides end above it, so no row is ever under it.
-            Row(Modifier.fillMaxSize().padding(bottom = FOOT_KEY_H), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // The key is at the lower right: the steel ends above it, the paper on the left has the whole height.
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PaperSide(data, taskLines.size, beat, firstLoss, Modifier.width(380.dp).fillMaxHeight())
-                SteelSide(data, beat, Modifier.weight(1f).fillMaxHeight())
+                SteelSide(data, beat, Modifier.weight(1f).fillMaxHeight().padding(bottom = FOOT_KEY_H))
             }
             if (finished) Box(Modifier.align(Alignment.BottomEnd)) {
                 EnamelButton("Back to the cottage", onDone, Modifier.size(208.dp, 56.dp), primary = true)

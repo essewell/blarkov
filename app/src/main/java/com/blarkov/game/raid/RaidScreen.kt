@@ -2,6 +2,7 @@ package com.blarkov.game.raid
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -62,7 +63,10 @@ private const val LOAD_GAUGE_TO = 0.92f
 @Composable
 private fun LoadingCard(mood: Mood, modifier: Modifier) {
     val reduce = rememberReduceMotion()
-    val rise by animateFloatAsState(LOAD_GAUGE_TO, tween(if (reduce) 0 else LOAD_GAUGE_MS, easing = FastOutSlowInEasing), label = "rise")
+    // A state that starts at its target does not animate, so the gauge starts at 0 and is sent up once.
+    var goal by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) { goal = LOAD_GAUGE_TO }
+    val rise by animateFloatAsState(goal, tween(if (reduce) 0 else LOAD_GAUGE_MS, easing = FastOutSlowInEasing), label = "rise")
     Box(modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }) {
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(mood.title, style = Type.Heading)

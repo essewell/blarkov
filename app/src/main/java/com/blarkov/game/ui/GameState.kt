@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.blarkov.game.core.Forecast
 import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Mood
 import com.blarkov.game.core.Profile
@@ -63,12 +64,21 @@ class GameState(
     /** What the window shows now. */
     fun windowMood(): Mood = if (profile.hideout.level(com.blarkov.game.core.Station.RADIO) >= 1) profile.nextForecast(map).mood else lastMood
 
-    fun raidStarted(mood: Mood) {
+    /** What the radio said of the raid that is on. The chart in a raid reads it, so that opening it rolls nothing and leaves the profile alone. */
+    var raidForecast: Forecast? = null
+        private set
+
+    fun raidStarted(forecast: Forecast) {
+        val mood = forecast.mood
+        raidForecast = forecast
         lastMood = mood
         if (persist) prefs.edit().putString(KEY_MOOD, mood.id).putBoolean(KEY_CUT_SHORT, true).apply()
     }
 
-    fun raidEnded() { if (persist) prefs.edit().putBoolean(KEY_CUT_SHORT, false).apply() }
+    fun raidEnded() {
+        raidForecast = null
+        if (persist) prefs.edit().putBoolean(KEY_CUT_SHORT, false).apply()
+    }
 
     fun cutShortSeen() {
         cutShort = false

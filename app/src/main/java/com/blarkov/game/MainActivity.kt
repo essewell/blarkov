@@ -9,7 +9,6 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -67,8 +66,6 @@ class MainActivity : ComponentActivity() {
     /** False for debug launches: they run on a throwaway profile and never touch the real save. */
     private var persist = true
     private var debugScene: DebugScene? = null
-    /** Counts returns from the background; the menu music is started again on each. */
-    private var resumed by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,10 +89,10 @@ class MainActivity : ComponentActivity() {
             val audio = remember { AudioEngine.get(applicationContext) }
             val ui = remember { UiSounds(audio, audio.cues) }
             val shown = screen
-            // The title theme on the title, the hideout theme everywhere else in the menus. Coming back from the background the
-            // engine has stopped the track, so a new `resumed` count starts it again.
+            // The title theme on the title, the hideout theme everywhere else in the menus. (The engine starts the track again
+            // when the app comes back from the background.)
             val track = if (shown is Screen.Menu) (if (router.base == Dest.Title) "music.title" else "music.hideout") else null
-            LaunchedEffect(track, resumed) {
+            LaunchedEffect(track) {
                 track?.let { name -> audio.cues.find(name)?.let { audio.playMusic(it, true, 1.5f) } }
             }
             // The settings screen is the one place these are set; the audio engine and the renderer keep their own copies.
@@ -118,11 +115,6 @@ class MainActivity : ComponentActivity() {
               }
             }
         }
-    }
-
-    override fun onRestart() {
-        super.onRestart()
-        resumed++
     }
 
     private fun prefs() = getSharedPreferences("blarkov", MODE_PRIVATE)
@@ -175,6 +167,7 @@ class MainActivity : ComponentActivity() {
             player, 54_000, taskChanges = tasks, exitName = "Storm Drain",
             killer = if (status == RaidStatus.KIA) KillerInfo("Boar", "harrier", 14.2f, 0f, "Head") else null,
             timedOut = status == RaidStatus.MIA,
+            gearReturned = kind in setOf("lost", "left"),
         )
         val home = ResultText.home(player.equipment)
         val lost = if (status == RaidStatus.KIA || status == RaidStatus.MIA) ResultText.items(lostStacks) else emptyList()
@@ -211,7 +204,7 @@ class MainActivity : ComponentActivity() {
         saveLostRaid(secure)
         // The raid is the one the radio described; the forecast and the meal are spent on it.
         val forecast = profile.nextForecast(map)
-        if (scene == null) game.raidStarted(forecast.mood)
+        if (scene == null) game.raidStarted(forecast)
         profile.forecast = null
         player.staminaMax += profile.takeMeal()
         player.stamina = player.staminaMax

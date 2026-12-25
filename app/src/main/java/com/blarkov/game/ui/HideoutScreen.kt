@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,7 +76,7 @@ fun HideoutScreen(game: GameState, sheet: Station?, go: (Dest) -> Unit, onDeploy
                 val ready = tasksReady(p)
                 // The key opens whoever has a task ready, on the Tasks tab, so the count and the place agree.
                 val waiting = Tasks.active(p).firstOrNull { Tasks.isMet(p, it) }?.traderId
-                PlateKey("Traders", { go(if (waiting != null) Dest.Trader(waiting, TraderTab.TASKS) else Dest.Trader("gravik")) }, Modifier.size(120.dp, 56.dp), glyph = "task", texture = Tex.Timber, badge = ready.takeIf { it > 0 }?.toString())
+                PlateKey("Traders", { go(if (waiting != null) Dest.Trader(waiting, TraderTab.TASKS) else Dest.Trader("gravik")) }, Modifier.widthIn(min = 120.dp), glyph = "task", texture = Tex.Timber, badge = ready.takeIf { it > 0 }?.toString())
                 PlateKey("Chart", { go(Dest.Chart) }, Modifier.size(96.dp, 56.dp), glyph = "chart")
             }
             Box(Modifier.align(Alignment.BottomEnd).arrives(3)) {
