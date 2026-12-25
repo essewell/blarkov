@@ -1,0 +1,12 @@
+{
+ "name": "torso/runner_b/front#01",
+ "w": 76,
+ "h": 76,
+ "px": 42.0,
+ "py": 38.0,
+ "ppt": 128,
+ "height": 1.4,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

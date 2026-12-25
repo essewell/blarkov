@@ -1,0 +1,12 @@
+{
+ "name": "over/player/front#08",
+ "w": 8,
+ "h": 10,
+ "px": -22.0,
+ "py": -30.0,
+ "ppt": 128,
+ "height": 0.35,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

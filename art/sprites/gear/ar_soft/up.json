@@ -1,0 +1,10 @@
+{
+ "name": "gear/ar_soft/up",
+ "w": 64,
+ "h": 80,
+ "px": 32.0,
+ "py": 40.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {}
+}

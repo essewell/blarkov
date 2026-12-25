@@ -1,0 +1,12 @@
+{
+ "name": "gear/rig_chest/side#02",
+ "w": 78,
+ "h": 88,
+ "px": 36.0,
+ "py": 48.0,
+ "ppt": 128,
+ "height": 1.2,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

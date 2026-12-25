@@ -1,0 +1,12 @@
+{
+ "name": "gear/ar_soft/back#02",
+ "w": 80,
+ "h": 80,
+ "px": 32.0,
+ "py": 40.0,
+ "ppt": 128,
+ "height": 1.2,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}
