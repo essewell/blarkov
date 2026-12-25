@@ -24,6 +24,10 @@ class Profile {
     var forecast: Forecast? = null
     /** Story pages and the like the player has earned, by key. */
     val lore = LinkedHashSet<String>()
+    /** What was carried into the first raid, kept in memory so that losing it can be undone once. Never saved. */
+    private var firstRaidGear: Equipment? = null
+    /** Set by [applyRaid] when the first raid was lost and the gear came back; the result screen reads it, then clears it. */
+    var gearReturned = false
 
     val level: Int get() = Leveling.levelFor(xp)
 
@@ -36,6 +40,17 @@ class Profile {
     /** The forecast for the next raid: the one already rolled, or a fresh one. */
     fun nextForecast(map: GameMap, rng: Random = Random(System.nanoTime())): Forecast =
         forecast ?: Forecast.roll(rng, map, raids, taskLog.state("t_slack")?.status == TaskStatus.ACTIVE).also { forecast = it }
+
+    /**
+     * Call when deploying, with what the player takes in. In the first raid only (no raid done yet) it keeps a copy, so that
+     * dying there gives the gear back once ([Words.GEAR_RETURNED]). The lockbox is left out: it comes home on its own.
+     */
+    fun rememberFirstRaidGear(carried: Equipment) {
+        firstRaidGear = if (raids != 0) null else Equipment().also { copy ->
+            for ((slot, s) in carried.slots) copy.slots[slot] = s.deepCopy()
+            for (pl in carried.pockets.items) copy.pockets.placeAt(pl.stack.deepCopy(), pl.x, pl.y)
+        }
+    }
 
     /** Spends the meal: returns the stamina bonus for the raid being deployed, and clears it. */
     fun takeMeal(): Int = meal.also { meal = 0 }
@@ -102,7 +117,14 @@ class Profile {
     fun applyRaid(carried: Equipment, status: RaidStatus, xpGained: Int, log: RaidLog): List<TaskChange> {
         val alive = status == RaidStatus.SURVIVED || status == RaidStatus.RUN_THROUGH
         val changes = Tasks.applyRaid(this, log, alive, carried)
+        val rescue = if (!alive && raids == 0) firstRaidGear else null
         finishRaid(carried, alive, xpGained, log.kills.size)
+        if (rescue != null) {
+            for ((slot, s) in rescue.slots) if (loadout.slots[slot] == null) loadout.slots[slot] = s
+            for (pl in rescue.pockets.items) loadout.pockets.placeAt(pl.stack, pl.x, pl.y)
+            gearReturned = true
+        }
+        firstRaidGear = null
         return changes
     }
 

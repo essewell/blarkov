@@ -5,7 +5,7 @@ import kotlin.random.Random
 /** Loot tables, AI loadouts and raid setup. */
 object Spawner {
     const val START_SCAVS = 9
-    const val START_PMCS = 4
+    const val START_PMCS = 3
 
     private class Entry(val def: ItemDef, val weight: Float, val min: Int = 1, val max: Int = 1)
 
@@ -45,16 +45,17 @@ object Spawner {
      */
     private val areaExtras: Map<String, List<Entry>> = mapOf(
         "Cold Store" to table(e(Catalog.SCANNER, 0.5f)),
-        "Tally Office" to table(e(Catalog.LEDGER, 3f)),
-        "Seamen's Hostel, north house" to table(e(Catalog.LEDGER, 1f)),
-        "Seamen's Hostel, south house" to table(e(Catalog.LEDGER, 1f)),
+        "Tally Office" to table(e(Catalog.LEDGER, 1.2f)),
+        "Seamen's Hostel, north house" to table(e(Catalog.LEDGER, 0.4f)),
+        "Seamen's Hostel, south house" to table(e(Catalog.LEDGER, 0.4f)),
         "Eel Huts" to table(e(Catalog.EELSKINS, 3f), e(Catalog.ROPE, 1.5f)),
         "Freight Quay" to table(e(Catalog.ROPE, 1.5f), e(Catalog.SEXTANT, 0.3f)),
         "Pump House" to table(e(Catalog.LAMP, 1.5f), e(Catalog.BELL, 0.4f)),
     )
 
     private fun tableFor(kind: ContainerKind, area: String?): List<Entry> {
-        val base = tables[kind] ?: return emptyList()
+        // Prices are fixed by docs/CONTENT.md, so how much loot there is comes from how rare the dear things are.
+        val base = (tables[kind] ?: return emptyList()).map { if (it.def.price >= Tuning.LOOT_DEAR_PRICE) Entry(it.def, it.weight * Tuning.LOOT_DEAR_WEIGHT, it.min, it.max) else it }
         val extra = if (base.isEmpty()) null else area?.let { areaExtras[it] }
         return if (extra == null) base else base + extra
     }
@@ -67,12 +68,12 @@ object Spawner {
 
     fun makeStack(def: ItemDef, count: Int = 1): ItemStack =
         if (def.weapon != null) ItemStack.loadedWeapon(def).also { it.magCount = (it.magCount * 0.6f).toInt() }
-        else ItemStack(def, count.coerceAtMost(def.maxStack))
+        else ItemStack(def, (if (def === Catalog.MONEY) (count * Tuning.LOOT_MONEY_SCALE).toInt().coerceAtLeast(1) else count).coerceAtMost(def.maxStack))
 
     fun fillBox(rng: Random, box: LootBox, rich: Boolean, area: String? = null) {
         val t = tableFor(box.kind, area)
         if (t.isEmpty()) return
-        val n = (if (rich) 3 else 1) + rng.nextInt(if (rich) 3 else 3)
+        val n = (if (rich) 3 else 1) + rng.nextInt(if (rich) 3 else 2)
         repeat(n) {
             var en = pick(rng, t)
             if (rich) { val alt = pick(rng, t); if (alt.def.price > en.def.price) en = alt }
@@ -96,17 +97,18 @@ object Spawner {
         w.addActor(player)
         if (forecast != null) w.applyForecast(forecast) else w.rollExtracts()
         for (spot in map.containers) {
-            if (rng.nextFloat() > spot.spawnChance) continue
+            if (rng.nextFloat() > spot.spawnChance * Tuning.LOOT_BOX_SHARE) continue
             val b = LootBox(w.newId(), spot.kind, spot.x, spot.y)
             fillBox(rng, b, spot.rich, map.areaAt(spot.x, spot.y))
             w.boxes += b
         }
         // Scavs: one per route (shuffled) up to START_SCAVS, starting away from the player.
         val routes = map.scavRoutes.shuffled(rng).filter { r -> dist(r[0].first, r[0].second, player.x, player.y) > 25f }
-        for (i in 0 until minOf(START_SCAVS, routes.size)) spawnScav(w, routes[i])
-        // PMC bots at spawns far from the player.
-        val pmcSpots = map.pmcSpawns.filter { dist(it.first, it.second, player.x, player.y) > 35f }.shuffled(rng)
-        for (i in 0 until minOf(START_PMCS, pmcSpots.size)) spawnPmc(w, pmcSpots[i])
+        val first = forecast?.first == true
+        for (i in 0 until minOf(if (first) Tuning.FIRST_RAID_WADERS else START_SCAVS, routes.size)) spawnScav(w, routes[i])
+        // Runners stand at spawns far from the player; in the first raid they arrive only after a few quiet minutes.
+        if (first) { w.firstRaid = true; w.runnersLeft = START_PMCS; w.runnersAt = Tuning.FIRST_RAID_NO_RUNNERS_SEC }
+        else spawnRunners(w, START_PMCS)
         if (w.keeperOut) Lockkeeper.spawn(w)
         return w
     }
@@ -157,6 +159,12 @@ object Spawner {
         a.brain = Brain(BrainProfile.PMC, w.map.scavRoutes[rng.nextInt(w.map.scavRoutes.size)])
         w.addActor(a)
         return a
+    }
+
+    /** Up to [n] Runners at spawns far from where the player is now. */
+    fun spawnRunners(w: World, n: Int) {
+        val pmcSpots = w.map.pmcSpawns.filter { dist(it.first, it.second, w.player.x, w.player.y) > 35f }.shuffled(w.rng)
+        for (i in 0 until minOf(n, pmcSpots.size)) spawnPmc(w, pmcSpots[i])
     }
 
     /** Mid-raid scav reinforcements at routes the player can't see. */

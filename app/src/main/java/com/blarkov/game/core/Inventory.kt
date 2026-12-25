@@ -50,6 +50,15 @@ class ItemStack(val def: ItemDef, var count: Int = 1) {
     }
 }
 
+/** A separate stack with the same state, and copies of what it holds (a rig or pack keeps its place for every item). */
+fun ItemStack.deepCopy(): ItemStack {
+    val c = ItemStack(def, count)
+    c.rotated = rotated; c.durability = durability; c.magCount = magCount; c.magAmmo = magAmmo; c.modeIndex = modeIndex
+    c.foundInRaid = foundInRaid
+    grid?.let { g -> for (pl in g.items) c.grid?.placeAt(pl.stack.deepCopy(), pl.x, pl.y) }
+    return c
+}
+
 data class Placed(val stack: ItemStack, val x: Int, val y: Int)
 
 /**

@@ -65,6 +65,14 @@ android {
                 test.systemProperty("blarkov.exportMap", "true")
                 test.outputs.upToDateWhen { false }
             }
+            // -Pblarkov.balance=true runs only BalanceReport (300 raids per kit; see docs/BALANCE.md). Tune it with blarkov.balance.raids / .threads / .seed.
+            if (project.hasProperty("blarkov.balance")) {
+                test.systemProperty("blarkov.balance", "true")
+                for (k in listOf("raids", "threads", "seed")) project.findProperty("blarkov.balance.$k")?.let { test.systemProperty("blarkov.balance.$k", it.toString()) }
+                test.outputs.upToDateWhen { false }
+                test.filter.includeTestsMatching("*BalanceReport*")
+                test.testLogging.showStandardStreams = true
+            }
             test.systemProperty("blarkov.repoRoot", rootProject.projectDir.absolutePath)
         }
     }

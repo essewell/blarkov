@@ -19,7 +19,7 @@ enum class BrainProfile(
     val walk: Float, val run: Float, val fleeBelow: Float, val voice: Float, val patience: Float, val coverBias: Float,
 ) {
     SCAV(19f, 120f, 0.85f, 0.7f, 1.2f, 16f, 5.5f, 4.5f, 9f, false, 0.5f, 0.85f, 0.5f, 14f, 0.8f, 0.45f),
-    PMC(27f, 150f, 1.15f, 0.4f, 0.7f, 9f, 2.2f, 7.5f, 13f, true, 0.6f, 1.0f, 0.3f, 6f, 1.5f, 0.8f),
+    PMC(27f, 150f, 1.15f, 0.55f, 0.9f, 11f, 2.8f, 7.5f, 13f, true, 0.6f, 1.0f, 0.3f, 6f, 1.5f, 0.8f),
     KEEPER(24f, 140f, 1.0f, 0.9f, 0.9f, 10f, 2.5f, 3.5f, 12f, false, Tuning.BOSS_WALK, Tuning.BOSS_WALK, 0f, 10f, 2f, 0f),
 }
 
@@ -97,6 +97,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
     private var probeY = 0f
     private val barkAt = FloatArray(BarkKind.values().size) { -100f }
     private var lastBark = -100f
+    private var leadUntil = -1f
 
     fun update(w: World, me: Actor, dt: Float) {
         me.triggerHeld = false
@@ -457,7 +458,22 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
 
     // ── shooting ──────────────────────────────────────────────────────────
 
+    /**
+     * The player is never shot by someone who has not said so: a bot that opens fire after a quiet spell (a new fight, or a peek
+     * from cover) calls out first and waits a beat. The Lockkeeper rings the bell instead.
+     */
+    private fun holdForWarning(w: World, me: Actor): Boolean {
+        if (w.time < leadUntil) return true
+        if (me.sinceShot < FIRE_STREAK_SEC || w.time - lastBark < FIRE_QUIET_SEC) return false
+        // A fresh fight only starts where the player can see or hear the warning: a Runner far off waits, or comes closer.
+        s.target?.let { if (it.isPlayer && dist(me.x, me.y, it.x, it.y) > Tuning.RIPPLE_BARK_RADIUS - 1f) return true }
+        if (boss != null) { if (!boss.ring(w, me)) return false } else bark(w, me, BarkKind.SPOTTED, s.target, force = true)
+        leadUntil = w.time + FIRE_LEAD_SEC
+        return true
+    }
+
     private fun shoot(w: World, me: Actor, wep: ItemStack, dt: Float) {
+        if (holdForWarning(w, me)) return
         if (burstPause > 0f) { burstPause -= dt; return }
         val long = me.isBoss
         if (wep.fireMode == FireMode.AUTO) {
@@ -489,9 +505,9 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
     // ── voice ─────────────────────────────────────────────────────────────
 
     /** One bark: no kind twice within a few seconds, and none right after another unless it is a warning. */
-    internal fun bark(w: World, me: Actor, kind: BarkKind, about: Actor?) {
+    internal fun bark(w: World, me: Actor, kind: BarkKind, about: Actor?, force: Boolean = false) {
         val i = kind.ordinal
-        if (w.time - barkAt[i] < BARK_GAP_SEC) return
+        if (!force && w.time - barkAt[i] < BARK_GAP_SEC) return
         if (w.time - lastBark < BARK_ANY_GAP_SEC && kind != BarkKind.SPOTTED && kind != BarkKind.GIVE_UP) return
         barkAt[i] = w.time; lastBark = w.time
         val reach = profile.voice * when (kind) {
@@ -594,6 +610,10 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         const val FLANK_MIN_HP = 0.5f
         const val FLANK_COOLDOWN_SEC = 10f
         const val GIVE_UP_WALK_TILES = 25f
+        /** Not shot at for this long counts as a fresh fight, which opens with a call; the shot follows [FIRE_LEAD_SEC] after it. */
+        const val FIRE_STREAK_SEC = 2f
+        const val FIRE_QUIET_SEC = 1.8f
+        const val FIRE_LEAD_SEC = 0.3f
         const val BARK_GAP_SEC = 2.5f
         const val BARK_ANY_GAP_SEC = 0.5f
         val GUNS = listOf(Slot.PRIMARY, Slot.HOLSTER)

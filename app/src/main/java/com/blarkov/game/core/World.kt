@@ -174,8 +174,12 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     var xp = 0
     /** What this raid did that progression counts: kills, areas, searches, the wheel, the exit. */
     val log = RaidLog()
-    /** From the forecast: the Lockkeeper walks this raid (a later task spawns him). */
+    /** From the forecast: the Lockkeeper walks this raid. */
     var keeperOut = false
+    /** The first raid: no reinforcements, and [runnersLeft] Runners arrive at [runnersAt]. */
+    var firstRaid = false
+    var runnersLeft = 0
+    var runnersAt = 0f
     private var nextId = 1
     private var nextWaveAt = 240f
 
@@ -228,7 +232,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         updateBullets(dt)
         updateSearch(dt)
         updateExtraction(dt)
-        if (time >= nextWaveAt) { nextWaveAt += 300f; Spawner.scavWave(this) }
+        if (time >= nextWaveAt) { nextWaveAt += 300f; if (!firstRaid) Spawner.scavWave(this) }
+        if (runnersLeft > 0 && time >= runnersAt) { Spawner.spawnRunners(this, runnersLeft); runnersLeft = 0 }
         if (!player.alive) status = RaidStatus.KIA
         else {
             map.areaAt(player.x, player.y)?.let { log.areasVisited += it }
@@ -367,12 +372,19 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             val round = if (a.penBonus > 0f) ammo.copy(penetration = ammo.penetration + a.penBonus) else ammo
             bullets += Bullet(a.x, a.y, cos(ang) * ammo.speed, sin(ang) * ammo.speed, round, spec.damageMult, a, weaponId = wep.def.id, ammoId = ammoDef.id)
         }
+        if (!a.isPlayer && player.alive && a.brain?.target === player) {
+            val last = lastShotAtPlayer[a.id]
+            if (last == null || time - last > Tuning.ENGAGEMENT_GAP_SEC) log.engagements += EngagementRecord(time, a.id)
+            lastShotAtPlayer[a.id] = time
+        }
         a.bloom = (a.bloom + spec.recoilKick * (if (a.crouch) 0.7f else 1f)).coerceAtMost(spec.recoilMax)
         noises += Noise(a.x, a.y, spec.loudness, a, true)
         fx += Fx.Shot(mx, my, a.aim, a.isPlayer, spec.loudness, wep.def.id, a.id, a.indoors)
         fx += Fx.Eject(a.x, a.y, a.aim + PI.toFloat() / 2f, wep.def.id, a.id, spec.caliber, if (spec.pump) Tuning.PUMP_EJECT_DELAY_SEC else 0f)
         if (a.healing) cancelHeal(a)
     }
+
+    private val lastShotAtPlayer = HashMap<Int, Float>()
 
     fun startReload(a: Actor): Boolean {
         val wep = a.weapon ?: return false
@@ -514,7 +526,10 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         fx += Fx.Blood(v.x, v.y, ang, v.id, part, blocked)
         val killed = v.health.damage(part, dmg)
         if (b.owner.isPlayer) fx += Fx.HitMarker(killed, part == Part.HEAD, blocked)
-        if (v.isPlayer) fx += Fx.PlayerHurt(ang + PI.toFloat(), dmg)
+        if (v.isPlayer) {
+            fx += Fx.PlayerHurt(ang + PI.toFloat(), dmg)
+            log.hitsOnPlayer += HitRecord(time, b.owner.id, b.owner.faction, b.weaponId, dist(b.owner.x, b.owner.y, v.x, v.y), dmg, killed)
+        }
         v.brain?.onDamaged(this, v, b.owner)
         if (killed) kill(v, b.owner, part, shotAngle = ang, weaponId = b.weaponId)
     }
@@ -552,12 +567,14 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     /** A bot's voice: an event for the sound, and a noise other bots hear. [aboutX], [aboutY] is the enemy it saw, if any. */
     fun bark(a: Actor, kind: BarkKind, radius: Float, aboutX: Float = a.x, aboutY: Float = a.y) {
         fx += Fx.Bark(a.id, a.x, a.y, kind)
+        log.barks += BarkRecord(time, a.id, kind, dist(a.x, a.y, player.x, player.y))
         noises += Noise(a.x, a.y, radius, a, false, bark = kind, aboutX = aboutX, aboutY = aboutY)
     }
 
     /** The Lockkeeper's handbell: heard over the whole map, and every keeper comes to it. */
     fun ringBell(a: Actor) {
         fx += Fx.Bell(a.x, a.y, a.id)
+        log.barks += BarkRecord(time, a.id, BarkKind.SPOTTED, dist(a.x, a.y, player.x, player.y))
         noises += Noise(a.x, a.y, Tuning.BELL_RADIUS, a, true, aboutX = a.x, aboutY = a.y, bell = true)
     }
 

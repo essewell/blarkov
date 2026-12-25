@@ -109,6 +109,8 @@ data class RadioReport(val mood: Mood?, val openChanceExits: Set<String>?, val k
  */
 data class Forecast(
     val seed: Int, val mood: Mood, val openChanceExits: Set<String>, val keeperOut: Boolean, val spawnIndex: Int,
+    /** The very first raid: 4 Waders, no Runners for [Tuning.FIRST_RAID_NO_RUNNERS_SEC], no waves, the Coach on. */
+    val first: Boolean = false,
 ) {
     companion object {
         /** The Lockkeeper walks in this share of raids from the third on. */
@@ -121,7 +123,7 @@ data class Forecast(
          */
         fun roll(rng: Random, map: GameMap, raidsDone: Int, keeperTaskActive: Boolean): Forecast {
             val chance = map.extracts.filter { it.kind == ExtractKind.CHANCE }
-            if (raidsDone == 0) return Forecast(rng.nextInt(), Mood.LOW_TIDE, chance.map { it.id }.toSet(), false, 0)
+            if (raidsDone == 0) return Forecast(rng.nextInt(), Mood.LOW_TIDE, chance.map { it.id }.toSet(), false, 0, first = true)
             val mood = Mood.roll(rng, false)
             val open = chance.filter { rng.nextFloat() < it.chance }.map { it.id }.toSet()
             val keeper = keeperTaskActive || (raidsDone >= KEEPER_FIRST_RAID_INDEX && rng.nextFloat() < KEEPER_CHANCE)

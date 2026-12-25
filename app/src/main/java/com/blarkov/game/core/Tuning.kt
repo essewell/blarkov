@@ -97,6 +97,21 @@ object Tuning {
     const val FLANK_MAX_SEC = 12f
     const val SQUAD_TILES = 25f
 
+    // How much there is to find (see docs/BALANCE.md).
+    /** Share of the map's containers that hold anything in a raid. */
+    const val LOOT_BOX_SHARE = 0.7f
+    /** Things priced at or above this turn up this much less often in the ordinary tables. */
+    const val LOOT_DEAR_PRICE = 12_000
+    const val LOOT_DEAR_WEIGHT = 0.1f
+    const val LOOT_MONEY_SCALE = 0.3f
+
+    /** Shots by the same bot at the player closer together than this are one engagement (the balance report counts warnings per engagement). */
+    const val ENGAGEMENT_GAP_SEC = 4f
+
+    // The first raid (docs/CONTENT.md section 6).
+    const val FIRST_RAID_WADERS = 4
+    const val FIRST_RAID_NO_RUNNERS_SEC = 360f
+
     // The Lockkeeper.
     const val BOSS_HEALTH_MULT = 1.6f
     /** Added to the penetration of every round he fires: Boar rounds that go through class 4 and 5 plate. */

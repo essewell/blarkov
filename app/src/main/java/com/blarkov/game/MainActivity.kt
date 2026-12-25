@@ -154,6 +154,7 @@ class MainActivity : ComponentActivity() {
         val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
         val secure = profile.loadout.secure.items.toList()
         player.equipment.moveAllFrom(profile.loadout)
+        profile.rememberFirstRaidGear(player.equipment)
         player.activeSlot = if (player.equipment[Slot.PRIMARY] != null) Slot.PRIMARY else Slot.HOLSTER
         saveLostRaid(secure)
         // The raid is the one the radio described; the forecast and the meal are spent on it.
@@ -172,8 +173,10 @@ class MainActivity : ComponentActivity() {
 
     private fun onRaidEnd(result: RaidResult) {
         val changes = profile.applyRaid(result.survivor.equipment, result.status, result.xp, result.log)
+        val returned = profile.gearReturned
+        profile.gearReturned = false
         saveProfile()
-        screen = Screen.PostRaid(result.copy(taskChanges = changes))
+        screen = Screen.PostRaid(result.copy(taskChanges = changes, gearReturned = returned))
     }
 }
 
@@ -202,6 +205,7 @@ fun PostRaidScreen(r: RaidResult, onContinue: () -> Unit) {
         Text(title, color = color, fontSize = 36.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
         Text("Time in raid ${r.seconds / 60}:${"%02d".format(r.seconds % 60)}    XP +${r.xp}", color = Tan, fontSize = 15.sp)
         if (r.status == RaidStatus.KIA) Text("Killed by ${r.killedBy ?: "unknown"}${r.killedPart?.let { " ($it)" } ?: ""}. Your gear is gone; the lockbox comes home.", color = Dim, fontSize = 13.sp)
+        if (r.gearReturned) Text(Words.GEAR_RETURNED, color = Amber, fontSize = 13.sp)
         if (r.status == RaidStatus.MIA) Text("You didn't reach an exit in time. Your gear is gone; the lockbox comes home.", color = Dim, fontSize = 13.sp)
         if (r.status == RaidStatus.RUN_THROUGH) Text("Out quickly with little XP. You keep your gear.", color = Dim, fontSize = 13.sp)
         if (r.status == RaidStatus.SURVIVED) Text("You got out with ${Words.marksShort(r.lootValue)} of new loot. Cash goes to your balance; gear stays on your loadout.", color = Dim, fontSize = 13.sp)

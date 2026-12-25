@@ -1,6 +1,7 @@
 package com.blarkov.game.raid
 
 import com.blarkov.game.core.Actor
+import com.blarkov.game.core.Coach
 import com.blarkov.game.core.ExtractKind
 import com.blarkov.game.core.Fx
 import com.blarkov.game.core.GameMap
@@ -126,6 +127,8 @@ data class RaidResult(
     val killer: KillerInfo? = null,
     /** Task progress this raid changed. Filled in by the app after [com.blarkov.game.core.Profile.applyRaid]. */
     val taskChanges: List<TaskChange> = emptyList(),
+    /** The first raid was lost and the gear came back ([com.blarkov.game.core.Words.GEAR_RETURNED]). Set by the app after applying the raid. */
+    val gearReturned: Boolean = false,
 )
 
 /**
@@ -146,7 +149,10 @@ class RaidSession(
     /** A prebuilt world, for debug scenes that need a seeded or staged raid. */
     val world: World = Spawner.newRaid(map, player),
     private val onEnd: (RaidResult) -> Unit,
+    /** The first raid's Coach speaks only when hints are on (a setting). */
+    hints: Boolean = true,
 ) {
+    private val coachAi: Coach? = if (world.firstRaid) Coach(hints) else null
     val input = InputState()
     private val cmds = ConcurrentLinkedQueue<Cmd>()
     private val _hud = MutableStateFlow(HudState())
@@ -206,6 +212,7 @@ class RaidSession(
         if (!p.alive || looting) p.sprintHeld = false
         val fxFrom = w.fx.size
         w.update(dt)
+        coachAi?.let { coach = it.update(w, dt) }
         ripples.advance(dt)
         ripples.consume(w, fxFrom)
         // After update, so healing that uses a secure-container med is checkpointed too.

@@ -13,7 +13,7 @@ package com.blarkov.game.core
  * New in this version:
  *   hideout <shelves> <strongbox> <bench> <stove> <radio>   levels, in [Station] order
  *   meal <stamina>                                          bonus waiting for the next raid
- *   forecast <seed> <moodId> <spawnIndex> <keeper 0|1> <exitId,exitId|->
+ *   forecast <seed> <moodId> <spawnIndex> <keeper 0|1> <exitId,exitId|-> [<first 0|1>]
  *   task <id> <ACTIVE|DONE> <p0,p1,...>
  *   filled <traderId> ...                                   standing orders done this cycle
  *   lore <key>
@@ -27,7 +27,7 @@ object ProfileCodec {
         appendLine("stats ${p.xp} ${p.raids} ${p.survived} ${p.deaths} ${p.kills}")
         appendLine("hideout " + Station.values().joinToString(" ") { p.hideout.level(it).toString() })
         if (p.meal > 0) appendLine("meal ${p.meal}")
-        p.forecast?.let { f -> appendLine("forecast ${f.seed} ${f.mood.id} ${f.spawnIndex} ${if (f.keeperOut) 1 else 0} ${f.openChanceExits.sorted().joinToString(",").ifEmpty { "-" }}") }
+        p.forecast?.let { f -> appendLine("forecast ${f.seed} ${f.mood.id} ${f.spawnIndex} ${if (f.keeperOut) 1 else 0} ${f.openChanceExits.sorted().joinToString(",").ifEmpty { "-" }} ${if (f.first) 1 else 0}") }
         for (st in p.taskLog.states.values) appendLine("task ${st.id} ${st.status.name} ${st.progress.joinToString(",")}")
         if (p.taskLog.filledOrders.isNotEmpty()) appendLine("filled " + p.taskLog.filledOrders.sorted().joinToString(" "))
         for (key in p.lore) appendLine("lore $key")
@@ -126,7 +126,7 @@ object ProfileCodec {
         val spawn = t.getOrNull(3)?.toIntOrNull()?.coerceAtLeast(0) ?: 0
         val keeper = t.getOrNull(4) == "1"
         val exits = t.getOrNull(5)?.split(",")?.filter { it.isNotEmpty() && it != "-" }?.toSet() ?: emptySet()
-        p.forecast = Forecast(seed, mood, exits, keeper, spawn)
+        p.forecast = Forecast(seed, mood, exits, keeper, spawn, first = t.getOrNull(6) == "1")
     }
 
     private fun readTask(p: Profile, t: List<String>) {
