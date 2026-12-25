@@ -94,3 +94,19 @@ class DocketLineTest {
         assertEquals("Put down 6 Waders", TraderLines.objectiveLine(listOf("Put down 6 Waders")))
     }
 }
+
+class FirstTaskFlowTest {
+    @Test fun gettingOutOfTheFirstRaidReadiesGraviksTaskAndLosingItDoesNot() {
+        val won = Profile.fresh()
+        assertNull(com.blarkov.game.core.Tasks.accept(won, GameState.FIRST_TASK))
+        val changes = won.applyRaid(com.blarkov.game.core.Equipment(), com.blarkov.game.core.RaidStatus.SURVIVED, 0, com.blarkov.game.core.RaidLog())
+        assertTrue(changes.any { it.taskId == GameState.FIRST_TASK && it.readyToHandIn })
+        assertEquals(1, tasksReady(won))
+
+        val lost = Profile.fresh()
+        assertNull(com.blarkov.game.core.Tasks.accept(lost, GameState.FIRST_TASK))
+        val c2 = lost.applyRaid(com.blarkov.game.core.Equipment(), com.blarkov.game.core.RaidStatus.KIA, 0, com.blarkov.game.core.RaidLog())
+        assertTrue(c2.none { it.readyToHandIn })
+        assertEquals(0, tasksReady(lost))
+    }
+}
