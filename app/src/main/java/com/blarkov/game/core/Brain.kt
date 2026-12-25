@@ -18,8 +18,8 @@ enum class BrainProfile(
     val turnRate: Float, val preferredRange: Float, val pushes: Boolean,
     val walk: Float, val run: Float, val fleeBelow: Float, val voice: Float, val patience: Float, val coverBias: Float,
 ) {
-    SCAV(19f, 120f, 0.85f, 0.8f, 1.3f, 19f, 8f, 4.5f, 9f, false, 0.5f, 0.85f, 0.5f, 14f, 0.8f, 0.45f),
-    PMC(27f, 150f, 1.15f, 0.7f, 1.1f, 16f, 4.5f, 7.5f, 13f, true, 0.6f, 1.0f, 0.3f, 6f, 1.5f, 0.8f),
+    SCAV(19f, 120f, 0.85f, 0.8f, 1.3f, 28f, 11.5f, 4.5f, 9f, false, 0.5f, 0.85f, 0.5f, 14f, 0.8f, 0.45f),
+    PMC(27f, 150f, 1.15f, 0.7f, 1.1f, 20f, 5.6f, 7.5f, 13f, true, 0.6f, 1.0f, 0.3f, 6f, 1.5f, 0.8f),
     KEEPER(24f, 140f, 1.0f, 0.9f, 0.9f, 10f, 2.5f, 3.5f, 12f, false, Tuning.BOSS_WALK, Tuning.BOSS_WALK, 0f, 10f, 2f, 0f),
 }
 
@@ -322,11 +322,11 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
             if (strafeTimer <= 0f) { strafeTimer = 0.8f + w.rng.nextFloat() * 1.4f; strafeDir = if (w.rng.nextBoolean()) 1f else -1f; me.crouch = profile.pushes && w.rng.nextFloat() < 0.3f }
             val range = if ((me.weapon?.def?.weapon?.pellets ?: 1) > 1) 5f else profile.preferredRange
             val ax = (t.x - me.x) / d; val ay = (t.y - me.y) / d
-            // Not into a wall: the other way, and with walls on both sides not at all.
-            fun open(dir: Float) = w.map.circleFree(me.x - ay * dir * STRAFE_LOOK_TILES, me.y + ax * dir * STRAFE_LOOK_TILES, me.radius)
-            if (!open(strafeDir)) strafeDir = if (open(-strafeDir)) -strafeDir else 0f
+            // Not into a wall: sideways the other way, and with walls on both sides, or behind him, not at all.
+            fun open(dx: Float, dy: Float) = w.map.circleFree(me.x + dx * STRAFE_LOOK_TILES, me.y + dy * STRAFE_LOOK_TILES, me.radius)
+            if (!open(-ay * strafeDir, ax * strafeDir)) strafeDir = if (open(ay * strafeDir, -ax * strafeDir)) -strafeDir else 0f
             var mx = -ay * strafeDir * 0.6f; var my = ax * strafeDir * 0.6f
-            if (d > range + 3f) { mx += ax * 0.7f; my += ay * 0.7f } else if (d < range * 0.5f) { mx -= ax * 0.6f; my -= ay * 0.6f }
+            if (d > range + 3f) { mx += ax * 0.7f; my += ay * 0.7f } else if (d < range * 0.5f && open(-ax, -ay)) { mx -= ax * 0.6f; my -= ay * 0.6f }
             val k = if (me.reloading || me.healing) 0.6f else profile.run / RUN_BASE
             me.moveX = mx * k; me.moveY = my * k
             path = emptyList()

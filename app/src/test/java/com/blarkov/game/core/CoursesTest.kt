@@ -39,14 +39,14 @@ class CoursesTest {
         assertTrue(bad.joinToString("\n\n"), bad.isEmpty())
     }
 
-    /** `--es scene raid --ez auto true`: on an early build he left after 21 s. */
+    /** `--es scene raid --ez auto true`: on an early build he left after 21 s ("Left early"). */
     @Test fun anAutomaticRaidIsAWholeRaid() {
         val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
         player.equipment.moveAllFrom(Profile.fresh().loadout)
         val w = DebugSetup.raidWorld(DebugScene.parse(mapOf("scene" to "raid", "auto" to true, "god" to true))!!, map, player)
         val said = ArrayList<String>(); val watch = RunWatch { said += it }
         while (w.status == RaidStatus.IN_PROGRESS) { w.update(1f / 60f); watch.step(w, 1f / 60f); w.fx.clear() }
-        assertTrue(said.joinToString("\n"), w.time > 180f)
+        assertEquals(said.joinToString("\n"), RaidStatus.SURVIVED, w.status)
     }
 
     /** In these raids somebody used to push against a wall corner beside his cover, or shuffle between two walls, for up to a minute. */
