@@ -87,11 +87,12 @@ object Tex {
     val Cloth get() = R.drawable.ui_cloth
 }
 
-/** Enamel flakes off where a plate is bolted. Which corners, and how badly, follows from the plate's size, so it never flickers. */
+/** Enamel flakes off where a plate is bolted. Which corners, and how badly, follows from the plate's size, so it never flickers.
+ * Keys and strips stay clean: the same flake on every small plate reads as an ornament. */
 private fun DrawScope.chips(sheet: ImageBitmap) {
     val cell = sheet.height
     val side = 24.dp.toPx()
-    if (size.minDimension < side * 1.6f) return
+    if (size.minDimension < 96.dp.toPx()) return
     val hash = size.width.toInt() * 31 + size.height.toInt() * 17
     for (corner in 0..3) {
         if ((hash shr corner) % 5 == 0) continue

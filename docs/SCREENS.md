@@ -12,8 +12,8 @@ How each screen is laid out, in dp, and the words on it. Look and rules: `ART_BI
 
 - **Pictures go edge to edge, controls stay in the safe area** plus a 16 margin (`WindowInsets.safeDrawing`). Backgrounds never shift for the cutout.
 - **Fixed and flexible:** columns with a width in this document are fixed; one column per screen is marked *flex* and takes the rest.
-- **Thumbs:** the two lower corners are cheap, the top middle is dear. The one primary action is always **lower right**, 56 high. Back is always **upper left**, 48 x 48. Nothing destructive sits within 24 of the primary.
-- **Left-handed layout** mirrors the raid HUD only. Menus do not move.
+- **Thumbs:** the two lower corners are cheap, the top middle is dear. In menus the one primary action is always **lower right**, 56 high; in the raid the lower corners are the sticks (section 11). Back is always **upper left**, 48 x 48. Nothing destructive sits within 24 of the primary.
+- **Left-handed layout** mirrors the raid's sticks and side keys only. Menus do not move.
 - **Targets** are 48 or more. Smaller drawings get a 48 touch box.
 - **Font scale 1.3:** text columns scroll, buttons grow in height, numbers in the raid stop at 1.15. Never cut a price. Item names end in an ellipsis and are read in full in the detail.
 
@@ -29,7 +29,7 @@ One screen uses at most three, plus the picture. **No plate covers more than 45%
 | Paper | written down | tasks, prices, forecast, result, chart, credits | Soot `#14181A`; second ink `#5A5140` |
 | Brass | a small label you can turn or press | tabs, counts, level tags | Soot |
 | Cloth | yours | under your own loadout | Chalk on tags |
-| Oxide | wrong, or cannot be undone | errors, "Leave the raid", "Start over" | Chalk, always with a glyph |
+| Oxide | wrong, dangerous, or cannot be undone | errors, Fire, "Leave the raid", "Start over" | Chalk, always with a glyph |
 
 - Steel sits **lower** than its surroundings (inner shadow at the top), enamel sits **on** them (shadow below), paper lies on timber with a slight turn of 0.6 degrees or less.
 - Signal yellow: the primary button's face, and exits. Nothing else. Arterial: wounds only.
@@ -187,19 +187,20 @@ Mood lines: Low Tide "Clear enough. You can be seen a long way." Ebb Rain "Sound
 
 | What | Where | Rule |
 |---|---|---|
-| Move | left half, a stick wherever the thumb lands, radius 60 | drawn only while touched; pushed past the rim runs |
-| Aim and fire | right half drag aims; "Fire" 72 at 24 from the right and foot | |
-| "Crouch" / "Stand" | 56, above Fire | |
-| "Reload", "Heal" | 56, left of Fire | shown when they would do something; Reload pulses once at the last quarter of a magazine |
-| "Swap", "Mode" | 56, a row above | only with a second weapon, only if the weapon has modes |
-| "Open", "Search", "Use", "Leave" | 128 x 56, lower middle right, at 200 from the right | one at a time, names the thing: "Search crate" |
-| "Bag" | 56, lower left, 24 above the foot | |
+| Move | left 45%, a stick wherever the thumb lands, radius 60 | drawn only while touched |
+| Aim and fire | right 45%, the same; past the dashed ring at 75% it fires | **both lower corners belong to the sticks: no key within 120 of the foot at either side** |
+| "Fire" | 72, left edge, middle of the height | the still shot: the right thumb only aims. It stays Oxide: it is the one key that hurts |
+| "Crouch" / "Stand" | 56, under Fire | |
+| "Heal", "Reload" | 56, right edge, middle of the height | dimmed when they would do nothing, never moved; Reload pulses once at the last quarter of a magazine |
+| "Mode", "Swap" | 56, a row above those | only if the weapon has modes, only with a second weapon |
+| "Bag" | 56, foot, left of the middle | |
+| "Open", "Search", "Use", "Leave" | 128 x 56, foot, right of Bag | one at a time, names the thing: "Search crate". It appears without moving Bag |
 | Clock | upper left, 96 x 40 | the tide rises in the plate; last 3 minutes `glyph_clock` and "3 min" said once |
 | Pause | upper right, 48 | |
 | "Chart" | next to pause, 48 | |
 | Exits | top middle, strip 300 x 40 | each exit a mark at its bearing, name and distance for the nearest one only; open is `glyph_exit` in Signal, closed is `glyph_shut` in Pewter |
-| Ammo | above the right keys, 112 x 40 | "24 / 90", mode as rounds; shows for 3 s after a change, always when low |
-| Body | lower left above Bag, 44 x 88 | only when something is wrong; the hurt part filled from the foot, `glyph_bleed` "Bleeding", `glyph_fracture` "Leg broken" |
+| Ammo | upper right, left of Chart, 112 x 40 | "24 / 90", mode as rounds; the weapon's name only for 3 s after a swap |
+| Body | upper left under the clock, 44 x 88 | only when something is wrong; the hurt part filled from the foot, `glyph_bleed` "Bleeding", `glyph_fracture` "Leg broken" |
 | Progress | middle, 40 below the centre, 220 x 32 | words and tide line: "Reloading", "Dressing the wound", "Leaving by the Toll Arch 4" |
 | Coach | under the exits strip, one line, 14 sp | goes away by itself after 6 s |
 | Note | above the progress, 2 s | "Locked. Needs the Purser's key.", "Picked up 60 FMJ" |
