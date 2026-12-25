@@ -34,6 +34,14 @@ play() {
     # One picture per new moment; when several came at once the latest is the one on screen.
     local now; now=$(grep -c '^MOMENT' "$out/run.log")
     if [ "$now" -gt "$seen" ]; then
+      # The first moment can come while the loading card still covers the raid: wait for the raid, or for the next moment.
+      if [ $seen = 0 ]; then
+        for _ in $(seq 60); do
+          [ -z "$(adb logcat -d -T "$since" -s BlarkovGl:I -v raw | grep 'faded in')" ] || break
+          [ "$(adb logcat -d -T "$since" -s BlarkovRun:I -v raw | grep -c '^MOMENT')" = "$now" ] || break
+          sleep 0.5
+        done
+      fi
       seen=$now; n=$((n + 1))
       bash tools/emu.sh shot "$out/$(printf %02d $n)-$(grep '^MOMENT' "$out/run.log" | tail -1 | cut -d' ' -f2).png"
     fi
