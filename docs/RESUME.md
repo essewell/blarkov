@@ -15,7 +15,8 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | people | `people` | seven looks with every animation, seven guns, all gear, icons, small sprites; first review fixed and landed: the game shows the new people; reviewed twice | fixes from the second review, in progress (aim pose hides the gun, necks and shoulder pads of the dead, packs that float, Kestrel and Heron too thin, Rook icon) |
 | audio | `audio` | finished and landed: 331 cues, music, mixer, haptics | ears: nobody has heard it; items under "For integration" |
 | render | `render` | finished, reviewed and landed | the frame rate on a real phone; low health look, death pool and lamp shadows of people not seen on screen yet |
-| ui | `ui` | all screens built; first review fixed and landed (menus, 1920x1080, loading card, Lost screen, music, Hints, prices) | second review, in progress, then its fixes |
+| ui | `ui` | finished, reviewed twice and landed (36 findings) | see "loose ends" |
+| loose ends | `core`, `audio`, `ui`, `render` | started 06:00 on 25 December | real raids on the test phone and raids cut off by Android; sound events and `gainDb`; Gravik's portrait and unchecked screen sizes; `tools/capture.sh`, README, credits, release build |
 | then | main checkout | | merge, play on the emulator, judge, fix, repeat; README, credits, PR text |
 
 ## For integration

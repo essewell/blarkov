@@ -56,11 +56,11 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
 
     init {
         holder.addCallback(this)
-        // `--ez fillmissing true` on a debug launch, see RenderConfig.fillMissing.
+        // `--ez fillmissing false` on a debug launch brings the checkerboard back, see RenderConfig.fillMissing.
         val debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         RenderConfig.loadShake(context)
         val intent = (context as? Activity)?.intent
-        RenderConfig.fillMissing = debuggable && intent?.getBooleanExtra("fillmissing", false) == true
+        RenderConfig.fillMissing = !(debuggable && intent?.getBooleanExtra("fillmissing", true) == false)
         // The emulator's frames are all long, so it would only ever sit at the lowest scale. `--ez dyn true` turns it on there; `--ez dyn false` off anywhere.
         val emulator = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
         RenderConfig.dynamicResolution = if (debuggable && intent?.hasExtra("dyn") == true) intent.getBooleanExtra("dyn", true) else !emulator
@@ -164,6 +164,7 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
             last = now
             val w = session.world
             try {
+                session.loadFrac = r.loadFrac
                 // The raid starts when it can be seen.
                 if (r.ready) {
                     acc += dt

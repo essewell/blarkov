@@ -7,7 +7,7 @@ package com.blarkov.game.core
 enum class Faction(val label: String) { PLAYER("Runner"), SCAV("Wader"), PMC("Runner"), KEEPER("Keeper") }
 
 enum class Part(val label: String, val max: Float, val hitWeight: Float) {
-    HEAD("Head", 35f, 6f), THORAX("Thorax", 85f, 30f), STOMACH("Stomach", 70f, 18f),
+    HEAD("Head", 35f, 6f), THORAX("Chest", 85f, 30f), STOMACH("Stomach", 70f, 18f),
     LARM("L arm", 60f, 11f), RARM("R arm", 60f, 11f), LLEG("L leg", 65f, 11.5f), RLEG("R leg", 65f, 11.5f);
 
     val isVital get() = this == HEAD || this == THORAX

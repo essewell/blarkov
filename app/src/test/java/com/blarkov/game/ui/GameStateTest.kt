@@ -48,7 +48,7 @@ class GameStateTest {
         g.raidStarted(Forecast(1, Mood.EBB_RAIN, emptySet(), false, 0))
         exitMarks(g)
         assertEquals("opening the chart must not put a new forecast into the profile", null, g.profile.forecast)
-        g.raidEnded()
+        g.raidEnded(lost = false)
         assertEquals(null, g.raidForecast)
     }
 }

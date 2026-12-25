@@ -125,5 +125,4 @@ object Words {
     }
     /** Shown on the result screen when the first raid was lost and the gear came back. */
     const val GEAR_RETURNED = "Gravik fished your things out. He won't again."
-    fun marksShort(n: Int): String = if (n >= 1000) "${n / 1000}k mk" else "$n mk"
 }

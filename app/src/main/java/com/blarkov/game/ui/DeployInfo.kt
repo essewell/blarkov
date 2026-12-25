@@ -51,12 +51,14 @@ object DeployInfo {
         return rows
     }
 
+    const val NO_WEAPON = "No weapon."
+
     /** Things that make the raid harder, most serious first. They warn and never block. */
     fun warnings(p: Profile): List<String> {
         val e = p.loadout
         val out = ArrayList<String>()
         val guns = listOfNotNull(e[Slot.PRIMARY], e[Slot.HOLSTER])
-        if (guns.isEmpty()) out += "No weapon."
+        if (guns.isEmpty()) out += NO_WEAPON
         else for (g in guns) {
             val spec = g.def.weapon ?: continue
             if (g.magCount == 0 && e.countAmmo(spec.caliber) == 0) { out += "No rounds for the ${g.def.short}."; break }

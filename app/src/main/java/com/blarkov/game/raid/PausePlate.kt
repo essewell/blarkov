@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -37,6 +36,10 @@ internal fun leaveWords(atRisk: Int): String =
     if (atRisk > 0) "Leave now and everything you carry stays here, ${Words.marks(atRisk)} of it. The lockbox comes home."
     else "Leave now and everything you carry stays here. The lockbox comes home."
 
+/** The clock and what is at stake, under "Paused": a player stopping to think wants both. */
+internal fun pausedLine(hud: HudState): String =
+    HudRules.clock(hud.timeLeft) + " of the tide left" + if (hud.atRisk > 0) ", " + Words.marks(hud.atRisk) + " at risk" else ""
+
 /** The raid stands still behind it (docs/SCREENS.md 14): one enamel plate on the left, the raid visible on the right. */
 @Composable
 fun PausePlate(hud: HudState, onGo: () -> Unit, onSettings: () -> Unit, onLeave: () -> Unit) {
@@ -44,12 +47,13 @@ fun PausePlate(hud: HudState, onGo: () -> Unit, onSettings: () -> Unit, onLeave:
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (asking) asking = false else onGo() }) {
         SafeFrame {
             Plate(
-                Modifier.align(Alignment.CenterStart).width(420.dp).fillMaxHeight().arrives().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+                Modifier.align(Alignment.CenterStart).width(420.dp).arrives().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
                 contentPadding = PaddingValues(16.dp),
             ) {
-                Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Paused", style = Type.Heading)
                     Text(hud.area, style = Type.Note)
+                    Text(pausedLine(hud), style = Type.Label)
                     Spacer(Modifier.height(8.dp))
                     // Asked to leave, the plate has one yellow key: "Stay". "Go on" and "Settings" would be a second way to say the same.
                     if (!asking) {
@@ -57,7 +61,7 @@ fun PausePlate(hud: HudState, onGo: () -> Unit, onSettings: () -> Unit, onLeave:
                         EnamelButton("Settings", onSettings, Modifier.fillMaxWidth().height(56.dp), texture = Tex.Steel, glyph = "settings")
                     }
                     Spacer(Modifier.height(16.dp))
-                    if (!asking) EnamelButton("Leave the raid", { asking = true }, Modifier.fillMaxWidth().height(56.dp), texture = Tex.Oxide, glyph = "exit")
+                    if (!asking) EnamelButton("Leave the raid", { asking = true }, Modifier.fillMaxWidth().height(56.dp), texture = Tex.Oxide, glyph = "warning")
                     else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(leaveWords(hud.atRisk), style = Type.Body)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

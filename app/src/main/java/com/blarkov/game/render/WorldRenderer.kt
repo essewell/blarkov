@@ -142,6 +142,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     /** True once what is in view has been loaded. Before that the raid should wait. */
     var ready = false
         private set
+    /** How far the sprites and the chunks in view have got, 0..1, for the loading card. */
+    val loadFrac: Float get() = if (ready) 1f else chunks.loadFrac
 
     init {
         val f = scene.field

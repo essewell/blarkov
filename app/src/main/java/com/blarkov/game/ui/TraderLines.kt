@@ -7,10 +7,17 @@ object TraderLines {
     private fun pick(salt: Int, vararg l: String) = l[Math.floorMod(salt, l.size)]
 
     /** [salt] only decides which of the lines is said, so the same screen says the same thing twice. */
-    fun greeting(t: Trader, level: Int, raids: Int): String = when (t.id) {
+    fun greeting(t: Trader, level: Int, raids: Int, lostLast: Boolean = false): String = if (lostLast && raids > 0) afterLoss(t, level + raids) else when (t.id) {
         "gravik" -> if (raids == 0) "Steel and powder. You pay, I do not ask." else pick(level + raids, "Still in one piece. Good for the books.", "Powder is dry. Prices are not.", "Something for the work, or something for the trade.")
         "mira" -> if (raids == 0) "If it is bleeding, I have something for it." else pick(level + raids, "Sit down a moment. Then buy something.", "You are walking straight. That is a start.", "Linen, steel, cloth. Take what you need.")
         else -> if (raids == 0) "I buy. I sell. I forget." else pick(level + raids, "Everything is for sale, including this conversation.", "Bring me what you cannot carry home.", "Keys, mostly. Somebody is always locked out.")
+    }
+
+    /** The raid before was lost: nobody pretends otherwise, and nobody gloats. */
+    private fun afterLoss(t: Trader, salt: Int): String = when (t.id) {
+        "gravik" -> pick(salt, "Back, and lighter. It happens.", "You came back. Not everyone does.")
+        "mira" -> pick(salt, "You lost it all, I heard. Sit.", "Nothing on you but the cold. Sit down.")
+        else -> pick(salt, "Lean times. I have seen them.", "The marsh keeps what it takes.")
     }
 
     fun bought(t: Trader, name: String): String = when (t.id) {

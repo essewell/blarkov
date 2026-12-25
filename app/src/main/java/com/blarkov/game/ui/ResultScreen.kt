@@ -8,6 +8,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -48,6 +52,8 @@ import com.blarkov.game.core.Words
 import com.blarkov.game.raid.drawBody
 import com.blarkov.game.ui.theme.EnamelButton
 import com.blarkov.game.ui.theme.Glyph
+import com.blarkov.game.ui.theme.GridTray
+import com.blarkov.game.ui.theme.StampedTag
 import com.blarkov.game.ui.theme.Ink
 import com.blarkov.game.ui.theme.LocalFeedback
 import com.blarkov.game.ui.theme.Paper
@@ -117,8 +123,9 @@ private fun PaperSide(d: ResultData, tasks: Int, beat: Int, firstLoss: Boolean, 
         else -> Ink.Oxide to -3f
     }
     Plate(modifier.semantics { contentDescription = "${r.status.label}. ${ResultText.how(r)}" }, texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(16.dp)) {
+      Box(Modifier.fillMaxSize()) {
+        if (beat >= PAPER_BEATS + tasks) Stamp(r.status.label, stampColor, Modifier.align(Alignment.BottomEnd).padding(bottom = 12.dp), stampAngle, scale = STAMP_SCALE)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.fillMaxWidth().height(56.dp)) { if (beat >= PAPER_BEATS + tasks) Stamp(r.status.label, stampColor, Modifier.align(Alignment.CenterStart), stampAngle) }
             if (lost && firstLoss) Line(beat >= PAPER_BEATS + tasks) {
                 Plate(Modifier.rotate(0.5f), texture = Tex.Paper, fixings = false, contentPadding = PaddingValues(10.dp)) { Text(ResultText.FIRST_LOSS, style = Paper.Body) }
             }
@@ -158,6 +165,7 @@ private fun PaperSide(d: ResultData, tasks: Int, beat: Int, firstLoss: Boolean, 
                 }
             }
         }
+      }
     }
 }
 
@@ -168,62 +176,93 @@ private fun Line(show: Boolean, content: @Composable () -> Unit) {
     Box(Modifier.alpha(a)) { content() }
 }
 
+/** Below this width (1920x1080 is 731 dp) the body figure goes: the things need the room. */
+private val FIGURE_FROM = 800.dp
+private val TILE = 60.dp
+private const val STAMP_SCALE = 1.8f
+
 @Composable
 private fun SteelSide(d: ResultData, beat: Int, modifier: Modifier) {
     val r = d.result
     val lost = ResultText.lost(r)
-    val shown = if (lost) d.home.filter { it.lockbox } else d.home
+    val lockbox = if (lost) d.home.filter { it.lockbox } else d.home
     val killer = d.result.killer
     val hit = (killer?.part?.let { ResultText.part(it) } ?: d.result.killedPart?.let { ResultText.part(it) })
+    val wide = LocalConfiguration.current.screenWidthDp.dp >= FIGURE_FROM
+    var slip by remember { mutableStateOf<HomeItem?>(null) }
+    val scroll = rememberScrollState()
     Plate(modifier, texture = Tex.Steel, contentPadding = PaddingValues(12.dp)) {
       Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (lost) Glyph("lockbox", size = 22.dp)
-                    Text(if (lost) "The lockbox" else "Came home", style = Type.Title)
+        Column(Modifier.weight(1f).fillMaxHeight().edgeFade(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (lost) {
+                Tray("The lockbox", "lockbox", lockbox, beat, 0, 1f, emptyWords = if (beat >= 2) ResultText.EMPTY_LOCKBOX else null) { slip = it }
+                if (d.lost.isNotEmpty() && beat >= 2) {
+                    // Gravik's kit is in your hands again: said at full strength. What the marsh kept is shown dimmed and named as such.
+                    if (r.gearReturned) Tray("Gravik brought back", "take", d.lost.take(MAX_LOST_ROWS), beat, lockbox.size, 1f, more = d.lost.size - MAX_LOST_ROWS) { slip = it }
+                    else Tray("Stayed in Brackwater", null, d.lost.take(MAX_LOST_ROWS), beat, lockbox.size, 0.5f, more = d.lost.size - MAX_LOST_ROWS) { slip = it }
                 }
-                Text(
-                    if (shown.isEmpty()) "Nothing." else "${shown.size} ${if (shown.size == 1) "thing" else "things"}, ${"%.1f".format(java.util.Locale.ROOT, shown.sumOf { it.kg.toDouble() })} kg",
-                    style = Type.Note,
-                )
-            }
-            Box(
-                Modifier.weight(1f).fillMaxWidth().drawBehind {
-                    // A soft lamp glow over the lockbox, which keeps its light when the rest is gone.
-                    if (lost && shown.isNotEmpty()) drawRect(Brush.radialGradient(listOf(Ink.Chalk.copy(alpha = 0.07f), Color.Transparent), center = Offset(size.width * 0.3f, size.height * 0.3f), radius = size.maxDimension * 0.6f))
-                },
-            ) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    shown.forEachIndexed { i, it -> if (beat >= PAPER_BEATS / 2 + i) ItemRow(it) }
-                    if (shown.isEmpty() && beat >= 2) Text(if (lost) "The lockbox was empty." else "You came out with nothing.", style = Type.Body)
-                    // What stayed behind is still shown, dimmed and named as such, so the tray is not just empty steel.
-                    if (lost && d.lost.isNotEmpty() && beat >= 2) {
-                        Text("Stayed in Brackwater", style = Type.Note.copy(color = Ink.PewterLight), modifier = Modifier.padding(top = 8.dp))
-                        Column(Modifier.alpha(0.45f)) { for (i in d.lost.take(MAX_LOST_ROWS)) ItemRow(i) }
-                        if (d.lost.size > MAX_LOST_ROWS) Text("and ${d.lost.size - MAX_LOST_ROWS} more", style = Type.Note.copy(color = Ink.PewterLight))
-                    }
-                }
-            }
+            } else Tray("Came home", null, lockbox, beat, 0, 1f, emptyWords = if (beat >= 2) "You came out with nothing." else null) { slip = it }
         }
         // Who did it was said once, on the paper; here only where it hit.
-        if (lost && killer != null && hit != null) Canvas(Modifier.size(88.dp, 176.dp).semantics { contentDescription = "Where it hit: ${hit.label}" }) { drawBody(List(7) { 1f }, hit) }
+        if (wide && lost && killer != null && hit != null) Canvas(Modifier.size(88.dp, 176.dp).semantics { contentDescription = "Where it hit: ${hit.label}" }) { drawBody(List(7) { 1f }, hit) }
       }
+    }
+    slip?.let { i ->
+        PaperSheet({ slip = null }, width = 280.dp) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(i.name, style = Paper.Title)
+                Text(if (i.count > 1 && i.id != Catalog.MONEY.id) "${i.count} of them" else "One", style = Paper.Small)
+                Text("Worth ${Words.marks(i.value)}", style = Paper.Label)
+                Text("%.1f kg".format(java.util.Locale.ROOT, i.kg), style = Paper.Label)
+                if (i.found) Text("Found in the raid", style = Paper.Small)
+                EnamelButton("Close", { slip = null }, Modifier.fillMaxWidth(), texture = Tex.Steel)
+            }
+        }
     }
 }
 
-private const val MAX_LOST_ROWS = 12
+private const val MAX_LOST_ROWS = 24
 
+/** A heading, the count and weight, then the things as icons in a steel tray, each with its brass count; the total under it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemRow(i: HomeItem) {
-    val icon = rememberItemIcon(i.id)
-    Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-            if (icon != null) Image(icon, null, Modifier.size(38.dp), contentScale = ContentScale.Fit)
-            if (i.found) WaxSeal(Modifier.align(Alignment.TopEnd), 9.dp)
+private fun Tray(
+    title: String, glyph: String?, items: List<HomeItem>, beat: Int, from: Int, strength: Float,
+    emptyWords: String? = null, more: Int = 0, onTap: (HomeItem) -> Unit,
+) {
+    Column(Modifier.alpha(strength), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (glyph != null) Glyph(glyph, size = 22.dp)
+            Text(title, style = Type.Title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         }
-        Text(i.name + if (i.count > 1 && i.id != Catalog.MONEY.id) " x${i.count}" else "", style = Type.Label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text("%.1f kg".format(java.util.Locale.ROOT, i.kg), style = Type.Note.copy(color = Ink.PewterLight), textAlign = TextAlign.End, modifier = Modifier.width(56.dp))
-        Text(Words.marks(i.value), style = Type.Label.copy(fontFeatureSettings = "tnum"), textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(84.dp))
+        if (items.isEmpty()) emptyWords?.let { Text(it, style = Type.Body) }
+        else {
+            Text(
+                "${items.size} ${if (items.size == 1) "thing" else "things"}, ${"%.1f".format(java.util.Locale.ROOT, items.sumOf { it.kg.toDouble() })} kg",
+                style = Type.Note,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items.forEachIndexed { i, it -> if (beat >= PAPER_BEATS / 2 + from + i) ResultTile(it, onTap) }
+            }
+            if (more > 0) Text("and $more more", style = Type.Note.copy(color = Ink.PewterLight))
+            Text("Worth " + Words.marks(items.sumOf { it.value }), style = Type.Label.copy(fontFeatureSettings = "tnum"))
+        }
+    }
+}
+
+/** One thing in a steel cell: its icon, a wax seal if found, a brass tag for the count. Tap for the slip. */
+@Composable
+private fun ResultTile(i: HomeItem, onTap: (HomeItem) -> Unit) {
+    val icon = rememberItemIcon(i.id)
+    Box(
+        Modifier.size(TILE).clickable(onClickLabel = i.name) { onTap(i) }
+            .semantics { contentDescription = i.name + if (i.count > 1) ", ${i.count}" else "" },
+    ) {
+        GridTray(1, 1, TILE - 4.dp) {
+            if (icon != null) Image(icon, null, Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit)
+            else Text(i.name.take(4), style = Type.Small, modifier = Modifier.align(Alignment.Center))
+            if (i.found) WaxSeal(Modifier.align(Alignment.TopStart).padding(2.dp), 9.dp)
+            if (i.count > 1) StampedTag(if (i.id == Catalog.MONEY.id) Words.marks(i.count).removeSuffix(" mk") else "${i.count}", Modifier.align(Alignment.BottomEnd))
+        }
     }
 }

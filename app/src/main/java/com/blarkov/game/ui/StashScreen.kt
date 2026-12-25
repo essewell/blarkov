@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -128,7 +130,7 @@ fun StashScreen(game: GameState, onBack: () -> Unit, onGo: () -> Unit) {
                             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                 for (f in StashOps.Filter.values()) BrassTab(f.word, f == filter, { filter = f })
                             }
-                            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(stashScroll)) {
+                            Column(Modifier.weight(1f).fillMaxWidth().edgeFade(stashScroll).verticalScroll(stashScroll)) {
                                 if (p.stash.items.isEmpty()) Text("Nothing on the shelves yet.", style = Type.Body.copy(color = Ink.PewterLight), modifier = Modifier.padding(8.dp))
                                 TrayView(
                                     host, STASH_KEY, TrayGrid("Stash", p.stash.w, p.stash.h, p.stash.items.map { GridItem(it.stack, it.x, it.y) }),
@@ -166,7 +168,7 @@ private fun TopBar(game: GameState, onBack: () -> Unit, onGo: (() -> Unit)?) {
         Text("Stash", style = Type.Heading)
         MarksBadge(game)
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
-            if (load != StashOps.Load.FREE) Glyph("warning", size = 18.dp)
+            Glyph(if (load == StashOps.Load.FREE) "weight" else "warning", size = 18.dp)
             Text(
                 if (load == StashOps.Load.FREE) DeployInfo.kgText(kg) else "${DeployInfo.kgText(kg)}, ${load.word}",
                 style = Type.Label, maxLines = 1,
@@ -181,6 +183,7 @@ private fun TopBar(game: GameState, onBack: () -> Unit, onGo: (() -> Unit)?) {
 }
 
 /** What you carry, on cloth: weapons, worn gear, then every pocket and pack as its own grid. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LoadoutColumn(game: GameState, host: TrayHost, cell: Dp, tap: (ItemStack) -> Unit, hold: (ItemStack) -> Unit, modifier: Modifier, filter: StashOps.Filter) {
     val e = game.profile.loadout
@@ -188,20 +191,24 @@ private fun LoadoutColumn(game: GameState, host: TrayHost, cell: Dp, tap: (ItemS
         BoxWithConstraints(Modifier.fillMaxSize()) {
         // The guns and the four small slots side by side need 292 dp; below that the small ones go in a row under the guns.
         val narrow = maxWidth < SLOTS_BESIDE
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val loadScroll = rememberScrollState()
+        Column(Modifier.fillMaxSize().edgeFade(loadScroll).verticalScroll(loadScroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             @Composable fun slot(s: Slot, w: Dp, h: Dp) = SlotTarget(host, "slot:${s.name}", s, s.label(), e[s], w, h, tap, hold, dim = e[s]?.let { !filter.matches(it) } ?: false)
             if (narrow) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { for (s in listOf(Slot.PRIMARY, Slot.HOLSTER)) slot(s, 144.dp, 56.dp) }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (s in listOf(Slot.ARMOR, Slot.HELMET, Slot.RIG, Slot.BACKPACK)) slot(s, 56.dp, 56.dp) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { for (s in listOf(Slot.ARMOR, Slot.HELMET, Slot.RIG, Slot.BACKPACK)) slot(s, 56.dp, 56.dp) }
             } else Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { for (s in listOf(Slot.PRIMARY, Slot.HOLSTER)) slot(s, 144.dp, 56.dp) }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (pair in listOf(listOf(Slot.ARMOR, Slot.HELMET), listOf(Slot.RIG, Slot.BACKPACK))) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (s in pair) slot(s, 68.dp, 68.dp) }
                 }
             }
-            for ((name, g) in e.namedGrids()) {
-                Text(gridTitle(name), style = Type.Note.copy(color = Ink.PewterLight))
-                TrayView(host, "g:$name", TrayGrid(name, g.w, g.h, g.items.map { GridItem(it.stack, it.x, it.y) }), cell, tap, hold, dim = { !filter.matches(it) })
+            // Grids lie side by side where they fit (the rig with the pockets, the pack with the lockbox), not one under another.
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((name, g) in e.namedGrids()) Column {
+                    Text(gridTitle(name), style = Type.Note.copy(color = Ink.PewterLight))
+                    TrayView(host, "g:$name", TrayGrid(name, g.w, g.h, g.items.map { GridItem(it.stack, it.x, it.y) }), cell, tap, hold, dim = { !filter.matches(it) })
+                }
             }
         }
         }

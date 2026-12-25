@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -96,6 +98,8 @@ private sealed class Src {
 
 private val CELL = 48.dp
 private val SLOT = 56.dp
+private val CELL_MIN = 40.dp
+private val COMPACT_CELL = 40.dp
 private val BOX_W = 264.dp
 /** Below this width (1920x1080 is 731 dp) the box narrows and your things go into one scrolling column. */
 private val COMPACT_BELOW = 800.dp
@@ -267,6 +271,8 @@ private fun YoursTray(
     fun mine(name: String) = loot.player.grids.firstOrNull { it.name == name }
 
     Plate(modifier.absorbs(), texture = Tex.Cloth, contentPadding = PaddingValues(10.dp)) {
+      BoxWithConstraints(Modifier.fillMaxSize()) {
+        val (cell, slot) = yoursCell(maxWidth, maxHeight, loot.player.grids.filter { it.name != "Pockets" }, compact)
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("You", style = Type.Title)
@@ -285,13 +291,13 @@ private fun YoursTray(
             // Pockets sit beside the worn slots: the lockbox then fits in the row below without scrolling sideways.
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (s in listOf(Slot.PRIMARY, Slot.HOLSTER, Slot.ARMOR, Slot.HELMET, Slot.RIG, Slot.BACKPACK)) {
-                    SlotTarget(host, "slot:${s.name}", s, s.label(), loot.player.slots[s], SLOT, SLOT, { st -> onMine(null, st) }, { st -> hold(null, st) })
+                    SlotTarget(host, "slot:${s.name}", s, s.label(), loot.player.slots[s], slot, slot, { st -> onMine(null, st) }, { st -> hold(null, st) })
                 }
                 Spacer(Modifier.width(4.dp))
                 mine("Pockets")?.let { g ->
                     Column {
                         Text(g.name, style = Type.Note)
-                        TrayView(host, "mine:${g.name}", g.asTray(), CELL, { st -> onMine(g.name, st) }, { st -> hold(g.name, st) })
+                        TrayView(host, "mine:${g.name}", g.asTray(), cell, { st -> onMine(g.name, st) }, { st -> hold(g.name, st) })
                     }
                 }
             }
@@ -299,7 +305,7 @@ private fun YoursTray(
                 for (name in listOf("Rig", "Backpack")) mine(name)?.let { g ->
                     Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
                         Text(g.name, style = Type.Note)
-                        TrayView(host, "mine:${g.name}", g.asTray(), CELL, { st -> onMine(g.name, st) }, { st -> hold(g.name, st) })
+                        TrayView(host, "mine:${g.name}", g.asTray(), cell, { st -> onMine(g.name, st) }, { st -> hold(g.name, st) })
                     }
                 }
                 mine("Secure")?.let { g ->
@@ -310,40 +316,60 @@ private fun YoursTray(
                             Glyph("lockbox", size = 16.dp)
                             Text("Lockbox", style = Type.Note)
                         }
-                        TrayView(host, "mine:Secure", g.asTray(), CELL, { st -> onMine("Secure", st) }, { st -> hold("Secure", st) })
-                        Text("Kept if you are lost", style = Type.Note.copy(color = Ink.PewterLight), modifier = Modifier.width(CELL * g.w))
+                        TrayView(host, "mine:Secure", g.asTray(), cell, { st -> onMine("Secure", st) }, { st -> hold("Secure", st) })
+                        Text("Kept if you are lost", style = Type.Note.copy(color = Ink.PewterLight), modifier = Modifier.width(cell * g.w))
                     }
                 }
             }
         }
+      }
     }
 }
 
-/** Narrow screens: worn slots at 48 dp in two rows of three, and everything else in one scrolling column, lockbox first. */
+/**
+ * The cell and the slot that fit the tray, never under 40 dp: the wide layout needs ten cells and 82 dp across for the slots and
+ * pockets, and the tallest of rig, backpack and lockbox beside the header and the slot row. Touch snaps to whole cells.
+ */
+private fun yoursCell(w: Dp, h: Dp, grids: List<UiGrid>, compact: Boolean): Pair<Dp, Dp> {
+    val cols = grids.sumOf { it.w }.coerceAtLeast(1)
+    val rows = grids.maxOfOrNull { it.h }?.coerceAtLeast(1) ?: 1
+    val byWidth = if (compact) CELL else minOf((w - 82.dp) / 10, (w - 36.dp) / cols)
+    val byHeight = if (compact) CELL else (h - 56.dp - 66.dp - 28.dp) / rows
+    val c = minOf(CELL, maxOf(CELL_MIN, minOf(byWidth, maxOf(byHeight, CELL_MIN))))
+    return c to minOf(SLOT, c + 8.dp)
+}
+
+/** Narrow screens: slots in two rows of three, then rig, backpack, pockets and lockbox, two abreast where they fit, in one column that scrolls. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CompactYours(
     loot: LootState, host: TrayHost, mine: (String) -> UiGrid?, onMine: (String?, ItemStack) -> Unit, hold: (String?, ItemStack) -> Unit,
 ) {
+    val small = COMPACT_CELL
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (row in listOf(Slot.PRIMARY, Slot.HOLSTER, Slot.ARMOR, Slot.HELMET, Slot.RIG, Slot.BACKPACK).chunked(3)) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (s in row) SlotTarget(host, "slot:${s.name}", s, s.label(), loot.player.slots[s], CELL, CELL, { st -> onMine(null, st) }, { st -> hold(null, st) })
+                for (s in row) SlotTarget(host, "slot:${s.name}", s, s.label(), loot.player.slots[s], small, small, { st -> onMine(null, st) }, { st -> hold(null, st) })
             }
         }
-        Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            for (name in listOf("Rig", "Backpack", "Pockets")) mine(name)?.let { g ->
+                Column {
+                    Text(g.name, style = Type.Note)
+                    TrayView(host, "mine:${g.name}", g.asTray(), small, { st -> onMine(g.name, st) }, { st -> hold(g.name, st) })
+                }
+            }
             mine("Secure")?.let { g ->
                 Column(Modifier.border(2.dp, Ink.Pewter, RoundedCornerShape(5.dp)).padding(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Glyph("lockbox", size = 16.dp)
-                        Text("Lockbox, kept if you are lost", style = Type.Note)
+                        Text("Lockbox", style = Type.Note)
                     }
-                    TrayView(host, "mine:Secure", g.asTray(), CELL, { st -> onMine("Secure", st) }, { st -> hold("Secure", st) })
-                }
-            }
-            for (name in listOf("Pockets", "Rig", "Backpack")) mine(name)?.let { g ->
-                Column {
-                    Text(g.name, style = Type.Note)
-                    TrayView(host, "mine:${g.name}", g.asTray(), CELL, { st -> onMine(g.name, st) }, { st -> hold(g.name, st) })
+                    TrayView(host, "mine:Secure", g.asTray(), small, { st -> onMine("Secure", st) }, { st -> hold("Secure", st) })
+                    Text("Kept if lost", style = Type.Note.copy(color = Ink.PewterLight), modifier = Modifier.width(small * g.w))
                 }
             }
         }

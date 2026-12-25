@@ -42,7 +42,9 @@ import com.blarkov.game.ui.theme.TideGauge
 import com.blarkov.game.ui.theme.Type
 import com.blarkov.game.ui.theme.arrives
 import com.blarkov.game.ui.theme.rememberReduceMotion
-import kotlinx.coroutines.delay
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 
 private const val BUILD_MS = 700L
 
@@ -56,10 +58,11 @@ fun StationSheet(game: GameState, s: Station, plateOnRight: Boolean, onClose: ()
     val notices = LocalNotices.current
     val reduce = rememberReduceMotion()
     var building by remember { mutableStateOf(false) }
+    val buildGauge = remember { Animatable(0f) }
     // The tide line fills for 700 ms, the hammer falls, then the new picture is baked and fades in.
     LaunchedEffect(building) {
-        if (!building) return@LaunchedEffect
-        if (!reduce) delay(BUILD_MS)
+        if (!building) { buildGauge.snapTo(0f); return@LaunchedEffect }
+        if (!reduce) buildGauge.animateTo(1f, tween(BUILD_MS.toInt(), easing = LinearEasing)) else buildGauge.snapTo(1f)
         fb.hammer()
         val err = p.hideout.upgrade(p, s)
         if (err != null) notices.say(err) else game.changed()
@@ -82,16 +85,17 @@ fun StationSheet(game: GameState, s: Station, plateOnRight: Boolean, onClose: ()
                             Text(s.blurb, style = Type.Body.copy(color = Ink.PewterLight))
                             LineRow("Now", Stations.now(s, level))
                             Stations.next(s, level)?.let { LineRow("Next", it) }
-                            if (level < Hideout.MAX_LEVEL) CostTray(game, s)
+                            // What the station does for you now comes before what the next level costs.
                             when (s) {
                                 Station.BENCH -> if (level > 0) BenchRows(game)
                                 Station.STOVE -> if (level > 0) StoveRow(game)
                                 Station.RADIO -> if (level > 0) RadioSlip(game)
                                 else -> {}
                             }
+                            if (level < Hideout.MAX_LEVEL) CostTray(game, s)
                         }
                         Column(Modifier.padding(top = 8.dp)) {
-                            if (building) TideGauge(1f, Modifier.fillMaxWidth().height(14.dp).padding(bottom = 2.dp), still = reduce)
+                            if (building) TideGauge(buildGauge.value, Modifier.fillMaxWidth().height(14.dp).padding(bottom = 2.dp), still = reduce)
                             when {
                                 level >= Hideout.MAX_LEVEL -> Text("As good as it gets.", style = Type.Label.copy(color = Ink.PewterLight), modifier = Modifier.padding(vertical = 14.dp))
                                 Stations.canBuild(p, s) -> EnamelButton(Stations.buildLabel(p, s), { if (!building) building = true }, Modifier.fillMaxWidth().height(56.dp), primary = true, enabled = !building)
@@ -122,9 +126,12 @@ private fun CostTray(game: GameState, s: Station) {
             Text("It takes", style = Type.Note.copy(color = Ink.PewterLight))
             for (r in Stations.costRows(p, s)) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (r.short) Glyph("warning", size = 18.dp, tint = Ink.Chalk, description = "Short") else Glyph("done", size = 18.dp, tint = Ink.Pewter)
-                Text(r.label, style = Type.Body, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(r.label, style = Type.Body)
+                    if (r.short && r.foundIn.isNotEmpty()) Text("Found in ${r.foundIn}", style = Type.Note.copy(color = Ink.PewterLight))
+                }
                 Text(
-                    if (r.marks) "${marksText(r.have)} of ${marksText(r.need)}" else r.text,
+                    if (r.marks) "${marksText(r.need)}, you have ${marksText(r.have).removeSuffix(" mk")}" else r.text,
                     style = Type.Label.copy(color = if (r.short) Ink.Chalk else Ink.PewterLight),
                     modifier = if (r.short) Modifier.padding(horizontal = 6.dp) else Modifier,
                 )
