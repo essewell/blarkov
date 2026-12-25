@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -46,6 +47,8 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -53,6 +56,8 @@ import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.blarkov.game.R
 import com.blarkov.game.core.ItemStack
@@ -74,26 +79,27 @@ object Tex {
     val Steel get() = R.drawable.ui_steel
     val Brass get() = R.drawable.ui_brass
     val Oxide get() = R.drawable.ui_oxide
+    /** What plates are screwed to: menu backgrounds, shelves, table tops. */
+    val Timber get() = R.drawable.ui_timber
+    /** Tide tables, ledgers, dockets. Text on it is [Ink.Soot]. */
+    val Paper get() = R.drawable.ui_paper
+    /** Oilcloth: the inside of a bag, the lining of a drawer. */
+    val Cloth get() = R.drawable.ui_cloth
 }
 
-/** Chips to dark steel at the corners, as irregular little polygons (enamel flakes where the plate is bolted). */
-private fun DrawScope.chips(steel: Brush, d: Float) {
-    val spec = listOf(
-        floatArrayOf(0f, 0f, 11f, 0f, 8f, 3f, 5f, 2.5f, 3.5f, 6f, 0f, 9f),
-        floatArrayOf(0f, 0f, 6f, 0f, 4f, 4f, 1.5f, 8f, 0f, 5f),
-    )
-    val corners = listOf(Offset.Zero to (1f to 1f), Offset(size.width, 0f) to (-1f to 1f), Offset(0f, size.height) to (1f to -1f), Offset(size.width, size.height) to (-1f to -1f))
-    corners.forEachIndexed { i, (o, sgn) ->
-        val s = spec[i % 2]
-        val p = Path()
-        var k = 0
-        while (k < s.size) {
-            val x = o.x + s[k] * d * sgn.first; val y = o.y + s[k + 1] * d * sgn.second
-            if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
-            k += 2
+/** Enamel flakes off where a plate is bolted. Which corners, and how badly, follows from the plate's size, so it never flickers. */
+private fun DrawScope.chips(sheet: ImageBitmap) {
+    val cell = sheet.height
+    val side = 24.dp.toPx()
+    if (size.minDimension < side * 1.6f) return
+    val hash = size.width.toInt() * 31 + size.height.toInt() * 17
+    for (corner in 0..3) {
+        if ((hash shr corner) % 5 == 0) continue
+        val right = corner % 2 == 1
+        val low = corner / 2 == 1
+        withTransform({ scale(if (right) -1f else 1f, if (low) -1f else 1f, center) }) {
+            drawImage(sheet, IntOffset((hash / 7 + corner * 3) % 4 * cell, 0), IntSize(cell, cell), dstSize = IntSize(side.toInt(), side.toInt()))
         }
-        p.close()
-        drawPath(p, steel)
     }
 }
 
@@ -114,12 +120,15 @@ fun Plate(
     val enamel = tile(texture)
     val steel = tile(Tex.Steel)
     val fix = ImageBitmap.imageResource(R.drawable.ui_fixing)
+    val flakes = ImageBitmap.imageResource(R.drawable.ui_chips)
     Box(
         modifier.drawBehind {
             val r = CornerRadius(Corner.toPx())
             drawRoundRect(enamel, cornerRadius = r)
             if (deep) drawRoundRect(Color.Black.copy(alpha = 0.28f), cornerRadius = r)
-            chips(Brush.linearGradient(listOf(Ink.SteelDark, Ink.Steel)), density)
+            // One light, upper left, falling off across the whole plate: this is what keeps a large plate from being wallpaper.
+            drawRoundRect(Brush.linearGradient(0f to Color.White.copy(alpha = 0.07f), 0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.26f)), cornerRadius = r)
+            if (texture == Tex.Enamel || texture == Tex.Oxide) clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, r)) }) { chips(flakes) }
             drawRoundRect(steel, cornerRadius = r, style = Stroke(1.dp.toPx()), alpha = 0.55f, blendMode = BlendMode.Multiply)
             drawRoundRect(Ink.Soot.copy(alpha = 0.9f), cornerRadius = r, style = Stroke(1.dp.toPx()))
             if (pressed) drawRoundRect(Color.Black.copy(alpha = 0.55f), topLeft = Offset(1.dp.toPx(), 1.dp.toPx()), size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), cornerRadius = r, style = Stroke(1.dp.toPx()))
@@ -127,7 +136,7 @@ fun Plate(
             if (fixings && size.width > 80.dp.toPx() && size.height > 60.dp.toPx()) {
                 val f = 9.dp.toPx(); val m = 5.dp.toPx()
                 for (p in listOf(Offset(m, m), Offset(size.width - m - f, m), Offset(m, size.height - m - f), Offset(size.width - m - f, size.height - m - f))) {
-                    drawImage(fix, dstOffset = androidx.compose.ui.unit.IntOffset(p.x.toInt(), p.y.toInt()), dstSize = androidx.compose.ui.unit.IntSize(f.toInt(), f.toInt()))
+                    drawImage(fix, dstOffset = IntOffset(p.x.toInt(), p.y.toInt()), dstSize = IntSize(f.toInt(), f.toInt()))
                 }
             }
         }.padding(contentPadding),
