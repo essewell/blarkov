@@ -178,6 +178,8 @@ def _hf(size, zfn, mat, res=48, at=(0, 0, 0), rot=0, inside=None, pool=0.0, smoo
     """A height field like model.grid, which also writes 'pool': how far each point lies below its neighbourhood, so
     tarpaulins can show standing water. pool is the depth in metres that counts as full."""
     w, h = size
+    if inside is not None:
+        res = max(res, 72)                                                    # a cut-out edge is made of whole cells: fine cells keep it from stepping
     nx, ny = max(2, round(w * res)) + 1, max(2, round(h * res)) + 1
     x, y = np.meshgrid(np.linspace(-w / 2, w / 2, nx), np.linspace(-h / 2, h / 2, ny))
     z = np.array(np.broadcast_to(np.asarray(zfn(x, y), float), x.shape))
@@ -916,8 +918,8 @@ def _stripes(seed, a='arterial', b='chalk', pitch=0.3):
         s = mats.worn_wood.surf(g, 'x', 'plank')
         k = ((g.local.x + g.local.y) / pitch).frac()
         band = g.step((k - 0.5).abs(), 0.26, 0.24)
-        faded = g.step(g.noise(g.warp(g.p, 6, 0.05), 5, 5, 0.65), 0.05, 0.4)
-        paint = g.mix(shade(PAL[a], 0.5), shade(PAL[b], 0.4), band)
+        faded = g.step(g.noise(g.warp(g.p, 6, 0.05), 5, 5, 0.65), 0.2, 0.7)
+        paint = g.mix(shade(PAL[a], 0.42), shade(PAL[b], 0.34), band)
         paint = g.mix(paint, shade(PAL['soot'], 1.4), g.step(g.noise(g.p, 4, 4), 0.45, 0.85) * 0.6)
         paint = g.mix(paint, shade(PAL['pewter'], 0.5), g.step(g.noise(g.vec(g.p.x * 9.0, g.p.y * 1.5, g.p.z * 9.0), 1.0, 5), 0.55, 0.85) * 0.45)
         c = g.mix(s.color, paint, faded * 0.92)
@@ -1261,9 +1263,16 @@ def drain_head(at=(0, 0), rot=0, seed=0, variant=0, w=7.0, h=1.0, height=2.6, **
         else:
             parts.append(model.box((0.05, 0.98, 0.05), iron, (x, 0.0, 2.44), bevel=0.008))
     # the apron and the stain below the mouth
-    wet = mats.custom('dh_wet', lambda g: Surf(g.mix(shade(PAL['eel'], 0.7), shade(PAL['silt'], 0.6), g.noise(g.p, 15, 4)), g.noise(g.p, 40, 3) * 0.004, 0.75), wear=0, grime=0.4, wet=0.6, seed=seed, space='object')
-    parts.append(_hf((m1 - m0 + 0.9, 0.6), lambda x, y: 0.006 + (fields.noise(x, y, 10, 3, seed) - 0.5) * 0.01, wet, 40, (0.0, -0.85, 0.0),
-                     inside=lambda x, y: (x / ((m1 - m0 + 0.9) / 2)) ** 2 + (y / 0.3) ** 2 < 1.0 + (fields.noise(x, y, 6, 3, seed) - 0.5) * 0.5, name='apron'))
+    wet = mats.custom('dh_wet', lambda g: Surf(g.mix(shade(PAL['eel'], 0.55), shade(PAL['silt'], 0.5), g.noise(g.p, 15, 4)), g.noise(g.p, 40, 3) * 0.004, 0.85), wear=0, grime=0.4, wet=0.8, seed=seed, space='object')
+    parts.append(_hf((m1 - m0 + 1.6, 1.25), lambda x, y: 0.006 + (fields.noise(x, y, 10, 3, seed) - 0.5) * 0.01, wet, 40, (0.0, -1.0, 0.0),
+                     inside=lambda x, y: (x / ((m1 - m0 + 1.6) / 2)) ** 2 + (y / 0.6) ** 2 < 1.0 + (fields.noise(x, y, 6, 3, seed) - 0.5) * 0.6, name='apron'))
+    for k, dx in enumerate((-1.0, 0.1, 1.05)):                                                    # the runnels the outflow has worn across the apron
+        run = [(dx + 0.05 * math.sin(t * 5 + k), -0.55 - t * 0.6, 0.012) for t in np.linspace(0, 1, 9)]
+        parts.append(model.tube(run, 0.035 - 0.006 * k, wet, per=0, sides=6))
+    chalk = mats.custom('fw_dhchalk', lambda g: Surf(shade(PAL['chalk'], 0.7), 0.0, 0.2), space='object', wear=0.6, grime=0.8, seed=seed)
+    for (x0, y0, x1, y1) in ((-1.9, -1.3, -1.9, -0.85), (-1.9, -0.85, -2.05, -1.0), (-1.9, -0.85, -1.75, -1.0)):   # a raider's chalk arrow up to the mouth
+        d = math.hypot(x1 - x0, y1 - y0)
+        parts.append(model.box((0.035, d, 0.008), chalk, ((x0 + x1) / 2, (y0 + y1) / 2, 0.0), math.degrees(math.atan2(x1 - x0, -(y1 - y0))) + 0, 0.002))
     # weed in the cracks and a drift of silt in the corners
     weed = mats.sedge()
     for gx in (-W / 2 + 0.3, W / 2 - 0.3, m0 - 0.25, m1 + 0.25):
