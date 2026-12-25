@@ -110,18 +110,23 @@ def _ceramic(seed, tint='chalk', wear=0.5):
     return mats.enamel(color=tint, wear=wear, grime=0.6, seed=seed, space='object')
 
 
-def _lump(size, height, mat, seed, at=(0, 0, 0), rot=0, fold=0.018, res=80, p=3, skew=0.0):
-    """A soft heap: a rounded mound of cloth with creases and a ragged outline."""
+def _under(w, h, seed, blobs):
+    """The height of what is under a cloth: a few soft lumps, as (x, y, rx, ry, height) in a plan w x h."""
+    def over(x, y):
+        s = 0 * x
+        for cx, cy, rx, ry, ht in blobs:
+            s = np.maximum(s, ht * np.exp(-(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2)))
+        return s
+    return over
+
+
+def _lump(size, height, mat, seed, at=(0, 0, 0), rot=0, fold=0.018, res=60, p=3, skew=0.0):
+    """A soft heap of cloth (or ash, stuffing): draped over a few hidden lumps, so it has creases, a soft ragged outline and a
+    shadowed fold where it meets the floor."""
     w, h = size
-
-    def z(x, y):
-        q = (np.abs(x) / (w / 2)) ** 2 + (np.abs(y) / (h / 2)) ** 2
-        return np.clip(1 - q, 0, 1) ** 0.6 * height * (1 + skew * x / w) + model.crumple(x, y, 5, fold, seed) * np.clip(1 - q, 0, 1)
-
-    def inside(x, y):
-        edge = (fields.noise(x, y, 4, 3, seed + 9) - 0.5) * 0.35
-        return (np.abs(x) / (w / 2)) ** 2 + (np.abs(y) / (h / 2)) ** 2 < 0.95 + edge
-    return model.grid(size, z, mat, res, at, rot, smooth=80, inside=inside)
+    rng = _rng(seed, 5)
+    blobs = [(rng.normal(0, w * 0.12), rng.normal(0, h * 0.12), w * rng.uniform(0.2, 0.3), h * rng.uniform(0.2, 0.32), height * rng.uniform(0.6, 1.0)) for _ in range(3)]
+    return model.drape(size, _under(w, h, seed, blobs), mat, max(fold, 0.015) * 1.8, 4.5, min(res, 70), seed, max(min(w, h) * 0.3, 0.08), at, rot)
 
 
 def _folded(size, n, base, seed, at=(0, 0, 0), rot=0, stripe=None):
@@ -137,6 +142,18 @@ def _folded(size, n, base, seed, at=(0, 0, 0), rot=0, stripe=None):
                                (rng.normal(0, 0.012), rng.normal(0, 0.012), z), rng.normal(0, 1.8), 0.012, 3))
         z += th * 0.92
     return model.group(parts, at, rot)
+
+
+def _deck(cx, cy, z, length, width, thick, seed, n, wet=0.2, wear=0.7, grime=0.7, rot=0.0):
+    """A top or shelf made of n separate boards laid side by side with hairline gaps, each its own length of timber."""
+    rng = _rng(seed, 41)
+    mat = mats.planks(board=None, axis='x', color='plank', wear=wear, grime=grime, wet=wet, seed=seed, space='object')
+    bw = width / n
+    parts = []
+    for i in range(n):
+        shift = rng.uniform(-0.01, 0.01)
+        parts.append(model.board(length - rng.uniform(0, 0.03), bw - 0.006, thick - rng.uniform(0, 0.004), mat, seed + i * 5, (shift, -width / 2 + bw * (i + 0.5), 0.0), rng.normal(0, 0.4), 0.003, 0.004))
+    return model.group(parts, (cx, cy, z), rot)
 
 
 def _mound(x, y, L, W, t, p=8):
@@ -178,31 +195,33 @@ def _pillow(at, rot, mat, seed, size=(0.5, 0.33), flat=0.0):
         q = (np.abs(x) / (w / 2)) ** 3 + (np.abs(y) / (h / 2)) ** 3
         pinch = 1 - 0.55 * np.exp(-((np.abs(x) - w / 2) ** 2 + (np.abs(y) - h / 2) ** 2) / 0.006)
         return np.clip(1 - q, 0, 1) ** 0.5 * 0.09 * (1 - flat) * pinch + model.crumple(x, y, 9, 0.006, seed) * (q < 0.8)
-    return model.grid(size, z, mat, 90, at, rot, smooth=80, inside=lambda x, y: (np.abs(x) / (w / 2)) ** 3 + (np.abs(y) / (h / 2)) ** 3 < 0.97)
+    return model.grid(size, z, mat, 200, at, rot, smooth=80, inside=lambda x, y: (np.abs(x) / (w / 2)) ** 3 + (np.abs(y) / (h / 2)) ** 3 < 0.97)
 
 
 def _duffel(at, rot, seed, mat=None):
     """A kit bag someone left behind: a lumpy canvas sausage with a strap."""
     rng = _rng(seed, 11)
     canvas = mat or mats.canvas(color=('webbing', 'canvas', 'oilskin')[seed % 3], wear=0.6, grime=0.7, seed=seed, space='object')
-    L = rng.uniform(0.55, 0.7)
-    path = [(-L / 2, 0, 0.12), (-L / 4, rng.normal(0, 0.02), 0.14), (L / 4, rng.normal(0, 0.02), 0.14), (L / 2, 0, 0.1)]
-    body = model.loft(path, [(0.1, 0.12), (0.14, 0.15), (0.14, 0.14), (0.09, 0.1)], canvas, 14)
+    L = rng.uniform(0.42, 0.52)
+    path = [(-L / 2, 0, 0.13), (-L / 4, rng.normal(0, 0.02), 0.16), (L / 4, rng.normal(0, 0.02), 0.16), (L / 2, 0, 0.12)]
+    body = model.loft(path, [(0.12, 0.13), (0.17, 0.17), (0.18, 0.16), (0.12, 0.12)], canvas, 14)
     body = model.wrinkle(body, 0.01, 8, seed, 1)
-    strap = model.tube([(-L / 5, -0.15, 0.13), (-L / 5, 0.0, 0.29), (-L / 5, 0.15, 0.13)], 0.017, mats.webbing(wear=0.5, grime=0.6, seed=seed),
+    strap = model.tube([(-L / 5, -0.17, 0.13), (-L / 5, 0.0, 0.31), (-L / 5, 0.17, 0.13)], 0.017, mats.webbing(wear=0.5, grime=0.6, seed=seed),
                        per=6, sides=6)
     return model.group([body, strap], at, rot)
 
 
 def _coat(at, rot, seed):
-    """A coat left lying where it was dropped: body, two sleeves, collar."""
+    """A coat dropped in a heap: the body bunched up round a few lumps, one sleeve folded across the chest, the other trailing under
+    it, so that it never reads as a person lying down."""
     rng = _rng(seed, 13)
     col = ('#3F4A55', '#5A5240', '#4B4F4A', '#6A5846')[seed % 4]
     cloth = fabric(col, seed + 5, wear=0.2, grime=0.6, name='coat')
-    body = model.drape((0.55, 0.5), lambda x, y: 0.01 + 0 * x, cloth, 0.02, 4, 44, seed, 0.06)
-    s1 = model.loft([(0.1, 0.2, 0.03), (0.28, 0.32 + rng.uniform(-0.05, 0.05), 0.03), (0.47, 0.3, 0.03)], [(0.055, 0.075), (0.05, 0.06), (0.04, 0.045)], cloth, 10)
-    s2 = model.loft([(0.1, -0.2, 0.03), (0.3, -0.16, 0.03), (0.4, -0.3 + rng.uniform(-0.05, 0.05), 0.03)], [(0.055, 0.075), (0.05, 0.06), (0.04, 0.045)], cloth, 10)
-    return model.group([body, s1, s2], at, rot)
+    blobs = [(rng.normal(0, 0.06), rng.normal(0, 0.05), 0.17, 0.15, 0.1), (0.12, 0.08, 0.1, 0.12, 0.07), (-0.1, -0.1, 0.12, 0.1, 0.08)]
+    body = model.drape((0.6, 0.5), _under(0.6, 0.5, seed, blobs), cloth, 0.05, 4, 56, seed, 0.14)
+    s1 = model.loft([(0.12, 0.2, 0.05), (0.22, 0.14, 0.1), (0.3, 0.02, 0.09), (0.26, -0.08, 0.07)], [(0.055, 0.075), (0.05, 0.06), (0.045, 0.055), (0.035, 0.045)], cloth, 10)
+    s2 = model.loft([(-0.1, -0.22, 0.03), (0.0, -0.3, 0.035), (0.16, -0.3, 0.03), (0.26, -0.22, 0.03)], [(0.05, 0.07), (0.05, 0.06), (0.04, 0.05), (0.035, 0.04)], cloth, 10)
+    return model.group([body, model.wrinkle(s1, 0.012, 9, seed, 1), model.wrinkle(s2, 0.012, 9, seed + 3, 1)], at, rot)
 
 
 def _book(size, at, rot, seed, z=0.0):
@@ -680,7 +699,6 @@ def wash_copper(at=(0, 0), rot=0, seed=0, variant=0, w=1.0, h=1.0, height=1.1, *
     rng = _rng(seed, 10)
     brick = mats.brick(coursed=True, wear=0.6, grime=0.8, seed=seed, space='object')
     cu = _copper(seed)
-    brass = mats.brick  # placeholder to keep names honest below
     brassm = mats.brass(wear=0.6, grime=0.6, seed=seed)
     parts = [model.box((0.94, 0.94, 0.78), brick, (0, 0, 0), 0, 0.012)]
     pot = model.lathe([(0, 0.72), (0.34, 0.72), (0.4, 0.82), (0.42, 1.04), (0.45, 1.09), (0.455, 1.12), (0.42, 1.12), (0.4, 1.06), (0.37, 1.02), (0.0, 1.02)],
@@ -699,7 +717,6 @@ def wash_copper(at=(0, 0), rot=0, seed=0, variant=0, w=1.0, h=1.0, height=1.1, *
     stick.rotation_euler = (0, math.radians(90), math.radians(rng.uniform(25, 60)))
     stick.location = (-0.46 * math.cos(math.radians(40)), -0.46 * math.sin(math.radians(40)), 1.17)
     parts.append(stick)
-    parts.append(model.box((0.16, 0.12, 0.018), brick, (0.28, 0.42, 0.0), 0, 0.004)) if False else None
     return model.group([p for p in parts if p is not None], (*at, 0), rot)
 
 
@@ -805,7 +822,6 @@ PROPS['clothes_horse'] = clothes_horse
 def linen_shelf(at=(0, 0), rot=0, seed=0, variant=0, w=4.0, h=1.0, height=2.0, **_):
     """The linen store's slatted shelves, back at -y, 4 m long: folded sheets and blankets in stacks, half of them pulled down."""
     rng = _rng(seed, 15)
-    wood = mats.planks(board=0.1, axis='x', color='plank', wear=0.6, grime=0.6, seed=seed, space='object')
     post = mats.worn_wood(wear=0.5, grime=0.6, seed=seed + 1, space='object', edge=0.012)
     L, D = 3.9, 0.52
     parts = []
@@ -813,7 +829,7 @@ def linen_shelf(at=(0, 0), rot=0, seed=0, variant=0, w=4.0, h=1.0, height=2.0, *
         parts.append(model.box((0.06, D, height), post, (-L / 2 + i * L / 8, -0.24, 0), 0, 0.006))
     zs = (0.25, 0.7, 1.15, 1.6, 1.95)
     for z in zs:
-        parts.append(model.box((L, D - 0.02, 0.03), wood, (0, -0.24, z - 0.03), 0, 0.005))
+        parts.append(_deck(0, -0.24, z - 0.03, L, D - 0.02, 0.03, seed + int(z * 10), 4, 0.1, 0.6, 0.6))
     whites = ['#B9B198', '#A9A48F', '#C3BC9F', '#8E9188', '#7B8A8A', '#8D8470']
     for z in zs:
         x = -L / 2 + 0.12
@@ -872,30 +888,25 @@ def _mug(at, seed, tipped=0.0, rot=0.0):
 def _card(at, rot, seed, up, red):
     face = mats.custom('card', lambda g: Surf(g.mix(shade(PAL['chalk'], 0.62), shade(PAL['oilskin'], 0.8), g.noise(g.p, 20, 3)), 0.0, 0.2) if up else
                        Surf(g.mix(shade(PAL['eel'], 0.9), shade(PAL['bottle'], 1.2), g.noise(g.p, 30, 3)), 0.0, 0.2), grime=0.5, seed=seed, space='object')
-    c = model.box((0.063, 0.09, 0.0025), face, at, rot, 0.0006, 1)
+    parts = [model.box((0.063, 0.09, 0.0025), face)]
     if up:
         pip = mats.custom('pip', lambda g: Surf(shade(PAL['arterial'] if red else PAL['soot'], 0.9 if red else 1.4), 0.0, 0.2), space='object')
-        c2 = model.cylinder(0.011, 0.001, pip, (0, 0.0, 0.0025), 0, 0.0004, 6)
-        c3 = model.cylinder(0.008, 0.001, pip, (0.0, 0.025, 0.0025), 0, 0.0004, 6)
-        c4 = model.cylinder(0.008, 0.001, pip, (0.0, -0.025, 0.0025), 0, 0.0004, 6)
-        return model.group([c, c2, c3, c4], (0, 0, 0), 0) if False else model.group([c], (0, 0, 0), 0)
-    return c
+        parts.append(model.cylinder(0.012, 0.001, pip, (0.0, 0.0, 0.0025), 0, 0.0004, 6))
+    return model.group(parts, at, rot)
 
 
 def mess_table(at=(0, 0), rot=0, seed=0, variant=0, w=2.0, h=1.0, height=0.8, **_):
     """A trestle mess table with a bench down each side, a game of cards left mid-hand, tin plates, a knocked-over mug."""
     rng = _rng(seed, 16)
-    top_m = mats.planks(board=0.11, axis='x', color='plank', wear=0.7, grime=0.7, seed=seed, space='object')
-    ben_m = mats.planks(board=0.2, axis='x', color='plank', wear=0.8, grime=0.8, seed=seed + 1, space='object')
     leg = mats.worn_wood(wear=0.6, grime=0.7, seed=seed + 2, space='object')
-    parts = [model.box((1.92, 0.56, 0.04), top_m, (0, 0, 0.74), 0, 0.008)]
+    parts = [_deck(0, 0, 0.74, 1.92, 0.56, 0.04, seed, 5, 0.2, 0.55, 0.5)]
     for sx in (-1, 1):
         parts.append(model.box((0.06, 0.56, 0.74), leg, (sx * 0.75, 0, 0), 0, 0.006))
     parts.append(model.box((1.7, 0.04, 0.05), leg, (0, 0, 0.3), 0, 0.006))
     for sy in (-1, 1):
         off = rng.uniform(-0.03, 0.03) if sy == 1 else rng.uniform(0.0, 0.1)
         rt = rng.uniform(-1.5, 1.5) if sy == 1 else rng.uniform(4, 9)
-        parts.append(model.box((1.8, 0.21, 0.04), ben_m, (rng.uniform(-0.05, 0.05), sy * (0.385 + off), 0.43), rt, 0.008))
+        parts.append(_deck(rng.uniform(-0.05, 0.05), sy * (0.385 + off), 0.43, 1.8, 0.21, 0.04, seed + 9 + sy, 1, 0.2, 0.6, 0.55, rt))
         for sx in (-0.7, 0.7):
             parts.append(model.box((0.05, 0.17, 0.43), leg, (sx, sy * 0.385, 0), 0, 0.005))
     zt = 0.78
@@ -983,7 +994,6 @@ def cooking_range(at=(0, 0), rot=0, seed=0, variant=0, w=2.0, h=1.0, height=1.0,
     rusty = mats.rusted_steel(clean=0.3, wear=0.5, grime=0.8, seed=seed, space='object')
     brass = mats.brass(wear=0.6, grime=0.6, seed=seed)
     parts = [model.box((1.8, 0.72, 0.86), iron, (0, -0.1, 0.0), 0, 0.012), model.box((1.84, 0.76, 0.04), iron, (0, -0.1, 0.86), 0, 0.01)]
-    parts.append(model.box((0.5, 0.3, 0.9), iron, (0.55, 0.0, 0.0), 0, 0.01)) if False else None
     for i, x in enumerate((-0.55, 0.05)):
         for y in (-0.22, 0.04):
             parts.append(model.lathe([(0, 0), (0.13, 0), (0.135, 0.01), (0.12, 0.016), (0, 0.016)], rusty, (x, y - 0.0, 0.9), 0, segments=24))
@@ -1033,22 +1043,24 @@ def _timber(seed, wet=0.3, wear=0.7, grime=0.7, name=0):
 
 def _coal(seed):
     def build(g):
-        facet = g.cells(g.warp(g.p, 25, 0.02), 90)
+        facet = g.cells(g.warp(g.p, 25, 0.02), 70)
+        edge = g.step(g.cells(g.warp(g.p, 25, 0.02), 70, 'DISTANCE_TO_EDGE'), 0.06, 0.0)
         n = g.noise(g.p, 40, 3)
-        c = g.mix(shade(PAL['soot'], 0.55), shade(PAL['soot'], 1.05), n * 0.7 + facet * 0.3)
-        glint = g.step(g.noise(g.p, 160, 2), 0.72, 0.9)
-        return Surf(c, facet * 0.004, g.mix(0.35, 0.8, glint), 0.0)
-    return mats.custom('coal', build, grime=0.3, seed=seed, space='object')
+        c = g.mix(shade(PAL['soot'], 0.7), shade(PAL['steel'], 0.55), n * 0.5 + facet * 0.5)
+        c = g.mix(c, shade(PAL['pewter'], 0.6), edge * 0.55)
+        glint = g.step(g.noise(g.p, 160, 2), 0.7, 0.9)
+        return Surf(c, facet * 0.006 + edge * 0.003, g.mix(0.4, 0.85, glint), 0.0)
+    return mats.custom('coal', build, grime=0.15, seed=seed, space='object')
 
 
 def _dust(seed, tone=0.9):
     def build(g):
-        c = g.mix(shade(PAL['soot'], tone * 0.8), shade(PAL['silt'], 0.4), g.noise(g.p, 12, 4))
+        c = g.mix(shade(PAL['soot'], tone * 1.3), shade(PAL['silt'], 0.5), g.noise(g.p, 12, 4))
         return Surf(c, g.noise(g.p, 70, 3) * 0.004, 0.25)
     return mats.custom('slack', build, grime=0.2, wet=0.35, seed=seed, space='object')
 
 
-def _heap(size, peak, seed, mat, at=(0, 0, 0), rot=0, bumps=0.03, res=48, flat=0.0, tilt=(0.0, 0.0)):
+def _heap(size, peak, seed, mat, at=(0, 0, 0), rot=0, bumps=0.03, res=90, flat=0.0, tilt=(0.0, 0.0)):
     """A pile of loose stuff as a height field with a ragged foot, peak off centre."""
     w, h = size
     rng = _rng(seed, 77)
@@ -1079,10 +1091,9 @@ def coal_spill(at=(0, 0), rot=0, seed=0, variant=0, w=1.6, h=1.2, height=0.1, **
     rng = _rng(seed, 31)
     coal = _coal(seed)
     mask = lambda x, y: np.clip(1.15 - np.hypot(x / (w * 0.5), y / (h * 0.5)) ** 1.5 + 0.4 * (fields.noise(x, y, 6, 2, seed) - 0.5), 0, 1)
-    parts = [_heap((w * 0.95, h * 0.95), 0.012, seed, _dust(seed), (0, 0, 0), 0, 0.004, res=40),
-             _heap((w * 0.5, h * 0.5), 0.07, seed + 1, coal, (rng.normal(0, 0.1), rng.normal(0, 0.08), 0), rng.uniform(0, 360), 0.025, res=40)]
-    for k, (lo, hi, dens) in enumerate(((0.012, 0.03, 55), (0.03, 0.055, 7))):
-        c = _clumps(rng, (-w / 2 * 0.95, -h / 2 * 0.95, w / 2 * 0.95, h / 2 * 0.95), dens, coal, seed, lo, hi, 0.65, mask, k)
+    parts = [_heap((w * 0.95, h * 0.95), 0.012, seed, _dust(seed), (0, 0, 0), 0, 0.004, res=80)]
+    for k, (lo, hi, dens) in enumerate(((0.012, 0.03, 160), (0.03, 0.06, 30))):
+        c = _clumps(rng, (-w / 2 * 0.95, -h / 2 * 0.95, w / 2 * 0.95, h / 2 * 0.95), dens, coal, seed, lo, hi, 0.7, mask, k)
         parts.append(c) if c is not None else None
     if variant % 2:                                                   # a scuttle shovel left in it
         iron = _iron(seed, 'soot', 0.7, 0.7)
@@ -1150,15 +1161,30 @@ def coal_bunker(at=(0, 0), rot=0, seed=0, variant=0, w=2.0, h=2.0, height=1.2, *
     spill = _clumps(rng, (-inner / 2 + 0.05, 0.55, inner / 2 - 0.05, 1.0), 40, coal, seed, 0.02, 0.05, 0.65, name=3)
     parts.append(spill) if spill is not None else None
     tin = mats.galvanised(rust=0.85, wear=0.8, grime=0.9, seed=seed + 1, space='object')
-    sheet = model.corrugated((1.2, 2.04), tin, 0.09, 0.016, 0.02, seed + 2, (-0.3 + rng.normal(0, 0.08), 0.0, H + 0.004), rng.normal(0, 2.5))
+    sheet = model.corrugated((0.9, 1.5), tin, 0.09, 0.016, 0.02, seed + 2, (-0.42 + rng.normal(0, 0.05), -0.28, H + 0.004), rng.uniform(-9, -3))
     parts.append(sheet)
-    for (bx, by) in ((-0.3, -0.5), (-0.1, 0.35)):                        # a brick and a stone keep the tin on
+    for (bx, by) in ((-0.2, -0.75), (-0.2, 0.1)):                        # a brick and a stone keep the tin on
         parts.append(model.box((0.22, 0.105, 0.065), mats.brick(coursed=False, wear=0.6, grime=0.9, seed=seed + 7, space='object'),
-                               (bx - 0.2, by, H + 0.02), rng.uniform(0, 90), 0.008))
+                               (bx - 0.2, by, H + 0.02 + 0.0), rng.uniform(0, 90), 0.008))
     return model.group(parts, (*at, 0), rot)
 
 
 PROPS['coal_bunker'] = coal_bunker
+
+
+def _felt(seed, fresh=False):
+    """Tarred roofing felt gone grey: a dark line at each lap, bleached patches, moss in the damp corners."""
+    def build(g):
+        n = g.noise(g.p, 2.6, 5)
+        lap = g.step(((g.p.x / 0.86 + 0.5).frac() - 0.5).abs(), 0.43, 0.5)
+        grit = g.noise(g.p, 150, 2)
+        bleach = g.step(g.noise(g.p, 4.2, 4), 0.45, 0.85) * (0.3 if fresh else 1.0)
+        c = g.mix(shade(PAL['soot'], 1.15), shade(PAL['pewter'], 0.62), n * 0.45 + bleach * 0.55)
+        c = g.mix(c, shade(PAL['soot'], 0.5), lap * 0.9)
+        if not fresh:
+            c = g.mix(c, shade(PAL['sedge'], 0.8), g.step(g.noise(g.p, 7, 4), 0.6, 0.85) * 0.5)
+        return Surf(c * (0.84 + grit * 0.3), grit * 0.004 - lap * 0.004, 0.22)
+    return mats.custom('felt', build, wear=0.2, grime=0.2, wet=0.15, seed=seed, space='object')
 
 
 def privy(at=(0, 0), rot=0, seed=0, variant=0, w=2.0, h=2.0, height=2.2, **_):
@@ -1168,47 +1194,54 @@ def privy(at=(0, 0), rot=0, seed=0, variant=0, w=2.0, h=2.0, height=2.2, **_):
     W, D, t = 1.25, 1.3, 0.025
     cy = -0.25
     top_f, top_b = 2.02, 1.78
+    RW, RD = W + 0.34, D + 0.4
+    rcy = cy + 0.03
+
+    def roof_h(y):
+        return top_b - 0.02 + (top_f - top_b + 0.06) * (y - rcy + RD / 2) / RD
+    wall_h = lambda y: roof_h(y) - 0.1                                        # boards stop just under the felt
     parts = []
     n = int(W / 0.14)
     for i in range(n + 1):                                                    # back wall, vertical boards
-        parts.append(_plank('v', -W / 2 + 0.07 + i * (W - 0.14) / n, cy - D / 2 + t / 2, 0.0, top_b + rng.uniform(-0.03, 0.01), 0.14, t, tim, seed + i, 'y'))
+        parts.append(_plank('v', -W / 2 + 0.07 + i * (W - 0.14) / n, cy - D / 2 + t / 2, 0.0, wall_h(cy - D / 2) + rng.uniform(-0.03, 0.0), 0.14, t, tim, seed + i, 'y'))
     m = int(D / 0.14)
     for i in range(m + 1):                                                    # side walls follow the slope of the roof
         y = cy - D / 2 + 0.07 + i * (D - 0.14) / m
-        hs = top_b + (top_f - top_b) * (y - (cy - D / 2)) / D
+        hs = wall_h(y)
         for sx in (-1, 1):
             parts.append(_plank('v', sx * (W / 2 - t / 2), y, 0.0, hs, 0.14, t, tim, seed + 20 + i * 2 + (sx > 0), 'x'))
     for i in range(2):                                                        # front: two boards either side of the door gap
         for sx in (-1, 1):
-            parts.append(_plank('v', sx * (0.41 + i * 0.14), cy + D / 2 - t / 2, 0.0, top_f, 0.14, t, tim, seed + 60 + i * 2 + (sx > 0), 'y'))
+            parts.append(_plank('v', sx * (0.41 + i * 0.14), cy + D / 2 - t / 2, 0.0, wall_h(cy + D / 2), 0.14, t, tim, seed + 60 + i * 2 + (sx > 0), 'y'))
     for sx in (-1, 1):
-        parts.append(model.box((0.07, 0.07, top_f + 0.02), tim, (sx * (W / 2 + 0.01), cy + D / 2, 0), 0, 0.008))
-        parts.append(model.box((0.07, 0.07, top_b + 0.02), tim, (sx * (W / 2 + 0.01), cy - D / 2, 0), 0, 0.008))
+        parts.append(model.box((0.07, 0.07, wall_h(cy + D / 2) + 0.02), tim, (sx * (W / 2 + 0.01), cy + D / 2, 0), 0, 0.008))
+        parts.append(model.box((0.07, 0.07, wall_h(cy - D / 2) + 0.02), tim, (sx * (W / 2 + 0.01), cy - D / 2, 0), 0, 0.008))
     s_ = 1 if variant % 2 else -1                                             # hinge side; leaf runs from the hinge towards -s_
     dw = 0.68
     leaf = [_plank('v', (i + 0.5) * dw / 5, 0.0, 0.0, 1.84 - 0.025 * (i % 2), dw / 5 - 0.004, 0.022, tim, seed + 80 + i, 'y') for i in range(5)]
     leaf += [model.box((dw, 0.022, 0.08), tim, (dw / 2, 0.02, z), 0, 0.005) for z in (0.3, 1.45)]
     angle = (180 - rng.uniform(50, 75)) if s_ > 0 else rng.uniform(50, 75)
     parts.append(model.group(leaf, (s_ * 0.34, cy + D / 2 + 0.01, 0.0), angle))
-    felt = mats.bitumen(roll=1.0, axis='y', wear=0.6, grime=0.85, wet=0.3, seed=seed, space='object')
-    RW, RD = W + 0.34, D + 0.4
-    rcy = cy + 0.03
+    felt = _felt(seed)
 
     def roof_z(x, y):
         k = (y + RD / 2) / RD
         slump = 0.05 * np.clip(np.abs(x) - (RW / 2 - 0.25), 0, 1) * 4 * (fields.noise(x, y, 6, 2, seed) > 0.5)
-        return top_b - 0.02 + (top_f - top_b + 0.06) * k - slump + model.crumple(x, y, 9, 0.014, seed) \
-            + 0.01 * np.cos((x + 0.01 * seed) * 2 * math.pi / 0.55).clip(0, 1) ** 4
+        lap = 0.02 * (np.mod(x / 0.86 + 0.5, 1.0) < 0.07)
+        return top_b - 0.02 + (top_f - top_b + 0.06) * k - slump + model.crumple(x, y, 9, 0.014, seed) + lap \
+            - 0.012 * np.abs(np.sin(y * 2 * math.pi / 0.62))
 
     def roof_in(x, y):
         return (np.abs(x) < RW / 2 - 0.03 * fields.noise(x, y, 8, 2, seed + 1)) & (np.abs(y) < RD / 2 - 0.03 * fields.noise(x, y, 8, 2, seed + 2))
     parts.append(model.grid((RW, RD), roof_z, felt, 40, (0, rcy, 0), 0, smooth=60, inside=roof_in))
-    patch = mats.bitumen(roll=0.0, axis='y', wear=0.4, grime=0.5, seed=seed + 3, space='object')
+    patch = _felt(seed + 3, fresh=True)
     px, py = rng.uniform(-0.3, 0.3), rng.uniform(-0.3, 0.3)
-    parts.append(model.grid((0.46, 0.52), lambda x, y: roof_z(x + px, y + py - rcy) + 0.016, patch, 30, (px, rcy + py, 0.0), 0, smooth=60,
+    parts.append(model.grid((0.46, 0.52), lambda x, y: roof_z(x + px, y + py) + 0.016, patch, 30, (px, rcy + py, 0.0), 0, smooth=60,
                             inside=lambda x, y: (np.abs(x) < 0.22) & (np.abs(y) < 0.25)))
+    for bx in (-0.43, 0.43):                                                  # battens nailed down over each lap
+        parts.append(model.grid((0.06, RD - 0.1), lambda x, y, bx=bx: roof_z(x + bx + 0.035, y) + 0.022, tim, 12, (bx + 0.035, rcy, 0.0), 0, smooth=40))
     rust = mats.rusted_steel(clean=0.1, wear=0.6, grime=0.8, seed=seed, space='object')
-    parts.append(model.lathe([(0.0, 0.0), (0.05, 0.0), (0.05, 0.5), (0.065, 0.52), (0.065, 0.56), (0.0, 0.56)], rust, (0.38, cy - 0.35, top_b - 0.12), segments=14))
+    parts.append(model.lathe([(0.0, 0.0), (0.05, 0.0), (0.05, 0.5), (0.065, 0.52), (0.065, 0.56), (0.0, 0.56)], rust, (0.38, cy - 0.35, wall_h(cy - 0.35)), segments=14))
     return model.group(parts, (*at, 0), rot)
 
 
@@ -1226,7 +1259,7 @@ def _bicycle(seed, wheels=(True, True)):
     frame = _iron(seed, ('soot', 'bottle', 'oxide')[seed % 3], 0.75, 0.8)
     rubber = mats.rubber(wear=0.5, grime=0.8, seed=seed, space='object')
     steel = mats.rusted_steel(clean=0.05, wear=0.7, grime=0.8, seed=seed + 2, space='object')
-    leather = mats.leather(wear=0.8, grime=0.8, seed=seed, space='object')
+    leather = mats.leather(color='soot', wear=0.8, grime=0.8, seed=seed, space='object')
     R, WB = 0.33, 1.08
     parts = []
     for k, cx in enumerate((-WB / 2, WB / 2)):
@@ -1248,7 +1281,7 @@ def _bicycle(seed, wheels=(True, True)):
     parts.append(model.tube([(-0.28, 0, 0.9), (-0.2, 0, 0.88)], 0.01, steel, per=0, sides=6))
     parts.append(model.tube([(head[0], -0.28, head[2] + 0.1), (head[0] - 0.03, -0.1, head[2] + 0.06), (head[0] - 0.03, 0.1, head[2] + 0.06), (head[0], 0.28, head[2] + 0.1)],
                             0.011, steel, per=5, sides=6))                                                   # swept-back bars
-    parts.append(model.box((0.26, 0.15, 0.05), leather, (-0.26, 0, 0.9), rng.normal(0, 3), 0.015, 3))
+    parts.append(model.box((0.24, 0.12, 0.05), leather, (-0.26, 0, 0.9), rng.normal(0, 3), 0.015, 3))
     parts.append(model.box((0.4, 0.014, 0.016), steel, (bb[0] - 0.1, 0.06, 0.3), 0, 0.003))               # pedal
     parts.append(model.tube([(bb[0] - 0.02, 0.03, 0.3), (bb[0] - 0.1, 0.13, 0.3)], 0.008, steel, per=0, sides=6))
     return model.group(parts, (0, 0, 0), 0)
@@ -1266,10 +1299,10 @@ def bicycle_rack(at=(0, 0), rot=0, seed=0, variant=0, w=3.0, h=1.0, height=1.0, 
     for i in range(5):
         x = -1.08 + i * 0.54
         bike = _bicycle(seed + i * 13, (i != 3, True))
-        lean = math.radians(rng.uniform(11, 22) * (1 if i % 2 else -1))
+        lean = math.radians(rng.uniform(6, 13) * (1 if i % 2 else -1))
         sub = model.group([bike], (0, 0, 0), 0)
         sub.rotation_euler = (lean, 0, 0)
-        parts.append(model.group([sub], (x + rng.normal(0, 0.04), rng.normal(0, 0.06), 0.0), 90 + (-1) ** i * rng.uniform(22, 36)))
+        parts.append(model.group([sub], (x + rng.normal(0, 0.04), rng.normal(0, 0.06), 0.0), 90 + (-1) ** i * rng.uniform(18, 28)))
     return model.group(parts, (*at, 0), rot)
 
 
@@ -1331,20 +1364,20 @@ def washing_line(at=(0, 0), rot=0, seed=0, variant=0, w=5.0, h=1.0, height=0.2, 
     items = [('sheet', -1.7, 1.2), ('johns', -0.45, 0.5), ('sheet', 0.75, 1.3), ('shirt', 1.8, 0.55)]
     for kind, x0, ln in items:
         x0 += rng.normal(0, 0.08)
-        billow = rng.uniform(-0.1, 0.1)
+        billow = rng.uniform(-0.06, 0.06)
         if kind == 'sheet':
-            m = fabric(('#A7A79B', '#9B9C94', '#B1AC98')[int(rng.integers(3))], seed + int(x0 * 9), stain=0.95, grime=0.9, wet=0.15, name='linesheet')
-            drop, spread = rng.uniform(0.9, 1.05), 0.26
+            m = fabric(('#B4B3A6', '#A6A79F', '#BDB8A2')[int(rng.integers(3))], seed + int(x0 * 9), stain=0.95, grime=0.9, wet=0.15, name='linesheet')
+            drop, spread = rng.uniform(0.9, 1.05), rng.uniform(0.5, 0.62)
             z = zline(x0) + 0.02
-            parts.append(_hung((x0, billow), 0, ln, spread, drop, z, m, seed + int(x0 * 7), 0.035))
+            parts.append(_hung((x0, billow), 0, ln, spread, drop, z, m, seed + int(x0 * 7), 0.09, 60))
         elif kind == 'johns':
             m = fabric('#9E9A8A', seed + 5, stain=0.9, grime=0.9, name='longjohns')
             for off in (-0.12, 0.12):
-                parts.append(_hung((x0 + off, billow), 0, 0.17, 0.2, 0.85, zline(x0 + off) + 0.02, m, seed + 11 + int(off * 20), 0.02))
+                parts.append(_hung((x0 + off, billow), 0, 0.17, 0.32, 0.85, zline(x0 + off) + 0.02, m, seed + 11 + int(off * 20), 0.02))
             parts.append(_hung((x0, billow), 0, 0.5, 0.2, 0.18, zline(x0) + 0.02, m, seed + 12, 0.02))
         else:
             m = fabric('#5F6650', seed + 8, stripe='#B7AE92', freq=16, axis='x', stain=0.8, grime=0.8, name='shirt')
-            parts.append(_hung((x0, billow), 0, ln, 0.3, 0.7, zline(x0) + 0.02, m, seed + 13, 0.03))
+            parts.append(_hung((x0, billow), 0, ln, 0.46, 0.7, zline(x0) + 0.02, m, seed + 13, 0.03))
         for off in (-ln / 2 + 0.06, ln / 2 - 0.06):
             parts.append(_peg((x0 + off, 0.0, zline(x0 + off) - 0.03), seed, peg))
     parts.append(_hung((-L / 2 + 0.3, 0.0), 0, 0.35, 0.15, 0.3, zline(-L / 2 + 0.3) + 0.02, fabric('#6E3E39', seed + 20, stain=0.8, name='sock'), seed + 21, 0.015))
@@ -1461,16 +1494,6 @@ PROPS['garden_bed'] = garden_bed
 # -- flat dressing ---------------------------------------------------------------------------------------------------
 
 
-def _under(w, h, seed, blobs):
-    """The height of what is under a cloth: a few soft lumps, as (x, y, rx, ry, height) in a plan w x h."""
-    def over(x, y):
-        s = 0 * x
-        for cx, cy, rx, ry, ht in blobs:
-            s = np.maximum(s, ht * np.exp(-(((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2)))
-        return s
-    return over
-
-
 def bedding_heap(at=(0, 0), rot=0, seed=0, variant=0, w=1.1, h=0.8, height=0.2, **_):
     """What a bed turned into when its sleeper left in a hurry: one of a blanket and pillow dragged off, a ticking mattress spilling
     horsehair, or a sheet-and-coat bundle."""
@@ -1482,8 +1505,8 @@ def bedding_heap(at=(0, 0), rot=0, seed=0, variant=0, w=1.1, h=0.8, height=0.2, 
     def blanket(size, ht, col, off, spin, stripe=None, name='blanket'):
         m = fabric(col, seed + int(off[0] * 17), stripe=stripe, freq=7, axis='y', check=bool(stripe) and rng.random() < 0.3, stain=0.85, grime=0.8, wear=0.3, name=name)
         sx, sy = size
-        blobs = [(rng.normal(0, sx * 0.14), rng.normal(0, sy * 0.14), sx * rng.uniform(0.18, 0.3), sy * rng.uniform(0.2, 0.34), ht * rng.uniform(0.55, 1.0)) for _ in range(3)]
-        return model.drape(size, _under(sx, sy, seed, blobs), m, 0.04, 3.2, 56, seed + int(off[1] * 13), 0.14, (off[0], off[1], 0.0), spin)
+        blobs = [(rng.normal(0, sx * 0.2), rng.normal(0, sy * 0.2), sx * rng.uniform(0.12, 0.24), sy * rng.uniform(0.14, 0.28), ht * rng.uniform(0.5, 1.3)) for _ in range(5)]
+        return model.drape(size, _under(sx, sy, seed, blobs), m, 0.07, 3.8, 56, seed + int(off[1] * 13), 0.14, (off[0], off[1], 0.0), spin)
     col = CLOTH[int(rng.integers(len(CLOTH)))]
     if kind == 0:
         parts.append(blanket((w * 0.95, h * 0.9), height * 0.9, col, (0, 0), rng.uniform(-30, 30), '#C9C0A4' if rng.random() < 0.4 else None))
@@ -1498,7 +1521,8 @@ def bedding_heap(at=(0, 0), rot=0, seed=0, variant=0, w=1.1, h=0.8, height=0.2, 
     else:
         parts.append(blanket((w * 0.7, h * 0.7), height * 0.6, '#B7AE94', (-w * 0.08, h * 0.05), rng.uniform(0, 360), None, 'sheetbundle'))
         parts.append(blanket((w * 0.55, h * 0.6), height * 0.5, col, (w * 0.12, -h * 0.05), rng.uniform(0, 360), None, 'blankettop'))
-        parts.append(_coat((-w * 0.28, -h * 0.25, 0.0), rng.uniform(0, 360), seed))
+        shirt = fabric('#5F6650', seed + 8, stripe='#B7AE92', freq=16, axis='x', stain=0.8, grime=0.8, name='shirt')
+        parts.append(_lump((w * 0.4, h * 0.34), height * 0.45, shirt, seed + 9, (-w * 0.22, -h * 0.26, 0.0), rng.uniform(0, 360), 0.03))
     return model.group(parts, (*at, 0), rot)
 
 
@@ -1533,33 +1557,36 @@ def _boot(at, seed, rot):
 
 
 def floor_litter(at=(0, 0), rot=0, seed=0, variant=0, w=1.2, h=1.0, height=0.05, **_):
-    """The small things people drop on the way out: screwed-up papers, a tin, a boot, plaster off the ceiling, a spoon, fag ends,
-    a button. How much and which depends on the size asked for and on the seed."""
+    """The small things people drop on the way out: screwed-up papers, a tin, a boot, plaster off the ceiling, a lath, a rag, fag
+    ends, a button. How much and which depends on the size asked for and on the seed."""
     rng = _rng(seed, 62)
     area = w * h
-    pap = paper(seed, 0.6, False)
-    plaster = mats.limewash(flake=0.8, wear=0.5, grime=0.7, seed=seed, space='object')
+    pap = paper(seed, 0.62, False)
+    plaster = mats.limewash(flake=0.8, wear=0.5, grime=0.6, seed=seed, space='object')
+    box = (-w / 2 + 0.1, -h / 2 + 0.1, w / 2 - 0.1, h / 2 - 0.1)
+    spot = lambda f=0.38: (rng.uniform(-w * f, w * f), rng.uniform(-h * f, h * f), 0.0)
     parts = []
-    var = [model.pebble(0.04, pap, seed + k, 0.75) for k in range(4)]
-    for o in var:
-        o.scale = (1.0, 0.8, 0.9)
-    balls = model.scatter(var, model.points_in((-w / 2 + 0.1, -h / 2 + 0.1, w / 2 - 0.1, h / 2 - 0.1), 3.2 * area, None, seed, 0.2), seed, (0.6, 1.3), 360, 20)
+    var = [model.pebble(0.06, pap, seed + k, 0.8) for k in range(4)]
+    balls = model.scatter(var, model.points_in(box, 3.4 * area, None, seed, 0.25), seed, (0.6, 1.3), 360, 20)
     parts.append(balls) if balls is not None else None
-    chips = _clumps(rng, (-w / 2 + 0.06, -h / 2 + 0.06, w / 2 - 0.06, h / 2 - 0.06), 14 * area, plaster, seed, 0.012, 0.05, 0.4, name=2)
+    chips = _clumps(rng, box, 16 * area, plaster, seed, 0.02, 0.07, 0.45, name=2)
     parts.append(chips) if chips is not None else None
-    for k in range(max(1, round(area * 1.4))):
-        sh = _sheet((rng.uniform(-w / 2 + 0.2, w / 2 - 0.2), rng.uniform(-h / 2 + 0.15, h / 2 - 0.15), 0.002), rng.uniform(0, 360),
-                    (rng.uniform(0.16, 0.3), rng.uniform(0.1, 0.2)), pap, seed + k, 0.01)
-        parts.append(sh)
+    for k in range(max(2, round(area * 3))):
+        parts.append(_sheet((rng.uniform(-w / 2 + 0.2, w / 2 - 0.2), rng.uniform(-h / 2 + 0.15, h / 2 - 0.15), 0.002), rng.uniform(0, 360),
+                            (rng.uniform(0.2, 0.34), rng.uniform(0.13, 0.22)), pap, seed + k, 0.012))
     if variant % 2 == 0 or area > 2:
-        parts.append(_tin((rng.uniform(-w / 3, w / 3), rng.uniform(-h / 3, h / 3), 0.0), seed, rng.uniform(0, 360)))
+        parts.append(_tin(spot(), seed, rng.uniform(0, 360)))
     if area > 1.1 and variant % 3 != 1:
-        parts.append(_boot((rng.uniform(-w / 3, w / 3), rng.uniform(-h / 3, h / 3), 0.0), seed, rng.uniform(0, 360)))
+        parts.append(_boot(spot(), seed, rng.uniform(0, 360)))
+    if variant % 3 == 2 or area > 2:
+        parts.append(model.board(rng.uniform(0.35, 0.6), 0.032, 0.008, _timber(seed, 0.2, 0.8, 0.8, 9), seed + 5, spot(0.3), rng.uniform(0, 360), 0.01, 0.001))
+        rag = fabric(CLOTH[seed % len(CLOTH)], seed + 6, stain=0.9, grime=0.9, name='rag')
+        parts.append(_lump((0.3, 0.2), 0.02, rag, seed + 7, spot(0.3), rng.uniform(0, 360), 0.012))
     brass = mats.brass(wear=0.7, grime=0.8, seed=seed)
-    parts.append(model.cylinder(0.009, 0.004, brass, (rng.uniform(-w / 3, w / 3), rng.uniform(-h / 3, h / 3), 0.0), 0, 0.001, 10))
+    parts.append(model.cylinder(0.011, 0.004, brass, spot(), 0, 0.001, 10))
     ash = mats.custom('butt', lambda g: Surf(g.mix(shade(PAL['chalk'], 0.55), shade(PAL['oxide'], 0.5), g.noise(g.p, 40, 2)), 0.0, 0.15), grime=0.6, seed=seed, space='object')
     for k in range(5):
-        c = model.cylinder(0.004, 0.03, ash, (rng.uniform(-w / 3, w / 3), rng.uniform(-h / 3, h / 3), 0.004), 0, 0.001, 6)
+        c = model.cylinder(0.005, 0.034, ash, (*spot()[:2], 0.005), 0, 0.001, 6)
         c.rotation_euler = (math.pi / 2, 0, rng.uniform(0, 6.28))
         parts.append(c)
     return model.group(parts, (*at, 0), rot)
@@ -1588,12 +1615,25 @@ def strewn_papers(at=(0, 0), rot=0, seed=0, variant=0, w=1.6, h=1.2, height=0.03
 PROPS['strewn_papers'] = strewn_papers
 
 
+def _tile_mat(seed, base):
+    """Glazed floor tile that has been trodden on for forty years: crazed glaze, grey dirt in the crazing, brown stains, a chipped edge."""
+    def build(g):
+        craze = g.step(g.cells(g.warp(g.p, 20, 0.02), 60, 'DISTANCE_TO_EDGE'), 0.05, 0.0)
+        dirt = g.step(g.noise(g.p, 5, 5), 0.4, 0.85)
+        c = g.mix(shade(hexc(base), 0.85), shade(hexc(base), 1.12), g.noise(g.p, 14, 3))
+        c = g.mix(c, shade(PAL['silt'], 0.55), dirt * 0.55)
+        c = g.mix(c, shade(PAL['soot'], 1.2), craze * 0.4)
+        c = g.mix(c, shade(PAL['oxide'], 0.45), g.step(g.noise(g.p * (1.0, 6.0, 1.0), 4, 3), 0.62, 0.9) * 0.5)
+        return Surf(c, craze * -0.002, g.mix(0.55, 0.2, dirt), 0.0, under=shade(PAL['silt'], 0.7))
+    return mats.custom('tile', build, wear=0.7, grime=0.7, wet=0.2, seed=seed, space='object', edge=0.006)
+
+
 def broken_tiles(at=(0, 0), rot=0, seed=0, variant=0, w=1.8, h=1.6, height=0.04, **_):
     """A patch where the washroom floor has cracked up: glazed tiles broken into shards, some tilted on the mortar bed, a hollow of bare
     screed and rubble where they have gone altogether."""
     rng = _rng(seed, 64)
-    cream = mats.enamel(color='chalk', wear=0.55, grime=0.85, wet=0.3, seed=seed, space='object')
-    green = mats.enamel(color='bottle', wear=0.55, grime=0.85, wet=0.3, seed=seed + 1, space='object')
+    cream = _tile_mat(seed, '#B9B093')
+    green = _tile_mat(seed + 1, '#3F5A4C')
     screed = mats.concrete(crack=0.8, stain=0.9, grime=0.9, wear=0.7, wet=0.4, seed=seed, space='object')
     parts = []
     hollow = (rng.uniform(-w * 0.1, w * 0.1), rng.uniform(-h * 0.1, h * 0.1))
@@ -1631,7 +1671,7 @@ def smashed_crockery(at=(0, 0), rot=0, seed=0, variant=0, w=1.2, h=1.0, height=0
     rim = mats.custom('chinarim', lambda g: Surf(g.mix(shade(hexc('#2F4B68'), 0.7), shade(PAL['chalk'], 0.7), g.noise(g.p, 20, 3) * 0.5), 0.0, 0.8), grime=0.4, seed=seed,
                       space='object')
     stain = mats.custom('tea', lambda g: Surf(shade(hexc('#4A3828'), 0.55), 0.0, 0.5), seed=seed, space='object')
-    parts = [_heap((0.5, 0.4), 0.002, seed, stain, (rng.uniform(-0.2, 0.2), rng.uniform(-0.15, 0.15), 0.0), rng.uniform(0, 360), 0.0, 24)]
+    parts = [_heap((0.5, 0.4), 0.002, seed, stain, (rng.uniform(-0.2, 0.2), rng.uniform(-0.15, 0.15), 0.0), rng.uniform(0, 360), 0.0, 70)]
     for k in range(3):
         cx, cy = rng.uniform(-w * 0.28, w * 0.28), rng.uniform(-h * 0.25, h * 0.25)
         for poly in model.shatter((-0.12, -0.12, 0.12, 0.12), int(rng.integers(5, 8)), seed + k, 0.004):
