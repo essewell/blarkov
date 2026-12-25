@@ -39,7 +39,11 @@ object StashOps {
 
     /** Tap: an item goes to where it belongs: stash to loadout, anything on you to the stash. */
     fun autoMove(p: Profile, s: ItemStack): String? = when {
-        p.stash.contains(s) -> if (p.stashToLoadout(s)) null else NO_ROOM_ON_YOU
+        // Gear that has a slot and finds it taken swaps in: a better vest tapped in the stash is worn, not carried as dead weight.
+        p.stash.contains(s) -> {
+            val taken = p.loadout.slotFor(s)?.takeIf { p.loadout[it] != null }
+            if (taken != null) drop(p, s, Drop.OnSlot(taken)) else if (p.stashToLoadout(s)) null else NO_ROOM_ON_YOU
+        }
         p.loadout.allStacks().any { it === s } -> if (p.loadoutToStash(s)) null else if (s.grid?.isEmpty() == false) EMPTY_IT_FIRST else STASH_FULL
         else -> "That is not yours to move."
     }

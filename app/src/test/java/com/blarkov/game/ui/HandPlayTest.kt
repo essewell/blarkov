@@ -54,3 +54,26 @@ class HandPlayTest {
         assertTrue(p.stash.contains(pack))
     }
 }
+
+class TapSwapTest {
+    @Test fun tappingABetterVestInTheStashWearsItAndSendsTheOldOneToTheStash() {
+        val p = Profile.fresh()
+        val old = ItemStack(Catalog.VEST_SOFT)
+        p.loadout.slots[Slot.ARMOR] = old
+        val police = ItemStack(Catalog.VEST_POLICE)
+        assertTrue(p.stash.tryAdd(police))
+        assertNull(StashOps.autoMove(p, police))
+        assertSame(police, p.loadout[Slot.ARMOR])
+        assertTrue(p.stash.contains(old))
+        assertTrue(!p.stash.contains(police))
+    }
+
+    @Test fun tappingTheSameKindOfGearIntoAnEmptySlotStillWearsIt() {
+        val p = Profile.fresh()
+        p.loadout.slots.remove(Slot.HELMET)
+        val cap = ItemStack(Catalog.HELM_CAP)
+        assertTrue(p.stash.tryAdd(cap))
+        assertNull(StashOps.autoMove(p, cap))
+        assertSame(cap, p.loadout[Slot.HELMET])
+    }
+}
