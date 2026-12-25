@@ -95,7 +95,7 @@ class BotTellTest {
     @Test fun lockkeeperTellIsAtLeastNineTenthsOfASecond() {
         val w = bossWorld()
         val boss = Lockkeeper.spawn(w)
-        val spot = visibleSpot(w, boss, 8f)
+        val spot = requireNotNull(visibleSpot(w, boss, 8f))
         w.player.x = spot.first; w.player.y = spot.second
         boss.aim = atan2(spot.second - boss.y, spot.first - boss.x)
         var bell = -1f; var shot = -1f
@@ -141,20 +141,20 @@ private fun angDiff(a: Float, b: Float): Float {
     return d
 }
 
-/** A walkable tile with a clear line to [from], [dist] tiles away or a little closer. */
-private fun visibleSpot(w: World, from: Actor, dist: Float): Pair<Float, Float> {
-    var best: Pair<Float, Float>? = null
+/** The farthest open walkable tile (no more than [dist] tiles) with a clear line to [from]. */
+internal fun visibleSpot(w: World, from: Actor, dist: Float): Pair<Float, Float>? {
+    var best: Pair<Float, Float>? = null; var bestD = 0f
     var a = 0.0
-    while (a < 6.28 && best == null) {
+    while (a < 6.28) {
         var d = dist
-        while (d > 3f && best == null) {
+        while (d > 3f) {
             val x = from.x + (Math.cos(a) * d).toFloat(); val y = from.y + (Math.sin(a) * d).toFloat()
-            if (w.map.walkable(x.toInt(), y.toInt()) && w.map[x.toInt(), y.toInt()] != Tile.DOOR && w.map.hasLos(from.x, from.y, x, y)) best = x to y
+            if (d > bestD && w.map.walkable(x.toInt(), y.toInt()) && w.map[x.toInt(), y.toInt()] != Tile.DOOR && w.map.hasLos(from.x, from.y, x, y)) { best = x to y; bestD = d; break }
             d -= 1f
         }
         a += 0.3
     }
-    return requireNotNull(best) { "no open spot near the boss" }
+    return best
 }
 
 class BotCoverTest {

@@ -21,6 +21,8 @@ internal class BossPlan {
     private var lastRing = -1000f
     private var holdFrom = 0f
     private val skipDoors = HashSet<Int>()
+    private var doorTryFrom = 0f
+    private var tryingDoor = -1
 
     /** He is ringing: he stands and does not shoot. */
     fun pausing(w: World) = w.time < bellUntil
@@ -69,7 +71,9 @@ internal class BossPlan {
         if (!sluiceOpened && hp < Tuning.BOSS_SLUICE_AT) {
             sluiceOpened = true
             w.openSluice(w.map.powerSwitch.first, w.map.powerSwitch.second)
-            state = BossState.ADVANCE
+            retreated = true
+            // He still has a kit to use if he never fell back before; otherwise he comes on straight away.
+            if (healUsed) state = BossState.ADVANCE else { state = BossState.HOLD; holdFrom = w.time }
         } else { state = BossState.HOLD; holdFrom = w.time }
     }
 
@@ -89,18 +93,22 @@ internal class BossPlan {
         w.fx += Fx.HealStart(me.id, kit.def.id, Tuning.BOSS_HEAL_SEC)
     }
 
-    /** Walks to each open door of the room and closes it. True while there is still one to do. */
+    /** Walks to each open door of the room and closes it from inside. True while there is still one to do. */
     private fun shutDoors(w: World, me: Actor, b: Brain, house: Area, dt: Float): Boolean {
         val door = w.map.doors.values.firstOrNull { d ->
             d.open && !d.locked && d.x * 1000 + d.y !in skipDoors && d.x >= house.x - 1 && d.x <= house.x + house.w && d.y >= house.y - 1 && d.y <= house.y + house.h
         } ?: return false
-        val inside = INSIDE.map { door.x + it[0] to door.y + it[1] }.firstOrNull { (x, y) -> house.contains(x, y) && w.map.walkable(x, y) } ?: run { skipDoors += door.x * 1000 + door.y; return true }
-        if (dist(me.x, me.y, door.x + 0.5f, door.y + 0.5f) > REACH) {
-            if (b.moveTo(w, me, inside.first + 0.5f, inside.second + 0.5f, b.profile.walk, dt) && b.unreachable) skipDoors += door.x * 1000 + door.y
+        val key = door.x * 1000 + door.y
+        val inside = INSIDE.map { door.x + it[0] to door.y + it[1] }.firstOrNull { (x, y) -> house.contains(x, y) && w.map.walkable(x, y) && w.map[x, y] != Tile.DOOR }
+        if (inside == null) { skipDoors += key; return true }
+        if (dist(me.x, me.y, inside.first + 0.5f, inside.second + 0.5f) > REACH) {
+            if (b.moveTo(w, me, inside.first + 0.5f, inside.second + 0.5f, b.profile.walk, dt, arrive = REACH) && b.unreachable) skipDoors += key
             return true
         }
         b.stop(me)
-        if (!w.toggleDoor(me, door)) skipDoors += door.x * 1000 + door.y
+        if (tryingDoor != key) { tryingDoor = key; doorTryFrom = w.time }
+        // Someone standing in the doorway keeps it open; give up on that door after a few seconds of trying.
+        if (!w.toggleDoor(me, door) && w.time - doorTryFrom > DOOR_TRY_SEC) skipDoors += key
         return true
     }
 
@@ -115,7 +123,8 @@ internal class BossPlan {
         const val PIN_SEC = 5f
         const val NO_HEAL_RANGE = 6f
         const val HOLD_MAX_SEC = 40f
-        const val REACH = 1.7f
+        const val REACH = 0.15f
+        const val DOOR_TRY_SEC = 4f
         private val INSIDE = arrayOf(intArrayOf(0, 1), intArrayOf(0, -1), intArrayOf(1, 0), intArrayOf(-1, 0))
     }
 }

@@ -657,12 +657,18 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         }
         if (d.open) {
             // Don't close a door on someone standing in it.
-            if (actors.any { it.alive && it.x.toInt() == d.x && it.y.toInt() == d.y }) return false
+            if (actors.any { it.alive && overlapsTile(it, d.x, d.y) }) return false
             d.open = false
         } else d.open = true
         fx += Fx.DoorEvent(d.x, d.y, if (d.open) DoorAction.OPEN else DoorAction.CLOSE, a.id, a.isPlayer)
         noises += Noise(d.x + 0.5f, d.y + 0.5f, Tuning.DOOR_NOISE_RADIUS, a, false)
         return true
+    }
+
+    /** True if [a]'s body overlaps tile ([tx], [ty]): a door must not close on someone's shoulder and wall them in. */
+    private fun overlapsTile(a: Actor, tx: Int, ty: Int): Boolean {
+        val nx = a.x.coerceIn(tx.toFloat(), tx + 1f); val ny = a.y.coerceIn(ty.toFloat(), ty + 1f)
+        return (a.x - nx) * (a.x - nx) + (a.y - ny) * (a.y - ny) < a.radius * a.radius
     }
 
     private fun pay(a: Actor, e: ExtractDef) {

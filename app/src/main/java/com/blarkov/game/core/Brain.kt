@@ -527,9 +527,9 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
      * Walks along an A* path to (gx, gy) at [speed] (a share of full speed). True once there, or when there is no way:
      * check [unreachable]. A path costs one of this tick's searches; without one the bot waits for the next tick.
      */
-    internal fun moveTo(w: World, me: Actor, gx: Float, gy: Float, speed: Float, dt: Float): Boolean {
+    internal fun moveTo(w: World, me: Actor, gx: Float, gy: Float, speed: Float, dt: Float, arrive: Float = 0.8f): Boolean {
         unreachable = false
-        if (dist(me.x, me.y, gx, gy) < 0.8f) { stop(me); return true }
+        if (dist(me.x, me.y, gx, gy) < arrive) { stop(me); return true }
         repath -= dt
         val goalMoved = dist(gx, gy, pathGoalX, pathGoalY) > 1.5f
         if (path.isEmpty() || goalMoved || repath <= 0f) {
@@ -539,7 +539,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
                 if (path.isEmpty()) { stop(me); unreachable = true; return true } // give up on it
             } else if (path.isEmpty() || goalMoved) { stop(me); return false } else repath = 0.1f
         }
-        while (pathIdx < path.size && dist(me.x, me.y, path[pathIdx].first, path[pathIdx].second) < 0.45f) pathIdx++
+        while (pathIdx < path.size && dist(me.x, me.y, path[pathIdx].first, path[pathIdx].second) < minOf(0.45f, arrive)) pathIdx++
         if (pathIdx >= path.size) { stop(me); return true }
         val (nx, ny) = path[pathIdx]
         w.map.door(nx.toInt(), ny.toInt())?.let { if (!it.open && !it.locked) w.toggleDoor(me, it) }
