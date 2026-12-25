@@ -1,0 +1,10 @@
+{
+ "name": "hands/keeper/aim",
+ "w": 64,
+ "h": 30,
+ "px": -17.0,
+ "py": 0.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {}
+}

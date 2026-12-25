@@ -1,0 +1,12 @@
+{
+ "name": "hands/keeper/sprint#02",
+ "w": 44,
+ "h": 60,
+ "px": -11.0,
+ "py": 26.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": true
+}

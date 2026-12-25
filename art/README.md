@@ -59,8 +59,30 @@ render.sprite('prop/locker', height=0.5)
 - 1 unit is 1 tile is 1 m. The camera looks straight down, +y is north (up in the picture). Things that turn face east (+x).
 - Anchors are the exception: `anchors={'muzzle': (x, y)}` uses the game's axes, so +y is **down**.
 - `at` for boxes, cylinders and boards is the middle of the base.
-- Held, worn or flying things: no `render.floor()`, and `contact=0`.
+- Held, worn or flying things: no `render.floor()`. Guns, gear and heads still use a `contact` of 0.2 to 0.35: the dark rim keeps the layers of a person apart.
 - Commit `art/sprites/**` and `art/icons/**` together with the script. If the atlas conflicts in a merge, take either side and run the packer again.
+
+## People, gear and guns
+
+How the layers stack, every animation and every anchor: `docs/ARCHITECTURE.md`, People. `B` queues a render on this shared PC.
+
+```bash
+B="bash tools/heavy.sh blender bash art/blender.sh"
+$B art/characters/people.py parts runner_b           # a look: torso, head and over, about a minute
+$B art/characters/people.py arms wader               # a family: 6 minutes. Then legs wader, falls wader
+$B art/characters/people.py arms wader reload hit    # or just some anims
+$B art/characters/gear_starter.py rig_chest          # gear, every view, and its icon. `icon` or `sprite` at the end for one of the two
+$B art/weapons/w_vk74.py                             # a gun: in the hand, without magazine, magazine, icon
+
+$PY art/characters/sheet.py -o art-build/x.png --mood lowtide rain deadwater --turn 0,60,150,250 --gear ar_soft,h_cap player:aim@walk3 wader:reload:9
+$PY art/characters/sheet.py -o art-build/x.png --zoom 3 --cell 2.2 --gun w_p9 runner:pistol_ready wader:back:17
+```
+
+`sheet.py` stacks people as the game does, on a piece of the real map. Zoom 1 is the size on the phone: judge that first, in three moods. Set `ART_OUT=art-build/new` for both Blender and `sheet.py` to try things without touching `art/sprites`.
+
+- **A look**: `torso_x()` and `head_x()` in `art/characters/outfits.py`, listed in `TORSOS`, `HEADS`, `LOOKS` (and `over_x()` in `OVERS` for things worn over the arms), and in `LOOKS` of `sheet.py`. It uses the arms and legs of its family, so nothing else has to be rendered.
+- **Gear**: one function per item in a file of your own, `art/characters/gear_<group>.py`, ending in `gear.main({id: function}, {id: icon cells})`. Build it on `gear.BODY` so it fits every coat. `gear_starter.py` has one of each kind. The same model draws the icon, from the front, so finish the front and the hem too. Then remove the old one from `art/icons/gear.py`.
+- **A gun**: `art/weapons/<item id>.py` after the pattern of `w_vk74.py`, built with `art/weapons/kit.py`, which also has the rules of the style. One model gives the sprites and the icon. Add `icon` or `sprite` to the command for one of the two.
 
 ## Library
 

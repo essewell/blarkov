@@ -1,9 +1,9 @@
 {
  "name": "legs/runner/walk#12",
- "w": 76,
- "h": 64,
+ "w": 78,
+ "h": 69,
  "px": 26.0,
- "py": 33.0,
+ "py": 35.0,
  "ppt": 128,
  "height": 1.0,
  "anchors": {},

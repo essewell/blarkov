@@ -1,0 +1,12 @@
+{
+ "name": "hands/runner/reload_shell#01",
+ "w": 38,
+ "h": 45,
+ "px": -14.0,
+ "py": 10.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": true
+}

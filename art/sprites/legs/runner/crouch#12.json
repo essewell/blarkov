@@ -1,9 +1,9 @@
 {
  "name": "legs/runner/crouch#12",
- "w": 98,
- "h": 105,
+ "w": 100,
+ "h": 108,
  "px": 38.0,
- "py": 54.0,
+ "py": 55.0,
  "ppt": 128,
  "height": 1.0,
  "anchors": {},

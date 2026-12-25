@@ -1,0 +1,10 @@
+{
+ "name": "torso/wader/up",
+ "w": 65,
+ "h": 84,
+ "px": 35.0,
+ "py": 42.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {}
+}
