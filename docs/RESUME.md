@@ -11,13 +11,14 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | Lane | Worktree | Done | Still to do |
 |---|---|---|---|
 | core | `core` | finished, reviewed and landed: 17 defects fixed, each with a test | nothing; balance is measured on simulated raids only |
-| map | `building` | the whole map is baked, corrected after its first review and landed: the full map is in the game | second review and its fixes, in progress |
+| map | `building` | finished, reviewed twice, baked again in full and landed | judged in previews only; see "place" |
 | people | `people` | finished, reviewed twice and landed: seven looks, seven guns, all gear and icons | nobody has judged them moving in the game yet; that is part of the joined build |
 | audio | `audio` | finished and landed: 331 cues, music, mixer, haptics | ears: nobody has heard it; items under "For integration" |
 | render | `render` | finished, reviewed and landed | the frame rate on a real phone; low health look, death pool and lamp shadows of people not seen on screen yet |
 | ui | `ui` | finished, reviewed twice and landed (36 findings) | see "loose ends" |
 | loose ends | `core`, `audio`, `ui`, `render` | started 06:00 on 25 December | real raids on the test phone and raids cut off by Android; sound events and `gainDb`; Gravik's portrait and unchecked screen sizes; `tools/capture.sh`, README, credits, release build |
-| in motion | `people` | started 06:22 on 25 December | people and combat judged in the running game, fixed, judged again |
+| in motion | `people` | first review and its fixes landed | second review in progress, then its fixes |
+| place | `building` | started 09:25 on 25 December | the map judged in the running game (light, water, weather, readability, loading), fixed, judged again |
 | then | main checkout | | merge, play on the emulator, judge, fix, repeat; README, credits, PR text |
 
 ## For integration
