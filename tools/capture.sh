@@ -6,12 +6,13 @@
 # CAPTURE_INSTALL=1 installs app/build/outputs/apk/debug/app-debug.apk first, over CAPTURE_PKG only.
 # The phone is held (tools/emu.sh lock) for one picture at a time, so other jobs take turns between pictures. Nothing
 # on the phone changes except the app it starts, which is stopped again after each picture.
+# CAPTURE_RAW=<dir> keeps the unpacked PNGs of a run somewhere else (default art-build/capture-raw), so two runs can be kept side by side.
 # Also writes art-build/contact-sheet.jpg (git-ignored). The pictures show whatever art is current: never commit them as final.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CAPTURE_PKG=${CAPTURE_PKG:-com.blarkov.game.capture}; PKG=$CAPTURE_PKG
-RAW=art-build/capture-raw
+RAW=${CAPTURE_RAW:-art-build/capture-raw}
 PY=${CAPTURE_PYTHON:-/c/dev/active/blarkov-turbocharge/.venv/Scripts/python.exe}
 SCENES=(title hideout stash traders deploy chart first_raid fight loot night fog rain boss result_got result_early result_lost result_left)
 RAID_READY_SEC=150   # a raid builds its map before it fades in; software graphics need most of a minute
@@ -130,7 +131,7 @@ if [ -x "$HOME/android-sdk/platform-tools/adb" ]; then
 fi
 # From Git Bash the phone tools live in WSL: take the pictures there, then make the JPEGs and the sheet here.
 here=$(pwd -W)
-export CAPTURE_PKG CAPTURE_INSTALL WSLENV="${WSLENV:+$WSLENV:}CAPTURE_PKG:CAPTURE_INSTALL"
+export CAPTURE_PKG CAPTURE_INSTALL CAPTURE_RAW="$RAW" WSLENV="${WSLENV:+$WSLENV:}CAPTURE_PKG:CAPTURE_INSTALL:CAPTURE_RAW"
 MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu-24.04 --cd "/mnt/$(printf '%s' "${here:0:1}" | tr A-Z a-z)${here:2}" -- bash tools/capture.sh --shoot "$@"
 "$PY" tools/capture-pack.py "$RAW" "$out" art-build/contact-sheet.jpg
 rm -rf "$RAW"
