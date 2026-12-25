@@ -12,6 +12,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -112,9 +115,11 @@ fun SettingsPlate(game: GameState, onClose: () -> Unit, onStartOver: () -> Unit,
     }
 }
 
+/** The label and its control share a line; when a large font leaves no room the control drops under the label instead of crushing it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RowShell(label: String, content: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+    FlowRow(Modifier.fillMaxWidth().heightIn(min = 56.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.Center, itemVerticalAlignment = Alignment.CenterVertically) {
         Text(label, style = Type.Label)
         content()
     }
@@ -128,7 +133,7 @@ fun SlideRow(label: String, value: Int, onChange: (Int) -> Unit) {
     val density = LocalDensity.current
     RowShell(label) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)], style = Type.Note.copy(color = Ink.PewterLight), modifier = Modifier.width(36.dp))
+            Text(Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)], style = Type.Note.copy(color = Ink.PewterLight), modifier = Modifier.widthIn(min = 36.dp))
             Box(
                 Modifier.size(160.dp, 48.dp)
                     .semantics { contentDescription = label; stateDescription = Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)]; role = Role.Button

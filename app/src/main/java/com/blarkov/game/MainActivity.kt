@@ -88,6 +88,8 @@ class MainActivity : ComponentActivity() {
         }
         game = GameState(start, map, persist, prefs()) { p -> if (persist) prefs().edit().putString("profile", ProfileCodec.encode(p)).apply() }
         if (persist) tellSave("loaded")
+        // Debug scenes only (nothing is saved): --ez left true, --ei hud 2 (0 small, 1 normal, 2 large).
+        if (scene != null) game.update(game.settings.copy(leftHanded = intent.getBooleanExtra("left", false), hudSize = intent.getIntExtra("hud", 1)))
         router = Router(Dest.Title)
         scene?.let(::openDebugScene)
         setContent {
