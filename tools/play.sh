@@ -11,7 +11,7 @@ if [ "${1:-}" != --inside ]; then
   [ $# -ge 1 ] || { sed -n '2,8p' "$0"; exit 2; }
   out=${2:-$here/build/play}; mkdir -p "$out"; out=$(cd "$out" && pwd)
   win() { cygpath -m "$1" | sed -E 's#^([A-Za-z]):#/mnt/\L\1#'; }
-  MSYS_NO_PATHCONV=1 exec wsl.exe -d Ubuntu-24.04 --cd "$(win "$here")" -- env PKG="${PKG:-com.blarkov.game.core}" SPEED="${SPEED:-4}" EXTRA="${EXTRA:-}" \
+  MSYS_NO_PATHCONV=1 exec wsl.exe -d Ubuntu-24.04 --cd "$(win "$here")" -- env PKG="${PKG:-com.blarkov.game.core}" SPEED="${SPEED:-10}" EXTRA="${EXTRA:-}" \
     bash tools/emu.sh lock bash tools/play.sh --inside "$1" "$(win "$out")"
 fi
 

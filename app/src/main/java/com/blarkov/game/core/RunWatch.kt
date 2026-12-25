@@ -76,7 +76,7 @@ class RunWatch(private val say: (String) -> Unit) {
             return n.entries.joinToString(" ") { "${it.key}:${it.value}" }
         }
 
-        private const val MOMENT_SEC = 2.5f
+        private const val MOMENT_SEC = 1.2f
         private const val LINE_SEC = 15f
         private const val CHECK_SEC = 10f
         private const val STUCK_TILES = 0.25f
