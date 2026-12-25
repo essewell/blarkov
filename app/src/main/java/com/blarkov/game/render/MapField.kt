@@ -149,7 +149,7 @@ class MapField(val map: GameMap) {
         val settled = blur(a, WATER_SETTLE)
         // The river runs on under a bridge, but the deck is not water: it is cut off along the edge of the deck, a straight line.
         val deck = FloatArray(texW * texH)
-        for (i in deck.indices) { val tx = i % texW / PX; val ty = i / texW / PX; if (map[tx, ty] == Tile.BRIDGE && map.overWater(tx, ty)) deck[i] = 1f }
+        for (i in deck.indices) { val tx = i % texW / PX; val ty = i / texW / PX; val t = map[tx, ty]; if (t == Tile.BRIDGE || (t == Tile.FENCE && map.overWater(tx, ty))) deck[i] = 1f }
         val edge = blur(deck, DECK_FEATHER)
         for (i in settled.indices) settled[i] *= 1f - edge[i]
         return settled

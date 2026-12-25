@@ -479,7 +479,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             sprites.lift = if (b.fullySearched) 0f else if (hypotF(b.x - p.x, b.y - p.y) < Tuning.INTERACT_RADIUS) 0.6f + 0.4f * sin(time * 5f) else BOX_LIFT
             val seed = ((b.x * 73856.093f).toInt() xor (b.y * 19349.663f).toInt()) and 0x7fffffff
             val set = if (b.fullySearched || world.openBox === b) boxOpen[k] else boxClosed[k]
-            sprites.draw(set[seed % set.size], b.x, b.y, 1f, boxTurn(b.kind, seed))
+            sprites.draw(set[seed % set.size], b.x, b.y, 1f, boxTurn(b.kind, seed), if (b.kind == ContainerKind.JACKET) JACKET_SCALE else 1f)
         }
         sprites.lift = 0f
         val wheelX = map.powerSwitch.first; val wheelY = map.powerSwitch.second
@@ -1075,6 +1075,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val DOOR_LIFT = 0.5f
         /** How much loot that is not within reach stands out from the ground. */
         const val BOX_LIFT = 0.2f
+        /** A coat was the biggest thing on the floor; drawn at this share of its size it is still the biggest of the loose things. */
+        const val JACKET_SCALE = 0.75f
         /** Tiles of ground and woodland drawn beyond each edge of the map. */
         const val OUTSIDE = 16
         const val LAMP_FADE_SEC = 0.5f
