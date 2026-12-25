@@ -255,7 +255,7 @@ def _bumps(boxes):
 def _lorry_cab(parts, xf, W, col, seed, rng, open_top=False, moss=0.4):
     """Bonnet, wings, cab and their fittings. xf is the front of the bumper."""
     body = _paint(col, seed, 0.5, 0.6, 0.55, 0.5, moss=moss)
-    dark = _paint('steel', seed + 1, 0.55, 0.7, 0.6, 0.6)
+    dark = _paint('steel', seed + 1, 0.4, 0.7, 0.6, 0.75)
     black = _iron(seed + 2, 0.6, 0.4, 0.6)
     if not open_top:                                                                              # the bonnet is up in a stripped one
         parts.append(model.box((0.95, 1.3, 0.62), body, (xf - 1.1, 0, 0.82), bevel=0.1, segments=4))
@@ -292,8 +292,9 @@ def _lorry_cab(parts, xf, W, col, seed, rng, open_top=False, moss=0.4):
         return
     parts.append(model.box((1.22, 1.8, 1.32), body, (cab_x, 0, 0.8), bevel=0.07, segments=3))
     nx, ny = 60, 40
-    roof = _hf((1.3, 1.86), lambda x, y: 2.14 + 0.06 * (1 - (y / 0.93) ** 2) + (fields.noise(x, y, 2.4, 3, seed) - 0.5) * 0.02 -
-               0.02 * np.exp(-((x - 0.2) ** 2 + (y + 0.3) ** 2) / 0.05), _paint(col, seed + 4, 0.6, 0.7, 0.6, 0.7, moss=moss * 1.2),
+    roof = _hf((1.3, 1.86), lambda x, y: 2.14 + 0.06 * (1 - (y / 0.93) ** 2) + (fields.noise(x, y, 2.4, 3, seed) - 0.5) * 0.035 -
+               0.04 * np.exp(-((x - 0.2) ** 2 + (y + 0.3) ** 2) / 0.05) - 0.03 * np.exp(-((x + 0.25) ** 2 + (y - 0.4) ** 2) / 0.03),
+               _paint(col, seed + 4, 0.75, 0.85, 0.8, 0.9, wet=0.4, moss=moss * 1.8, streak=0.9, blotch=0.6, panel=(0.0, 0.46)),
                60, (cab_x, 0, 0), name='cabroof', inside=lambda x, y: (np.abs(x) < 0.65) & (np.abs(y) < 0.93))
     parts.append(roof)
     parts.append(model.box((0.3, W + 0.02, 0.03), dark, (xf - 1.18, 0, 2.12), bevel=0.01))        # sun peak over the screen
@@ -326,7 +327,7 @@ def lorry(at=(0, 0), rot=0, seed=0, variant=0, w=5.0, h=2.0, height=2.2, **_):
     v = variant % 4
     L, W = float(w), 1.84
     xf = L / 2
-    col = ('bottle', 'oxide', 'bottle', 'steel')[(seed >> 2) % 4] if v != 2 else ('oxide', 'bottle')[seed % 2]
+    col = ('bottle', 'steel', 'bottle', 'steel')[(seed >> 2) % 4] if v != 2 else ('oxide', 'bottle')[seed % 2]
     parts = []
     bed_x0, bed_x1 = -L / 2, xf - 2.35
     B = bed_x1 - bed_x0
@@ -561,16 +562,16 @@ def coach(at=(0, 0), rot=0, seed=0, variant=0, w=7.0, h=2.0, height=2.4, **_):
     num = fields.label('41', 0.46)
 
     def roof_build(g):
-        s = _weather(g, mats.painted_steel.surf(g, 'bottle', rust=0.55, fade=0.75), 'y', 0.65, 0.5, (0.9, 0.0), 0.7)
+        s = _weather(g, mats.painted_steel.surf(g, 'bottle', rust=0.72, fade=0.9), 'y', 0.9, 0.65, (0.9, 0.0), 0.8, oil=0.5)
         worn = g.step(g.noise(g.p, 13, 5, 0.7), 0.25, 0.6)
         ink = (marks.at(g, 0.0, 0.0, 0.0) * 0.7).max(num.at(g, 2.3, -0.02, 0.0) * 0.6) * worn
         s.color = g.mix(s.color, shade(PAL['chalk'], 0.78), ink)
         s.gloss = g.mix(s.gloss, 0.05, ink)
         crev = 1.0 - g.ao(0.1, local=True)
-        m = g.step(g.noise(g.warp(g.p, 4, 0.12), 6, 6, 0.62) * 0.6 + crev * 0.5 + g.up * 0.15, 0.95, 1.2)
+        m = g.step(g.noise(g.warp(g.p, 4, 0.12), 6, 6, 0.62) * 0.6 + crev * 0.5 + g.up * 0.15, 0.8, 1.05)
         s.color = g.mix(s.color, g.mix(shade(PAL['sedge'], 0.5), shade(PAL['sedge'], 0.9), g.noise(g.p, 40, 3)), m * 0.8)
         return s
-    roof_mat = _cached(('coachroof', seed), lambda: mats.custom('coachroof', roof_build, wear=0.55, grime=0.5, seed=seed, edge=0.03))
+    roof_mat = _cached(('coachroof', seed), lambda: mats.custom('coachroof', roof_build, wear=0.7, grime=0.8, wet=0.25, seed=seed, edge=0.03))
     hatch = (0.85, 0.0, 0.5, 0.5)
 
     def roof_z(x, y):
@@ -1130,12 +1131,12 @@ def _chain(path, seed, mat, link=(0.075, 0.045), r=0.02, pitch=0.1, per=8, sag=0
 
 def _anchor(at, rot, z, seed, mat, L=1.2):
     """An admiralty anchor lying on its side: shank, ring, stock, two arms and flukes."""
-    parts = [model.tube([(-L / 2, 0, 0.06), (L / 2 - 0.1, 0, 0.06)], 0.034, mat, per=0, sides=10)]
+    parts = [model.tube([(-L / 2, 0, 0.06), (L / 2 - 0.1, 0, 0.06)], 0.05, mat, per=0, sides=10)]
     parts.append(model.tube([(-L / 2 - 0.04, 0, 0.07), (-L / 2 - 0.12, 0.0, 0.14), (-L / 2 - 0.22, 0.0, 0.07), (-L / 2 - 0.12, 0.0, 0.0), (-L / 2 - 0.04, 0, 0.06)], 0.02, mat, per=6, sides=6))
-    parts.append(model.tube([(-L / 2 + 0.12, -0.3, 0.1), (-L / 2 + 0.12, 0.3, 0.1)], 0.026, mat, per=0, sides=8))        # stock
+    parts.append(model.tube([(-L / 2 + 0.12, -0.3, 0.1), (-L / 2 + 0.12, 0.3, 0.1)], 0.04, mat, per=0, sides=8))        # stock
     for sgn in (-1, 1):
-        parts.append(model.tube([(L / 2 - 0.12, 0, 0.06), (L / 2 - 0.02, sgn * 0.12, 0.06), (L / 2 - 0.1, sgn * 0.34, 0.06), (L / 2 - 0.26, sgn * 0.44, 0.06)], 0.03, mat, per=6, sides=8))
-        parts.append(model.slab([(0, 0), (0.0, sgn * 0.2), (-0.26, sgn * 0.1)], mat, 0.03, 0.075, 0.006, (L / 2 - 0.2, sgn * 0.3, 0.0), sgn * 14))   # the fluke
+        parts.append(model.tube([(L / 2 - 0.12, 0, 0.06), (L / 2 - 0.02, sgn * 0.12, 0.06), (L / 2 - 0.1, sgn * 0.34, 0.06), (L / 2 - 0.26, sgn * 0.44, 0.06)], 0.045, mat, per=6, sides=8))
+        parts.append(model.slab([(0, 0), (0.0, sgn * 0.2), (-0.26, sgn * 0.1)], mat, 0.045, 0.09, 0.008, (L / 2 - 0.2, sgn * 0.3, 0.0), sgn * 14))   # the fluke
     return model.group(parts, (at[0], at[1], z), rot)
 
 
@@ -1143,8 +1144,10 @@ def _anchor(at, rot, z, seed, mat, L=1.2):
 def anchor_heap(at=(0, 0), rot=0, seed=0, variant=0, w=2.0, h=1.0, height=0.9, **_):
     rng = np.random.default_rng(seed)
     mat = _iron(seed, 0.9, 0.5, 0.8)
-    parts = [_anchor((-0.25, 0.12), 12 + rng.uniform(-8, 8), 0.0, seed, mat, 1.25)]
-    parts.append(_anchor((0.18, -0.12), -22 + rng.uniform(-10, 10), 0.11, seed + 1, mat, 1.05))
+    parts = [_anchor((-0.25, 0.12), 12 + rng.uniform(-8, 8), 0.12, seed, mat, 1.25)]
+    parts.append(_anchor((0.18, -0.12), -22 + rng.uniform(-10, 10), 0.26, seed + 1, mat, 1.05))
+    for bx in (-0.55, 0.3):                                                                      # bearers lift them clear of the weeds
+        parts.append(model.box((0.14, 1.15, 0.12), _wood(seed + 4, 0.9, 0.9), (bx, 0.0, 0.0), 6, 0.01))
     path = [(-0.7, -0.35, 0.05), (-0.3, -0.38, 0.08), (0.2, -0.28, 0.06), (0.62, -0.1, 0.09), (0.7, 0.25, 0.06), (0.3, 0.38, 0.1), (-0.15, 0.3, 0.12), (-0.55, 0.36, 0.06)]
     parts.append(_chain(path, seed, mat, (0.08, 0.05), 0.021, 0.115, 5))
     parts.append(model.box((0.28, 0.14, 0.2), _wood(seed + 2, 0.9, 0.9), (0.55, -0.32, 0.0), 8, 0.01))               # a chock under it
@@ -1457,9 +1460,9 @@ def wire_down(at=(0, 0), rot=0, seed=0, variant=0, w=4.0, h=0.8, height=0.1, **_
     for k, y0 in enumerate((-0.18, 0.05)):
         xs = np.linspace(-w / 2 + 0.1, w / 2 - 0.1, 22)
         pts = [(x, y0 + 0.12 * math.sin(x * 1.7 + k * 2) + rng.normal(0, 0.03), 0.012 + 0.02 * (1 + math.sin(x * 5 + k)) * (rng.random() < 0.3)) for x in xs]
-        parts.append(model.tube(pts, 0.008, iron, sides=5, per=0))
+        parts.append(model.tube(pts, 0.013, iron, sides=5, per=0))
     loop = [(0.7 + 0.2 * math.cos(t), 0.16 + 0.14 * math.sin(t), 0.02 + 0.015 * math.sin(3 * t)) for t in np.linspace(0, 4.4 * math.pi, 44)]
-    parts.append(model.tube(loop, 0.008, iron, sides=5, per=0))
+    parts.append(model.tube(loop, 0.013, iron, sides=5, per=0))
     parts.append(model.group([model.lathe([(0, 0), (0.05, 0), (0.055, 0.03), (0.045, 0.06), (0.06, 0.09), (0.035, 0.11), (0.0, 0.11)], porc, (0, 0, 0), (0, 90, 0), segments=14)], (-0.9, 0.12, 0.06), (0, 0, 20)))
     parts.append(model.box((0.8, 0.1, 0.1), _wood(seed, 0.9, 0.9), (-0.4, -0.22, 0.0), -16, 0.012))                    # a splintered chunk of crossarm
     parts.append(model.box((0.3, 0.07, 0.07), _wood(seed + 1, 0.9, 0.9), (0.55, -0.28, 0.0), 24, 0.012))
