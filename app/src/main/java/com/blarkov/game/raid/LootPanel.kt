@@ -62,6 +62,14 @@ import com.blarkov.game.ui.itemSubtitle
 import com.blarkov.game.ui.itemWeight
 import com.blarkov.game.ui.itemWorth
 import com.blarkov.game.ui.label
+import com.blarkov.game.ui.DragLayer
+import com.blarkov.game.ui.DragState
+import com.blarkov.game.ui.DropTarget
+import com.blarkov.game.ui.GridItem
+import com.blarkov.game.ui.TrayGrid
+import com.blarkov.game.ui.TrayHost
+import com.blarkov.game.ui.TrayView
+import com.blarkov.game.ui.rememberTrayHost
 import com.blarkov.game.ui.theme.EnamelButton
 import com.blarkov.game.ui.theme.Feedback
 import com.blarkov.game.ui.theme.GridTray
@@ -85,11 +93,6 @@ private sealed class Src {
     class Mine(val tray: String?) : Src()
 }
 
-/** A tray the drop logic can find: where it is on screen and what is already in it. */
-private class TrayInfo(val name: String, val mine: Boolean, var grid: UiGrid, var origin: Offset = Offset.Zero, var cellPx: Float = 1f, var cellDp: Float = 36f)
-
-private class Drag(val stack: ItemStack, val src: Src, val grab: Offset, var pos: Offset, var rotated: Boolean)
-
 private const val MaxCellDp = 44f
 private const val MinCellDp = 28f
 
@@ -111,15 +114,12 @@ private fun LootContent(loot: LootState, session: RaidSession) {
     val inventoryOnly = loot.title == "Inventory"
     var secureMode by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf<Pair<ItemStack, Src>?>(null) }
-    var drag by remember { mutableStateOf<Drag?>(null) }
-    var panelOrigin by remember { mutableStateOf(Offset.Zero) }
-    val trays = remember { HashMap<String, TrayInfo>() }
+    val host = rememberTrayHost { d, t -> dropped(d, t, session, fb) }
 
     // The overlay takes every touch so the raid's sticks underneath stop reacting.
     Box(
         Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 0.72f)) }
-            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } }
-            .onGloballyPositioned { panelOrigin = it.positionInRoot() },
+            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(requireUnconsumed = false) } },
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
         // One cell size for every tray, so an item keeps its size when it crosses over: as large as the width allows.
@@ -147,8 +147,7 @@ private fun LootContent(loot: LootState, session: RaidSession) {
                             }
                             for (g in loot.bodyGrids) {
                                 Text(g.name, style = Type.Small)
-                                LootTray("body:" + g.name, false, trays, g, cell, Src.Body, { drag = it }, { drag }, { d -> finishDrag(d, trays, session, fb, panelOrigin) { drag = null } },
-                                    { s -> fb.rustle(); session.send(Cmd.Take(s)) }, { s -> sheet = s to Src.Body }, panelOrigin)
+                                TrayView(host, "body:" + g.name, g.asTray(), cell, { s -> fb.rustle(); session.send(Cmd.Take(s)) }, { s -> sheet = s to Src.Body })
                             }
                         }
                         else -> {
@@ -163,8 +162,7 @@ private fun LootContent(loot: LootState, session: RaidSession) {
                                 Modifier.fillMaxWidth().height(14.dp),
                             )
                             val g = UiGrid(loot.title, loot.containerW, loot.containerH, loot.containerItems)
-                            LootTray("container", false, trays, g, cell, Src.Container, { drag = it }, { drag }, { d -> finishDrag(d, trays, session, fb, panelOrigin) { drag = null } },
-                                { s -> fb.rustle(); session.send(Cmd.Take(s)) }, { s -> sheet = s to Src.Container }, panelOrigin)
+                            TrayView(host, "container", g.asTray(), cell, { s -> fb.rustle(); session.send(Cmd.Take(s)) }, { s -> sheet = s to Src.Container })
                         }
                     }
                 }
@@ -198,14 +196,14 @@ private fun LootContent(loot: LootState, session: RaidSession) {
                                     for (s in chunk) SlotTile(s.label(), loot.player.slots[s], slotSize, onTap = onMine, onHold = { st -> sheet = st to Src.Mine(null) })
                                 }
                             }
-                            mine("Pockets")?.let { MyTray(it, trays, cell, drag, panelOrigin, session, fb, onMine, { d -> drag = d }, { drag = null }) { sheet = it } }
+                            mine("Pockets")?.let { MyTray(it, host, cell, onMine) { sheet = it } }
                         }
                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            mine("Rig")?.let { MyTray(it, trays, cell, drag, panelOrigin, session, fb, onMine, { d -> drag = d }, { drag = null }) { sheet = it } }
-                            mine("Secure")?.let { MyTray(it, trays, cell, drag, panelOrigin, session, fb, onMine, { d -> drag = d }, { drag = null }) { sheet = it } }
+                            mine("Rig")?.let { MyTray(it, host, cell, onMine) { sheet = it } }
+                            mine("Secure")?.let { MyTray(it, host, cell, onMine) { sheet = it } }
                         }
                         Column(Modifier.verticalScroll(rememberScrollState())) {
-                            mine("Backpack")?.let { MyTray(it, trays, cell, drag, panelOrigin, session, fb, onMine, { d -> drag = d }, { drag = null }) { sheet = it } }
+                            mine("Backpack")?.let { MyTray(it, host, cell, onMine) { sheet = it } }
                         }
                     }
                 }
@@ -217,7 +215,7 @@ private fun LootContent(loot: LootState, session: RaidSession) {
         loot.notice?.let { Plate(Modifier.align(Alignment.BottomCenter).padding(bottom = 20.dp), deep = true, fixings = false) { Text(it, style = Type.Label) } }
 
         // ── The dragged item and where it would land ───────────────────────
-        drag?.let { d -> DragLayer(d, trays, cellForDrag(d, trays), panelOrigin) }
+        DragLayer(host)
 
         // ── Item sheet ─────────────────────────────────────────────────────
         sheet?.let { (st, src) ->
@@ -227,12 +225,9 @@ private fun LootContent(loot: LootState, session: RaidSession) {
 }
 
 @Composable
-private fun MyTray(
-    g: UiGrid, trays: HashMap<String, TrayInfo>, cell: Dp, drag: Drag?, origin: Offset, session: RaidSession, fb: Feedback,
-    onTap: (ItemStack) -> Unit, setDrag: (Drag?) -> Unit, endDrag: () -> Unit, onHold: (Pair<ItemStack, Src>) -> Unit,
-) {
+private fun MyTray(g: UiGrid, host: TrayHost, cell: Dp, onTap: (ItemStack) -> Unit, onHold: (Pair<ItemStack, Src>) -> Unit) {
     Text(g.name, style = Type.Small)
-    LootTray("mine:" + g.name, true, trays, g, cell, Src.Mine(g.name), setDrag, { drag }, { d -> finishDrag(d, trays, session, fb, origin) { endDrag() } }, onTap, { s -> onHold(s to Src.Mine(g.name)) }, origin)
+    TrayView(host, "mine:" + g.name, g.asTray(), cell, onTap, { s -> onHold(s to Src.Mine(g.name)) })
 }
 
 /** Notes shown on the left when you open your bag with nothing to loot. */
@@ -265,146 +260,19 @@ private fun SlotTile(label: String, stack: ItemStack?, size: Dp, onTap: (ItemSta
     }
 }
 
+private fun UiGrid.asTray() = TrayGrid(name, w, h, items.map { GridItem(it.stack, it.x, it.y) })
+
 /**
- * One grid with tap, long press and drag-to-place. Gestures live in one overlay so a drag keeps following the finger
- * after it leaves the tray.
+ * What a drop does in the raid. Onto one of your trays it places the item, sent even when the spot is taken: the world has
+ * the last word and says why when it refuses. From a body onto you it takes. From you onto the box it leaves it there.
  */
-@Composable
-private fun LootTray(
-    key: String, mine: Boolean, registry: HashMap<String, TrayInfo>, grid: UiGrid, cell: Dp, src: Src,
-    startDrag: (Drag) -> Unit, currentDrag: () -> Drag?, drop: (Drag) -> Unit,
-    onTap: (ItemStack) -> Unit, onHold: (ItemStack) -> Unit, panelOrigin: Offset,
-) {
-    val fb = LocalFeedback.current
-    val info = remember(key) { TrayInfo(grid.name, mine, grid).also { registry[key] = it } }
-    info.grid = grid
-    info.cellDp = cell.value
-    DisposableEffect(key) { onDispose { registry.remove(key) } }
-    val items by rememberUpdatedState(grid.items)
-    val tap by rememberUpdatedState(onTap)
-    val hold by rememberUpdatedState(onHold)
-    val origin by rememberUpdatedState(panelOrigin)
-    val startL by rememberUpdatedState(startDrag)
-    val curL by rememberUpdatedState(currentDrag)
-    val dropL by rememberUpdatedState(drop)
-    val dragging = currentDrag()
-    GridTray(grid.w, grid.h, cell) {
-        for (it in grid.items) {
-            if (dragging != null && dragging.stack === it.stack) continue
-            ItemTile(it.stack, itemSubtitle(it.stack), Modifier.offset(cell * it.x, cell * it.y).size(cell * it.stack.w, cell * it.stack.h))
-        }
-        Box(
-            Modifier.size(cell * grid.w, cell * grid.h)
-                .onGloballyPositioned { info.origin = it.positionInRoot(); info.cellPx = it.size.width / grid.w.toFloat() }
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        val cellPx = size.width / info.grid.w.toFloat()
-                        val cx = floor(down.position.x / cellPx).toInt(); val cy = floor(down.position.y / cellPx).toInt()
-                        val hit = items.firstOrNull { cx >= it.x && cx < it.x + it.w && cy >= it.y && cy < it.y + it.h } ?: return@awaitEachGesture
-                        val topLeft = Offset(hit.x * cellPx, hit.y * cellPx)
-                        val slop = viewConfiguration.touchSlop
-                        var outcome = 0 // 1 up, 2 moved, 0 long press
-                        var endedAt: Offset? = null // set when the finger was already lifted by the time the move was seen
-                        val timedOut = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                            while (true) {
-                                val ev = awaitPointerEvent()
-                                val ch = ev.changes.firstOrNull { it.id == down.id } ?: run { outcome = 1; return@withTimeoutOrNull true }
-                                // Movement first: on a slow frame a whole swipe can arrive with its release, and that is not a tap.
-                                if ((ch.position - down.position).getDistance() > slop) { outcome = 2; endedAt = if (ch.pressed) null else ch.position; return@withTimeoutOrNull true }
-                                if (!ch.pressed) { outcome = 1; return@withTimeoutOrNull true }
-                            }
-                            @Suppress("UNREACHABLE_CODE") true
-                        }
-                        if (timedOut == null) {
-                            fb.tick(); hold(hit.stack)
-                            while (true) { val ev = awaitPointerEvent(); if (ev.changes.none { it.pressed }) break; ev.changes.forEach { it.consume() } }
-                            return@awaitEachGesture
-                        }
-                        if (outcome == 1) { tap(hit.stack); return@awaitEachGesture }
-                        // Drag
-                        fb.tick()
-                        val d = Drag(hit.stack, src, down.position - topLeft, info.origin - origin + down.position, hit.stack.rotated)
-                        endedAt?.let { d.pos = info.origin - origin + it }
-                        startL(d)
-                        while (endedAt == null) {
-                            val ev = awaitPointerEvent(PointerEventPass.Main)
-                            if (ev.changes.any { it.id != down.id && it.changedToDown() }) { d.rotated = !d.rotated; fb.tick(); ev.changes.forEach { it.consume() }; startL(Drag(d.stack, d.src, d.grab, d.pos, d.rotated)); continue }
-                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!ch.pressed) { d.pos = info.origin - origin + ch.position; startL(Drag(d.stack, d.src, d.grab, d.pos, d.rotated)); ch.consume(); break }
-                            val moved = Drag(d.stack, d.src, d.grab, info.origin - origin + ch.position, d.rotated)
-                            d.pos = moved.pos
-                            startL(moved)
-                            ch.consume()
-                        }
-                        dropL(if (endedAt != null) d else curL() ?: d)
-                    }
-                },
-        )
-    }
-}
-
-/** Works out the cell under the dragged item, and whether it is free. */
-private fun targetFor(d: Drag, trays: Map<String, TrayInfo>, panelOrigin: Offset): Triple<TrayInfo, IntOffset, Boolean>? {
-    val rootPos = d.pos + panelOrigin
-    for (t in trays.values) {
-        val w = t.grid.w * t.cellPx; val h = t.grid.h * t.cellPx
-        val r = Rect(t.origin, Size(w, h))
-        if (!r.inflate(t.cellPx * 0.4f).contains(rootPos)) continue
-        val iw = if (d.rotated) d.stack.def.h else d.stack.def.w
-        val ih = if (d.rotated) d.stack.def.w else d.stack.def.h
-        val tl = rootPos - t.origin - Offset(iw * t.cellPx / 2f, ih * t.cellPx / 2f)
-        val x = (tl.x / t.cellPx).roundToInt().coerceIn(0, (t.grid.w - iw).coerceAtLeast(0))
-        val y = (tl.y / t.cellPx).roundToInt().coerceIn(0, (t.grid.h - ih).coerceAtLeast(0))
-        val free = iw <= t.grid.w && ih <= t.grid.h && t.grid.items.none {
-            it.stack !== d.stack && x < it.x + it.stack.w && x + iw > it.x && y < it.y + it.stack.h && y + ih > it.y
-        }
-        return Triple(t, IntOffset(x, y), free)
-    }
-    return null
-}
-
-private fun finishDrag(d: Drag, trays: Map<String, TrayInfo>, session: RaidSession, fb: Feedback, panelOrigin: Offset, done: () -> Unit) {
-    val hit = targetFor(d, trays, panelOrigin)
-    done()
-    if (hit == null) return
-    val (t, at, _) = hit
+private fun dropped(d: DragState, t: DropTarget?, session: RaidSession, fb: Feedback) {
+    val cell = t as? DropTarget.Cell ?: return
+    val toMine = cell.tray.key.startsWith("mine:")
     when {
-        t.mine && d.src is Src.Body -> { fb.rustle(); session.send(Cmd.Take(d.stack)) }
-        // Sent even when the spot is taken: the world has the last word, and says why when it refuses.
-        t.mine -> { fb.thunk(); session.send(Cmd.Place(d.stack, t.name, at.x, at.y, d.rotated)) }
-        !t.mine && d.src is Src.Mine -> { fb.thunk(); session.send(Cmd.Put(d.stack)) }
-    }
-}
-
-/** The dragged item is drawn at the size of the tray it was lifted from. */
-private fun cellForDrag(d: Drag, trays: Map<String, TrayInfo>): androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(trays.values.firstOrNull { t -> t.grid.items.any { it.stack === d.stack } }?.cellDp ?: 36f)
-
-@Composable
-private fun DragLayer(d: Drag, trays: Map<String, TrayInfo>, cell: Dp, panelOrigin: Offset) {
-    val density = LocalDensity.current.density
-    val iw = if (d.rotated) d.stack.def.h else d.stack.def.w
-    val ih = if (d.rotated) d.stack.def.w else d.stack.def.h
-    val target = targetFor(d, trays, panelOrigin)
-    Box(Modifier.fillMaxSize().drawBehind {
-        if (target != null) {
-            val (t, at, free) = target
-            val tl = t.origin - panelOrigin + Offset(at.x * t.cellPx, at.y * t.cellPx)
-            val dash = if (free) null else PathEffect.dashPathEffect(floatArrayOf(8f * density, 5f * density))
-            drawRect(if (free) Ink.Chalk.copy(alpha = 0.18f) else Ink.Oxide.copy(alpha = 0.25f), tl, Size(iw * t.cellPx, ih * t.cellPx))
-            drawRect(if (free) Ink.Chalk else Ink.Oxide, tl, Size(iw * t.cellPx, ih * t.cellPx), style = Stroke(2.dp.toPx(), pathEffect = dash))
-        }
-    }) {
-        val shown = d.stack
-        val wDp = cell * iw; val hDp = cell * ih
-        val px = with(LocalDensity.current) { IntOffset((d.pos.x - wDp.toPx() / 2f).roundToInt(), (d.pos.y - hDp.toPx() / 2f - 14.dp.toPx()).roundToInt()) }
-        Box(Modifier.offset { px }.size(wDp, hDp)) {
-            // Show the item turned the way it would land.
-            val saved = shown.rotated
-            shown.rotated = d.rotated
-            ItemTile(shown, "", Modifier.fillMaxSize(), lifted = true)
-            shown.rotated = saved
-        }
+        toMine && d.fromKey.startsWith("body:") -> { fb.rustle(); session.send(Cmd.Take(d.stack)) }
+        toMine -> { fb.thunk(); session.send(Cmd.Place(d.stack, cell.tray.grid.name, cell.x, cell.y, d.rotated)) }
+        d.fromKey.startsWith("mine:") -> { fb.thunk(); session.send(Cmd.Put(d.stack)) }
     }
 }
 

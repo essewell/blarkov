@@ -62,39 +62,74 @@ void main() {
 
     const val CHUNK_F = """
 in vec2 vUv; in vec2 vWorld; flat in vec4 vP;
-uniform sampler2D uAlbedo, uSurface, uMap, uNoise;
+uniform sampler2D uAlbedo, uSurface, uMap, uNoise, uWater, uSway;
 uniform vec2 uMapSize;
+uniform vec4 uWind;      // strength, direction x, direction y, gust of this moment
+uniform vec4 uHole;      // roof only: where the player is, how far the hole reaches, how far the roof is faded
 uniform float uTime, uRain, uMissing;
 $SURFACE_OUT
 $RIPPLES
 void main() {
   vec4 field = texture(uMap, vWorld / uMapSize);
   float height = vP.y + (vP.z > 0.5 ? 0.0 : field.r * 8.0);
-  if (uMissing > 0.5) {
+  bool fill = uMissing > 1.5;
+  if (uMissing > 0.5 && !fill) {
     float c = mod(floor(vWorld.x) + floor(vWorld.y), 2.0);
     surface(mix(vec3(0.6, 0.0, 0.5), vec3(0.05), c), vec2(0.0), 0.0, 0.6, height, 0.0, vP.x);
     return;
   }
-  vec4 al = texture(uAlbedo, vUv);
-  vec4 s = texture(uSurface, vUv);
+  bool roof = vP.z > 0.5;
+  // Wind moves what grows on the ground: a gust runs across the reeds and the picture slides a little with it.
+  vec2 uv = vUv;
+  if (!roof && !fill) {
+    float sway = texture(uSway, vWorld / uMapSize).r;
+    float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
+    sway *= smoothstep(0.0, 0.025, edge) * uWind.x;
+    if (sway > 0.004) {
+      float run = texture(uNoise, vWorld * 0.045 - uWind.yz * uTime * 0.55).a - 0.5;
+      float flutter = sin(dot(vWorld, vec2(2.3, 1.7)) * 2.1 + uTime * 3.1 + run * 9.0);
+      uv += uWind.yz * (run * 0.16 + flutter * 0.05 * (0.4 + uWind.w)) * sway * 0.125;
+    }
+  }
+  vec4 al = fill ? vec4(mix(vec3(0.13, 0.12, 0.10), vec3(0.10, 0.12, 0.08), texture(uNoise, vWorld * 0.06).a), 1.0) : texture(uAlbedo, uv);
+  vec4 s = fill ? vec4(0.5, 0.5, 0.22, 1.0) : texture(uSurface, uv);
   vec3 albedo = al.rgb;
   vec2 n = (s.rg * 255.0 - 128.0) / 127.0;
   float gloss = s.b;
-  bool roof = vP.z > 0.5;
   float open = roof ? 1.0 : 1.0 - field.g;
   float water = roof ? 0.0 : field.a;
   if (water > 0.02) {
-    vec2 w1 = texture(uNoise, vWorld * vec2(0.031, 0.022) + uTime * vec2(0.004, 0.013)).rg - 0.5;
+    vec4 wf = texture(uWater, vWorld / uMapSize);
+    vec2 flow = wf.gb * 2.0 - 1.0;
+    float depth = wf.a;
+    // Two layers of ripples slide downstream and trade places before either has gone far, so the current never smears.
+    float ph0 = fract(uTime * 0.38), ph1 = fract(uTime * 0.38 + 0.5);
+    float k0 = 1.0 - abs(2.0 * ph0 - 1.0);
+    vec2 q0 = vWorld - flow * ph0 * 1.5, q1 = vWorld - flow * ph1 * 1.5 + 0.37;
+    vec2 a0 = texture(uNoise, q0 * vec2(0.10, 0.075)).rg + texture(uNoise, q0 * vec2(0.34, 0.27) + 0.2).rg * 0.55 - 0.775;
+    vec2 a1 = texture(uNoise, q1 * vec2(0.10, 0.075)).rg + texture(uNoise, q1 * vec2(0.34, 0.27) + 0.2).rg * 0.55 - 0.775;
+    vec2 w1 = mix(a1, a0, k0);
     vec2 w2 = texture(uNoise, vWorld * vec2(0.093, 0.071) + uTime * vec2(-0.011, 0.021) + 0.37).rg - 0.5;
     float ragged = water + w2.x * 0.35;
-    float deep = smoothstep(0.35, 0.95, ragged);
     float wet = smoothstep(0.18, 0.42, ragged);
-    float foam = smoothstep(0.10, 0.0, abs(ragged - 0.44 - w1.y * 0.12)) * smoothstep(0.45, 0.62, texture(uNoise, vWorld * 0.21 + uTime * 0.01).a);
+    float deep = smoothstep(0.06, 0.75, depth + w2.y * 0.18) * smoothstep(0.30, 0.60, ragged);
     vec3 river = vec3(0.028, 0.058, 0.053);
-    albedo = mix(albedo * mix(1.0, 0.55, wet), river, deep * 0.88);
-    albedo = mix(albedo, vec3(0.42, 0.45, 0.42), foam * 0.35);
-    n = mix(n, (w1 * 0.55 + w2 * 0.75), wet);
-    gloss = mix(gloss, 0.93, wet);
+    vec3 bed = albedo * mix(1.0, 0.5, wet);
+    // Silt hangs in the shallows and the bed shows through; the middle is dark and cold.
+    bed = mix(bed, vec3(0.075, 0.085, 0.060), 0.35 * (1.0 - deep) * wet);
+    albedo = mix(bed, river, deep * 0.9);
+    // Foam: collars and wakes at piles and hard shores, torn into streaks that run with the current, and a ragged line at the bank.
+    float fr = texture(uNoise, (vWorld - flow * uTime * 0.45) * vec2(0.65, 0.9) + 0.6).a;
+    float fine = texture(uNoise, (vWorld - flow * uTime * 0.7) * 2.3).a;
+    float streak = wf.r * (0.55 + 0.9 * fr) + (fine - 0.5) * 0.35 * wf.r;
+    float line = smoothstep(0.10, 0.0, abs(ragged - 0.44 - w1.y * 0.12)) * smoothstep(0.45, 0.62, texture(uNoise, vWorld * 0.21 + uTime * 0.01).a);
+    float foam = clamp(smoothstep(0.40, 0.72, streak) + line * 0.35, 0.0, 1.0) * wet;
+    albedo = mix(albedo, vec3(0.30, 0.33, 0.31), foam * 0.7);
+    float speed = length(flow);
+    n = mix(n, w1 * (0.95 + 0.6 * speed) + w2 * 0.5, wet);
+    n += (vec2(fine, fr) - 0.5) * 0.5 * foam;
+    gloss = mix(gloss, 0.94, wet);
+    gloss = mix(gloss, 0.5, foam);
   }
   if (uRain > 0.0 && open > 0.1) {
     float take = uRain * open;
@@ -104,7 +139,12 @@ void main() {
     n *= 1.0 - 0.55 * pool * take;
     n += drops(vWorld, uTime) * 0.32 * take * smoothstep(0.42, 0.7, gloss);
   }
-  surface(albedo, n, gloss, 0.0, height, 0.0, vP.x * (roof ? al.a : 1.0));
+  float see = vP.x;
+  if (roof) {
+    float near = smoothstep(uHole.z * 0.3, uHole.z, distance(vWorld, uHole.xy));
+    see *= al.a * mix(1.0, mix(0.03, 0.20, near), uHole.w);
+  }
+  surface(albedo, n, gloss, 0.0, height, 0.0, see);
 }
 """
 
@@ -119,10 +159,11 @@ void main() {
 }
 """
 
+    /** Half precision: only the picture's own coordinates and the map position need more. */
     const val SPRITE_F = """
-in vec2 vUv; flat in vec4 vTint; flat in vec4 vP; flat in vec2 vCs; in vec2 vWorld;
+in highp vec2 vUv; flat in vec4 vTint; flat in vec4 vP; flat in vec2 vCs; in highp vec2 vWorld;
 uniform sampler2D uAlbedo, uSurface, uMap;
-uniform vec2 uMapSize;
+uniform highp vec2 uMapSize;
 uniform float uRain;
 $SURFACE_OUT
 void main() {
@@ -402,15 +443,18 @@ void main() {
 
     /** Everything meets here: albedo x light, reflections, sight, mist, damage and grade. Writes display values. */
     const val COMPOSE_F = """
-in vec2 vUv; out vec4 o;
+in highp vec2 vUv; out vec4 o;
 uniform sampler2D uAlbedo, uSurface, uMisc, uLight, uDir, uMask, uMap, uNoise;
-uniform vec4 uFrame;
-uniform vec2 uMapSize;
+uniform highp vec4 uFrame;
+uniform highp vec2 uMapSize;
 uniform vec3 uSky, uKey, uToSun, uMistColor;
 uniform vec4 uMist;      // density near, density far, start, end of the limited view
-uniform vec4 uHurt;      // toward the shooter xy, strength, low-health pulse
-uniform vec3 uEye;
-uniform float uTime, uInvScale, uSoft, uCold, uFade;
+uniform vec4 uHurt;      // toward the shooter xy, strength, how close to death 0..1
+uniform highp vec3 uEye;
+uniform highp float uTime;
+uniform float uInvScale, uSoft, uCold, uFade, uCloud, uGlint;
+uniform highp vec2 uWindDir;
+uniform highp vec3 uDyn;   // how much of the targets is in use, and the last coordinate inside it on each axis
 
 const float LIFT = 0.24; // a sprite with lift 0.33 is 8% brighter
 
@@ -422,10 +466,11 @@ vec3 film(vec3 x) {
 }
 
 void main() {
-  vec2 world = vec2(uFrame.x + vUv.x * uFrame.z, uFrame.y + (1.0 - vUv.y) * uFrame.w);
-  vec3 albedo = texture(uAlbedo, vUv).rgb;
-  vec4 s = texture(uSurface, vUv);
-  vec4 misc = texture(uMisc, vUv);
+  highp vec2 world = vec2(uFrame.x + vUv.x * uFrame.z, uFrame.y + (1.0 - vUv.y) * uFrame.w);
+  highp vec2 tuv = min(vUv * uDyn.x, uDyn.yz);
+  vec3 albedo = texture(uAlbedo, tuv).rgb;
+  vec4 s = texture(uSurface, tuv);
+  vec4 misc = texture(uMisc, tuv);
   vec4 field = texture(uMap, world / uMapSize);
   float height = misc.g * 8.0;
   vec2 nxy = s.rg * 2.0 - 1.0;
@@ -435,33 +480,42 @@ void main() {
   // Sun shadow: five taps around the point, compared with the height of what is there.
   float ang = texture(uNoise, gl_FragCoord.xy / 256.0).b * 6.28;
   vec2 j = vec2(cos(ang), sin(ang)) * uSoft;
-  vec4 mask = texture(uMask, vUv);
+  vec4 mask = texture(uMask, tuv);
+  highp vec2 tap = vec2(1.0, -1.0) / uFrame.zw * uDyn.x;
   float sun = 0.0;
   for (int i = 0; i < 5; i++) {
     vec2 off = i == 0 ? vec2(0.0) : (i == 1 ? j : i == 2 ? -j : i == 3 ? vec2(-j.y, j.x) : vec2(j.y, -j.x));
-    float top = texture(uMask, vUv + off * vec2(1.0, -1.0) / uFrame.zw).r * 8.0;
+    float top = texture(uMask, min(tuv + off * tap, uDyn.yz)).r * 8.0;
     sun += 1.0 - smoothstep(height + 0.06, height + 0.30, top);
   }
   sun *= 0.2;
+  // Slow patches of cloud drift over the ground on days with a sun.
+  float drift = texture(uNoise, world * 0.011 + uWindDir * uTime * 0.0045).a * 0.65 + texture(uNoise, world * 0.027 - uWindDir * uTime * 0.007 + 0.4).a * 0.35;
+  sun *= 1.0 - uCloud * smoothstep(0.52, 0.76, drift);
 
   float under = field.g * (1.0 - smoothstep(2.9, 3.2, height));     // under a roof, unless this is the roof
   float corner = field.b * (1.0 - smoothstep(0.8, 2.2, height));
   float open = 1.0 - 0.42 * corner - 0.55 * mask.b * (1.0 - smoothstep(0.3, 0.9, height));
   vec3 amb = uSky * (0.72 + 0.28 * n.z - 0.22 * n.y) * open * (1.0 - 0.30 * under);
 
-  // Sky in wet things: a slow cloud pattern slides over them, so a puddle looks like a puddle.
-  float cloud = texture(uNoise, world * 0.021 + n.xy * 0.10 + uTime * vec2(0.0021, 0.0013)).a;
+  // Sky in wet things: a slow cloud pattern slides over them, so a puddle looks like a puddle. Standing water is rougher on purpose:
+  // its ripples break the reflection up and throw sun and lamps back as glitter.
+  float wat = smoothstep(0.88, 0.93, g);
+  float cloud = texture(uNoise, world * 0.021 + n.xy * (0.10 + 0.08 * wat) + uTime * vec2(0.0021, 0.0013)).a;
   vec3 spec = uSky * g * g * (0.05 + 0.24 * smoothstep(0.35, 0.75, cloud) * g * g + 0.5 * (1.0 - n.z)) * open * (1.0 - 0.6 * under);
+  float broad = texture(uNoise, world * 0.0125 + n.xy * 0.05 + uTime * vec2(0.0016, 0.0011) + 0.3).a;
+  spec += uSky * wat * (0.05 + 0.15 * smoothstep(0.35, 0.85, broad) + 0.22 * length(n.xy) * (0.6 + 0.8 * broad)) * open * (1.0 - 0.7 * under);
 
   float ndl = max(dot(n, uToSun), 0.0);
   float power = min(2.0 / (rough * rough * rough * rough) - 2.0 + 0.001, 600.0);
-  float gain = min((power + 8.0) / 60.0, 6.0) * g * 0.35;
+  power = mix(power, 70.0, wat);
+  float gain = min((power + 8.0) / 60.0, 6.0) * g * 0.35 * mix(1.0, uGlint, wat);
   vec3 hv = normalize(uToSun + vec3(0.0, 0.0, 1.0));
   vec3 lit = amb + uKey * ndl * sun;
   spec += uKey * pow(max(dot(n, hv), 0.0), power) * gain * ndl * sun;
 
-  vec3 lamp = texture(uLight, vUv).rgb * uInvScale;
-  vec4 dd = texture(uDir, vUv);
+  vec3 lamp = texture(uLight, tuv).rgb * uInvScale;
+  vec4 dd = texture(uDir, tuv);
   // Where light is faint eight bits cannot hold its direction, so it fades to straight down.
   vec3 to = normalize(mix(vec3(0.0, 0.0, 1.0), dd.xyz / max(dd.w, 0.004) * 2.0 - 1.0 + vec3(0.0, 0.0, 0.05), smoothstep(0.012, 0.06, dd.w)));
   float reach = 1.0 - 0.9 * smoothstep(2.6, 3.4, height);           // lamps stand below the roofs
@@ -500,7 +554,13 @@ void main() {
   float rim = smoothstep(0.35, 1.5, dot(v, v));
   vec2 sv = vec2(v.x, -v.y);
   float side = smoothstep(0.1, 1.0, dot(normalize(sv + 0.0001), uHurt.xy)) * smoothstep(0.35, 1.05, length(sv));
-  float red = clamp(uHurt.z * (0.25 * rim + 0.85 * side) + uHurt.w * rim, 0.0, 0.8);
+  // Badly wounded: the colour drains, the edges close in, and the vignette beats with the heart (a double thump, faster as it gets worse).
+  float low = uHurt.w;
+  float ph = fract(uTime * (1.1 + 0.9 * low));
+  float beat = exp(-ph * 14.0) + 0.55 * exp(-abs(ph - 0.28) * 22.0);
+  c = mix(c, vec3(dot(c, vec3(0.30, 0.55, 0.15))) * vec3(0.96, 1.0, 1.02), 0.55 * low);
+  c *= 1.0 - low * (0.10 + 0.16 * beat) * smoothstep(0.15, 1.4, dot(v, v));
+  float red = clamp(uHurt.z * (0.25 * rim + 0.85 * side) + low * (0.07 + 0.22 * beat) * rim, 0.0, 0.8);
   c = mix(c, vec3(0.42, 0.055, 0.06) * (0.35 + 0.9 * grey), red);
 
   c *= uFade;
@@ -527,7 +587,7 @@ void main() {
 in vec2 vP; flat in vec4 vA; flat in vec4 vColor; flat in vec4 vX; in vec2 vS; out vec4 o;
 uniform sampler2D uNoise, uLight, uMask;
 uniform vec3 uSky, uKey;
-uniform float uInvScale;
+uniform float uInvScale, uDyn;
 vec3 show(vec3 x) { x = min(x, 1.0); return 1.055 * pow(max(x, 0.0001), vec3(0.4167)) - 0.055; }
 void main() {
   int kind = int(vA.z + 0.5);
@@ -554,8 +614,8 @@ void main() {
   } else if (kind == 2) {
     vec4 nz = texture(uNoise, vP * 0.11 + vA.w * vec2(0.53, 0.29));
     float a = smoothstep(1.0, 0.15, r + (nz.a - 0.5) * 1.1) * vColor.a;
-    vec3 lamp = texture(uLight, vS).rgb * uInvScale;
-    float seen = texture(uMask, vS).g;
+    vec3 lamp = texture(uLight, vS * uDyn).rgb * uInvScale;
+    float seen = texture(uMask, vS * uDyn).g;
     vec3 c = show(vColor.rgb * (uSky + uKey * 0.4 + lamp * 1.2)) * mix(0.55, 1.0, seen);
     o = vec4(c * a, a);
   } else if (kind == 3) {

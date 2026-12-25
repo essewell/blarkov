@@ -1,11 +1,17 @@
 package com.blarkov.game.raid
 
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.pm.ApplicationInfo
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.opengl.EGL14
+import android.os.Build
 import android.util.Log
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import com.blarkov.game.audio.AudioEngine
 import com.blarkov.game.render.AssetSource
 import com.blarkov.game.render.Egl
 import com.blarkov.game.render.RaidScene
@@ -22,7 +28,8 @@ import kotlin.concurrent.withLock
 @SuppressLint("ViewConstructor")
 class RaidView(context: Context, private val session: RaidSession) : SurfaceView(context), SurfaceHolder.Callback {
     private val source = AssetSource(context)
-    private val sound = SoundFx(context)
+    private val engine = AudioEngine.get(context)
+    private val sound = engine.raid(session.world)
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
 
@@ -36,8 +43,31 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
 
     /** Set when the game thread has to look at the fields above. */
     @Volatile private var news = false
+    /** The system wants memory back: the game thread lets go of the map pictures at its next chance. Guarded by lock. */
+    private var trim = false
 
-    init { holder.addCallback(this) }
+    private val memory = object : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) { if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) askToTrim() }
+        override fun onLowMemory() = askToTrim()
+        override fun onConfigurationChanged(newConfig: Configuration) {}
+    }
+
+    private fun askToTrim() = lock.withLock { trim = true; news = true; changed.signalAll() }
+
+    init {
+        holder.addCallback(this)
+        // `--ez fillmissing true` on a debug launch, see RenderConfig.fillMissing.
+        val debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+        RenderConfig.loadShake(context)
+        val intent = (context as? Activity)?.intent
+        RenderConfig.fillMissing = debuggable && intent?.getBooleanExtra("fillmissing", false) == true
+        // The emulator's frames are all long, so it would only ever sit at the lowest scale. `--ez dyn true` turns it on there; `--ez dyn false` off anywhere.
+        val emulator = Build.HARDWARE == "ranchu" || Build.HARDWARE == "goldfish"
+        RenderConfig.dynamicResolution = if (debuggable && intent?.hasExtra("dyn") == true) intent.getBooleanExtra("dyn", true) else !emulator
+        RenderConfig.forcedScale = if (debuggable) (intent?.getFloatExtra("dynscale", 0f) ?: 0f).coerceIn(0f, 1f) else 0f
+        RenderConfig.baseline = debuggable && intent?.getBooleanExtra("baseline", false) == true
+        context.registerComponentCallbacks(memory)
+    }
 
     override fun surfaceCreated(h: SurfaceHolder) {}
 
@@ -63,12 +93,13 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
+        context.unregisterComponentCallbacks(memory)
         val t = lock.withLock { stop = true; news = true; changed.signalAll(); thread.also { thread = null } }
         // Wait for it to end: the World must only ever be stepped by one thread.
         var interrupted = false
         while (t?.isAlive == true) try { t.join() } catch (_: InterruptedException) { interrupted = true }
         if (interrupted) Thread.currentThread().interrupt()
-        sound.release()
+        sound.close()
     }
 
     private fun run() {
@@ -97,17 +128,19 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
         private var acc = 0f
         private var errors = 0
 
+        private fun trimIfAsked() { if (trim) { trim = false; renderer?.releaseMemory() } }
+
         /** Takes the new surface, or lets go of the old one and waits for the next. False when the view is gone. */
         fun follow(): Boolean = lock.withLock {
             egl?.detach()
             using = false
             changed.signalAll()
-            while (wanted == null && !stop) changed.awaitUninterruptibly()
+            // The context is still current here, on its 1 x 1 buffer, so it can be tidied while the window is gone.
+            trimIfAsked()
+            while (wanted == null && !stop) { changed.awaitUninterruptibly(); trimIfAsked() }
             if (stop) return false
             news = false
             val surface = wanted?.surface ?: return true
-            // A new size means new buffers; the old ones go with their context.
-            if (renderer != null && (drawnW != bufferW || drawnH != bufferH)) rebuild()
             // The lock is held through this, so the surface cannot go away while it is being attached.
             var e = egl ?: Egl().also { egl = it }
             if (!e.attach(surface)) {
@@ -118,6 +151,8 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
             }
             using = true
             if (renderer == null) { drawnW = bufferW; drawnH = bufferH; renderer = WorldRenderer(scene, source, drawnW, drawnH) }
+            // A new window size (split screen, a bigger display) gets new targets; the pictures already loaded stay.
+            else if (drawnW != bufferW || drawnH != bufferH) { drawnW = bufferW; drawnH = bufferH; renderer?.resize(drawnW, drawnH) }
             last = System.nanoTime(); acc = 0f
             true
         }
@@ -136,7 +171,8 @@ class RaidView(context: Context, private val session: RaidSession) : SurfaceView
                         scene.beforeStep(w)
                         session.step(STEP_SEC)
                         scene.afterStep(w, STEP_SEC)
-                        sound.consume(w)
+                        sound.consume(w, STEP_SEC)
+                        engine.tick()
                         w.fx.clear()
                         acc -= STEP_SEC
                     }

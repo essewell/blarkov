@@ -3,9 +3,11 @@ package com.blarkov.game.render
 import android.opengl.GLES30.*
 import android.util.Log
 import com.blarkov.game.core.ContainerKind
+import com.blarkov.game.core.Faction
 import com.blarkov.game.core.Gait
 import com.blarkov.game.core.Mood
 import com.blarkov.game.core.PointLight
+import com.blarkov.game.core.RippleKind
 import com.blarkov.game.core.Roof
 import com.blarkov.game.core.Tile
 import com.blarkov.game.core.Tuning
@@ -29,14 +31,14 @@ import kotlin.random.Random
  * Draws a raid with OpenGL ES 3.0. Passes and formats: docs/ARCHITECTURE.md. Everything here belongs to one GL context;
  * when that is lost, throw this away and make another. What must survive is in [RaidScene].
  */
-class WorldRenderer(private val scene: RaidScene, source: AssetSource, private val w: Int, private val h: Int) {
+class WorldRenderer(private val scene: RaidScene, source: AssetSource, private var w: Int, private var h: Int) {
     private val map = scene.map
     private val atlas = Atlas(source.open("sprites/atlas.json").use { it.readBytes().decodeToString() }) { Log.e(GL_TAG, it) }
     private val chunks = MapChunks(map, source, atlas)
     private val people = ActorRenderer(atlas)
 
     private val chunkShader = Program("chunk", Shaders.CHUNK_V, Shaders.CHUNK_F)
-    private val spriteShader = Program("sprite", Shaders.SPRITE_V, Shaders.SPRITE_F)
+    private val spriteShader = Program("sprite", Shaders.SPRITE_V, Shaders.SPRITE_F, half = true)
     private val decalShader = Program("decal", Shaders.DECAL_V, Shaders.DECAL_F)
     private val shadowShader = Program("shadow", Shaders.SHADOW_V, Shaders.SHADOW_F)
     private val casterShader = Program("caster", Shaders.CASTER_V, Shaders.CASTER_F)
@@ -44,7 +46,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     private val sightShader = Program("sight", Shaders.FULL_V, Shaders.SIGHT_F)
     private val blobShader = Program("blob", Shaders.BLOB_V, Shaders.BLOB_F)
     private val lightShader = Program("light", Shaders.LIGHT_V, Shaders.LIGHT_F)
-    private val composeShader = Program("compose", Shaders.FULL_V, Shaders.COMPOSE_F)
+    private val composeShader = Program("compose", Shaders.FULL_V, Shaders.COMPOSE_F, half = true)
     private val overShader = Program("overlay", Shaders.OVER_V, Shaders.OVER_F)
     private val rainShader = Program("rain", Shaders.RAIN_V, Shaders.RAIN_F)
 
@@ -53,11 +55,36 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     private val quads = QuadBatch(1600, "quads")
     private val empty = IntArray(1).also { glGenVertexArrays(1, it, 0) }
 
-    private val surface = Target(w, h, GL_SRGB8_ALPHA8, GL_RGBA8, GL_RGBA8)
-    private val mask = Target(max(1, w / 2), max(1, h / 2), GL_RGBA8)
-    private val light = Target(max(1, w / 2), max(1, h / 2), GL_RGB10_A2, GL_RGBA8)
+    private var surface = Target(w, h, GL_SRGB8_ALPHA8, GL_RGBA8, GL_RGBA8)
+    private var mask = Target(max(1, w / 2), max(1, h / 2), GL_RGBA8)
+    private var light = Target(max(1, w / 2), max(1, h / 2), GL_RGB10_A2, GL_RGBA8)
+    /** Where the picture is composed while it is drawn at less than full size, made the first time it is needed. */
+    private var small: Target? = null
+    private val dynamic = DynamicScale()
+    /** How much of the screen is drawn at, 0.7 to 1. */
+    private var dyn = 1f
+    private var lastSwap = 0L
+    /** How fast the camera moves, tiles a second, smoothed: chunks are asked for further ahead the way it goes. */
+    private var camVx = 0f
+    private var camVy = 0f
+    private var camLastX = 0f
+    private var camLastY = 0f
+    private var camSeen = false
+    private var lightClean = false
+    /** Where the sight rays were last cast from, and under which state of the doors. */
+    private var sightX = Float.NaN
+    private var sightY = Float.NaN
+    private var sightVersion = -1
+    /** Per lamp of the map: its rays, and the state of the doors they were cast under. They only change when a door does. */
+    private val lampRays1 = Array(map.lights.size) { FloatArray(LAMP_RAYS * 2) }
+    private val lampCastAt = IntArray(map.lights.size) { -1 }
+    /** The map lamp each of this frame's lights is, or -1; and what each row of the lamp texture holds: lamp and door state, or -1 for rays that must be cast again. */
+    private val lightSource = IntArray(MAX_LIGHTS)
+    private val lampRow = LongArray(MAX_LIGHTS) { -1L }
 
     private val mapTexture = newTexture()
+    private val waterTexture = newTexture()
+    private val swayTexture = newTexture()
     private val noise = newTexture(GL_LINEAR, GL_REPEAT, GL_REPEAT)
     private val sightTexture = newTexture(GL_LINEAR, GL_REPEAT, GL_CLAMP_TO_EDGE)
     private val lampTexture = newTexture(GL_LINEAR, GL_REPEAT, GL_CLAMP_TO_EDGE)
@@ -89,6 +116,11 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     private var viewH = 1f
     private var time = 0f
     private var shownFor = 0f
+    private var frameDt = 0f
+    private var holeX = 0f
+    private var windStrength = 0f
+    private var holeY = 0f
+    private var waited = 0
     private val sky = FloatArray(3)
     private val key = FloatArray(3)
     private val mist = FloatArray(3)
@@ -104,6 +136,11 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         val f = scene.field
         glBindTexture(GL_TEXTURE_2D, mapTexture)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, f.texW, f.texH, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes(f.texture))
+        val wf = scene.water
+        glBindTexture(GL_TEXTURE_2D, waterTexture)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, wf.texW, wf.texH, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes(wf.water))
+        glBindTexture(GL_TEXTURE_2D, swayTexture)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, wf.texW, wf.texH, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes(wf.sway))
         glBindTexture(GL_TEXTURE_2D, noise)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, NOISE, NOISE, 0, GL_RGBA, GL_UNSIGNED_BYTE, bytes(noisePixels(NOISE)))
         glBindTexture(GL_TEXTURE_2D, sightTexture)
@@ -140,22 +177,39 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
 
     /** Draws one frame to the current window surface. */
     fun draw(world: World, aiming: Boolean, dt: Float) {
-        time += dt
+        if (!RenderConfig.perf) { drawFrame(world, aiming, dt); return }
+        val before = GlStats.allocatedHere()
+        drawFrame(world, aiming, dt)
+        GlStats.drawAlloc += GlStats.allocatedHere() - before
+    }
+
+    private fun drawFrame(world: World, aiming: Boolean, dt: Float) {
+        time += dt; frameDt = dt
+        holeX = world.player.x; holeY = world.player.y; windStrength = Wind.strength(world.mood)
         val cam = scene.camera
         viewH = cam.tiles; viewW = cam.tiles * w / h
         left = cam.x - viewW / 2f; top = cam.y - viewH / 2f
+        GlStats.viewArea = viewW * viewH
         setMood(world.mood)
 
         if (RenderConfig.perf) timer.begin(STREAM)
-        chunks.update(left, top, viewW, viewH, sprites, dt)
+        if (dt > 0f && camSeen) { val k = min(1f, dt * 6f); camVx += ((cam.x - camLastX) / dt - camVx) * k; camVy += ((cam.y - camLastY) / dt - camVy) * k }
+        camLastX = cam.x; camLastY = cam.y; camSeen = true
+        chunks.update(left, top, viewW, viewH, sprites, dt, camVx, camVy)
         if (!ready) {
             ready = chunks.settled
+            if (ready) Log.i(GL_TAG, "ready after $waited frames")
+            if (!ready && ++waited % 120 == 0) Log.w(GL_TAG, "still loading: ${chunks.status}")
             timer.end()
-            glBindFramebuffer(GL_FRAMEBUFFER, 0)
+            dynamic.restart(); lastSwap = 0L
+            glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, w, h)
             glClearColor(BLACK_R, BLACK_G, BLACK_B, 1f); glClear(GL_COLOR_BUFFER_BIT)
             return
         }
+        chooseScale()
+        val before = shownFor
         shownFor += dt
+        if (before < FADE_IN_SEC + 1f && shownFor >= FADE_IN_SEC + 1f) Log.i(GL_TAG, "faded in")
         pass(RAYS); castSight(world); gatherLights(world); castLamps()
         pass(SURFACE); drawSurface(world)
         pass(MASK); drawMask(world)
@@ -163,6 +217,34 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         pass(COMPOSE); compose(world)
         pass(OVERLAY); overlay(world, aiming)
         timer.end()
+    }
+
+    /** Frame time since the last frame decides how much of the screen is drawn at. See [DynamicScale]. */
+    private fun chooseScale() {
+        val now = System.nanoTime()
+        val ms = if (lastSwap == 0L) 0f else (now - lastSwap) / 1e6f
+        lastSwap = now
+        val s = if (RenderConfig.forcedScale > 0f) RenderConfig.forcedScale.coerceIn(dynamic.min, dynamic.max) else if (RenderConfig.dynamicResolution) dynamic.frame(ms) else 1f
+        if (s != dyn) { Log.i(GL_TAG, "drawing at $s of the screen (was $dyn), last frame ${"%.1f".format(java.util.Locale.ROOT, ms)} ms"); dyn = s }
+        surface.scale = dyn; mask.scale = dyn; light.scale = dyn; small?.scale = dyn
+    }
+
+    /** The window changed size (split screen, a different display): new targets, and the pictures already loaded are kept. */
+    fun resize(newW: Int, newH: Int) {
+        if (newW == w && newH == h) return
+        Log.i(GL_TAG, "window is now ${newW}x$newH (was ${w}x$h)")
+        surface.delete(); mask.delete(); light.delete(); small?.delete(); small = null
+        w = newW; h = newH
+        surface = Target(w, h, GL_SRGB8_ALPHA8, GL_RGBA8, GL_RGBA8)
+        mask = Target(max(1, w / 2), max(1, h / 2), GL_RGBA8)
+        light = Target(max(1, w / 2), max(1, h / 2), GL_RGB10_A2, GL_RGBA8)
+        lightClean = false; dynamic.restart(); lastSwap = 0L
+    }
+
+    /** The app went to the background and the system wants memory back: let go of the map pictures. They come back, behind black, when it returns. */
+    fun releaseMemory() {
+        chunks.dropAll(); small?.delete(); small = null
+        ready = false; shownFor = 0f
     }
 
     private fun pass(n: Int) { if (RenderConfig.perf) timer.begin(n) }
@@ -181,6 +263,12 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         for (i in 0..2) mist[i] = sky[i] * 0.34f + key[i] * 0.05f
     }
 
+    /** How much of the sun the passing clouds take away, on days that have one. */
+    private fun cloudShade(m: Mood) = when (m.weather) { Weather.HAZE -> 0.4f; Weather.DUSK -> 0.25f; else -> 0f }
+
+    /** Sun and moon glitter on water: the faint moon needs help to show at all. */
+    private fun glint(m: Mood) = when (m.weather) { Weather.NIGHT -> 4.5f; Weather.DUSK -> 1.5f; else -> 1f }
+
     private fun linear(c: Int, gain: Float, out: FloatArray) { for (i in 0..2) out[i] = channel(c, 16 - 8 * i) * gain }
     private fun channel(c: Int, shift: Int) = srgbToLinear((c shr shift and 255) / 255f)
 
@@ -195,6 +283,9 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
 
     private fun castSight(world: World) {
         val p = scene.actors.of(world.player)
+        // Standing still with the doors as they were: the same rays, already on the GPU.
+        if (!RenderConfig.baseline && abs(p.x - sightX) < SIGHT_STILL && abs(p.y - sightY) < SIGHT_STILL && sightVersion == scene.grid.version) return
+        sightX = p.x; sightY = p.y; sightVersion = scene.grid.version
         for (i in 0 until SIGHT_RAYS) {
             val a = (i + 0.5f) * 2f * PI_F / SIGHT_RAYS
             rays[i * 2] = scene.grid.cast(p.x, p.y, cos(a), sin(a), SIGHT_RANGE, WALL_SINK, false)
@@ -203,10 +294,12 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         sightRays.position(0); sightRays.put(rays, 0, SIGHT_RAYS * 2).position(0)
         glBindTexture(GL_TEXTURE_2D, sightTexture)
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SIGHT_RAYS, 1, GL_RG, GL_FLOAT, sightRays)
+        GlStats.uploads++; GlStats.uploadBytes += SIGHT_RAYS * 8
     }
 
-    private fun addLight(x: Float, y: Float, height: Float, radius: Float, r: Float, g: Float, b: Float, gain: Float, coneX: Float = 0f, coneY: Float = 0f, coneCos: Float = -1f) {
+    private fun addLight(x: Float, y: Float, height: Float, radius: Float, r: Float, g: Float, b: Float, gain: Float, coneX: Float = 0f, coneY: Float = 0f, coneCos: Float = -1f, source: Int = -1) {
         if (lightCount == MAX_LIGHTS || !inView(x, y, radius)) return
+        lightSource[lightCount] = source
         val i = lightCount++ * 10
         // The falloff counts the lamp's height; the gain puts its brightest spot back where the art previews have it.
         val k = gain * (1f + height * height) * LAMP_GAIN
@@ -222,34 +315,57 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             val v = scene.actors.of(world.player)
             addLight(v.x + cos(v.aim) * 0.35f, v.y + sin(v.aim) * 0.35f, 0.9f, 11f, 0.80f, 0.90f, 1f, 1.5f, cos(v.aim), sin(v.aim), TORCH_COS)
         }
+        // The Lockkeeper walks with a lantern: a warm, swaying light that is on at any hour, so you see him come before you see him.
+        for (i in 0 until world.actors.size) {
+            val a = world.actors[i]
+            if (a.faction != Faction.KEEPER || !a.alive) continue
+            val v = scene.actors.of(a)
+            val sway = 1f + 0.12f * sin(time * 5.3f + a.id) * sin(time * 3.1f)
+            addLight(v.x, v.y, 0.7f, 8.5f, 1f, 0.68f, 0.30f, 1.4f * sway)
+        }
         // shortcut: lamps are taken in map order up to the limit. Sort by distance if a view ever holds more than 12.
+        val lamps = scene.lamps(world.mood)
         for (i in 0 until map.lights.size) {
             val l = map.lights[i]
-            if (!lampOn(l, world)) continue
+            val level = lamps.update(i, lampOn(l, world) && !scene.blackouts.isOut(l.x, l.y), frameDt)
+            if (level <= 0.003f) continue
             val dip = if (sin(time * 2.1f + i * 9f) > 0.985f) 0.8f else 0f
             val wobble = 1f - l.flicker * (0.5f + 0.5f * sin(time * 11f + i * 5f) * sin(time * 7.3f + i * 2f) + dip)
-            addLight(l.x, l.y, LAMP_HEIGHT, l.radius, channel(l.color, 16), channel(l.color, 8), channel(l.color, 0), l.intensity * wobble)
+            addLight(l.x, l.y, LAMP_HEIGHT, l.radius, channel(l.color, 16), channel(l.color, 8), channel(l.color, 0), l.intensity * wobble * level, source = i)
         }
     }
 
     /** Lamps under a roof always burn; the ones outside come on when it gets dark. */
     private fun lampOn(l: PointLight, world: World) = (!l.needsPower || world.powerOn) && (world.mood.lampsOn || map.indoors(l.x, l.y))
 
+    /**
+     * One row of the lamp texture per light. Lamps of the map stand still, so their rays are cast again only when a door has
+     * moved, and a row is sent only when it holds something else than last frame. Flashes, the torch and the lantern move.
+     */
     private fun castLamps() {
         if (lightCount == 0) return
-        lampRays.position(0)
-        for (n in 0 until lightCount) {
-            val i = n * 10
-            for (r in 0 until LAMP_RAYS) {
-                val a = (r + 0.5f) * 2f * PI_F / LAMP_RAYS
-                rays[r * 2] = scene.grid.cast(lights[i], lights[i + 1], cos(a), sin(a), lights[i + 3], WALL_SINK, true)
-                rays[r * 2 + 1] = min(scene.grid.thin, lights[i + 3])
-            }
-            lampRays.put(rays, 0, LAMP_RAYS * 2)
-        }
-        lampRays.position(0)
+        val version = scene.grid.version
         glBindTexture(GL_TEXTURE_2D, lampTexture)
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, LAMP_RAYS, lightCount, GL_RG, GL_FLOAT, lampRays)
+        for (n in 0 until lightCount) {
+            val src = lightSource[n]
+            val key = if (src >= 0 && !RenderConfig.baseline) src.toLong() * ROW_KEY_STEP + version else -1L
+            if (key != -1L && lampRow[n] == key) continue
+            val i = n * 10
+            val kept = if (src >= 0) lampRays1[src] else null
+            val out = kept ?: rays
+            if (kept == null || lampCastAt[src] != version || RenderConfig.baseline) {
+                for (r in 0 until LAMP_RAYS) {
+                    val a = (r + 0.5f) * 2f * PI_F / LAMP_RAYS
+                    out[r * 2] = scene.grid.cast(lights[i], lights[i + 1], cos(a), sin(a), lights[i + 3], WALL_SINK, true)
+                    out[r * 2 + 1] = min(scene.grid.thin, lights[i + 3])
+                }
+                if (src >= 0) lampCastAt[src] = version
+            }
+            lampRays.position(0); lampRays.put(out, 0, LAMP_RAYS * 2).position(0)
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, n, LAMP_RAYS, 1, GL_RG, GL_FLOAT, lampRays)
+            GlStats.uploads++; GlStats.uploadBytes += LAMP_RAYS * 8
+            lampRow[n] = key
+        }
     }
 
     // ---- Surface: what everything is made of ---------------------------------------------------------------------
@@ -260,6 +376,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         chunkShader.use(); view(chunkShader); mapSize(chunkShader)
         chunkShader.set("uTime", time); chunkShader.set("uRain", rain); chunkShader.set("uCam", scene.camera.x, scene.camera.y)
         chunkShader.texture("uMap", 2, mapTexture); chunkShader.texture("uNoise", 3, noise)
+        chunkShader.texture("uWater", 4, waterTexture); chunkShader.texture("uSway", 5, swayTexture)
+        chunkShader.set("uWind", Wind.strength(world.mood), Wind.DIR_X, Wind.DIR_Y, Wind.gust(time))
         val t = MapChunks.TILES
         for (cy in floor(top / t).toInt()..floor((top + viewH) / t).toInt()) for (cx in floor(left / t).toInt()..floor((left + viewW) / t).toInt()) {
             val c = chunks.ground(cx, cy) ?: continue
@@ -293,11 +411,11 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             val a = world.actors[i]
             val v = scene.actors.of(a)
             if (!a.alive || a.isPlayer || v.seen <= 0f || !inView(v.x, v.y, 2f)) continue
-            sprites.opacity = v.seen; sprites.lift = HOSTILE_LIFT * v.seen
-            people.draw(v, sprites, false)
+            sprites.opacity = v.seen; sprites.lift = if (a.hostileTo(p)) HOSTILE_LIFT * v.seen else 0f
+            people.draw(v, sprites)
         }
         sprites.opacity = 1f; sprites.lift = 0f
-        if (p.alive) people.draw(scene.actors.of(p), sprites, world.openBox != null || world.openBody != null)
+        if (p.alive) people.draw(scene.actors.of(p), sprites)
         crowns(bushes, bushCrowns, BUSH_HEIGHT, 0f, p.x, p.y, 0.9f)
         crowns(trees, treeCrowns, CROWN_HEIGHT, CROWN_PARALLAX, p.x, p.y, 1.6f)
         sprites.opacity = 1f
@@ -309,8 +427,10 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
 
     private fun piece(c: MapChunks.Chunk, x0: Float, y0: Float, x1: Float, y1: Float, opacity: Float, isRoof: Boolean) {
         if (c.state != MapChunks.State.READY && c.state != MapChunks.State.MISSING) return
+        if (c.state == MapChunks.State.MISSING && isRoof && RenderConfig.fillMissing) return
         val t = MapChunks.TILES.toFloat(); val ox = c.cx * t; val oy = c.cy * t
-        chunkShader.set("uMissing", if (c.state == MapChunks.State.MISSING) 1f else 0f)
+        GlStats.fillChunks += (x1 - x0) * (y1 - y0)
+        chunkShader.set("uMissing", if (c.state != MapChunks.State.MISSING) 0f else if (RenderConfig.fillMissing && !isRoof) 2f else 1f)
         chunkShader.texture("uAlbedo", 0, c.albedo); chunkShader.texture("uSurface", 1, c.surface)
         one.add(
             x0, y0, x1 - x0, y1 - y0, (x0 - ox) / t, (y0 - oy) / t, (x1 - ox) / t, (y1 - oy) / t,
@@ -325,12 +445,14 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         val t = MapChunks.TILES
         for (i in scene.roofShown.indices) {
             val shown = scene.roofShown[i]; val r = map.roofs[i]
-            if (shown <= 0f) continue
+            // Over you the roof opens a soft round hole, and what is left of it hangs as a faint ghost: the place never goes bare.
+            val eased = shown * shown * (3f - 2f * shown)
+            chunkShader.set("uHole", holeX, holeY, ROOF_HOLE_R, 1f - eased)
             val x0 = r.x - EAVES; val y0 = r.y - EAVES; val x1 = r.x + r.w + EAVES; val y1 = r.y + r.h + EAVES
             if (x1 < left || x0 > left + viewW || y1 < top || y0 > top + viewH) continue
             for (cy in floor(y0 / t).toInt()..floor(y1 / t).toInt()) for (cx in floor(x0 / t).toInt()..floor(x1 / t).toInt()) {
                 val c = chunks.roof(cx, cy) ?: continue
-                piece(c, max(x0, cx * t.toFloat()), max(y0, cy * t.toFloat()), min(x1, (cx + 1) * t.toFloat()), min(y1, (cy + 1) * t.toFloat()), shown * shown * (3f - 2f * shown), true)
+                piece(c, max(x0, cx * t.toFloat()), max(y0, cy * t.toFloat()), min(x1, (cx + 1) * t.toFloat()), min(y1, (cy + 1) * t.toFloat()), 1f, true)
             }
         }
     }
@@ -343,10 +465,16 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             // Leaves thin out over the player, and stir in the wind.
             val d = hypotF(x - px, y - py)
             sprites.opacity = 0.32f + 0.68f * ((d - clear * 0.6f) / (clear * 0.7f)).coerceIn(0f, 1f)
-            val a = r * 6.28f + sin(time * (0.9f + r * 0.5f) + x) * 0.03f
+            // A gust crosses the map downwind, so neighbouring crowns lean one after another; each also flutters on its own.
+            val gust = Wind.gust(time - (x * Wind.DIR_X + y * Wind.DIR_Y) * 0.35f)
+            val push = windStrength * (0.25f + 0.75f * gust)
+            val flutter = sin(time * (1.7f + r) + x * 3.1f + y * 1.7f) * (0.015f + 0.03f * windStrength)
+            val a = r * 6.28f + sin(time * (0.9f + r * 0.5f) + x) * (0.015f + 0.05f * push)
             sprites.draw(
-                art[(r * 97f).toInt() % art.size], x + (x - scene.camera.x) * parallax + sin(time * 1.1f + y) * 0.02f, y + (y - scene.camera.y) * parallax,
-                cos(a), sin(a), 0.88f + 0.24f * ((r * 7.13f) % 1f), height, tint = 0.9f + 0.2f * ((r * 3.7f) % 1f),
+                art[(r * 97f).toInt() % art.size],
+                x + (x - scene.camera.x) * parallax + Wind.DIR_X * push * 0.11f + flutter,
+                y + (y - scene.camera.y) * parallax + Wind.DIR_Y * push * 0.11f + flutter * 0.6f,
+                cos(a), sin(a), 0.88f + 0.24f * ((r * 7.13f) % 1f) * (1f + 0.04f * push), height, tint = 0.9f + 0.2f * ((r * 3.7f) % 1f),
             )
         }
     }
@@ -492,11 +620,16 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     // ---- Light, compose, overlay ---------------------------------------------------------------------------------
 
     private fun drawLights() {
+        // Nothing lit and the picture already black: nothing to clear.
+        if (lightCount == 0 && lightClean && !RenderConfig.baseline) return
         light.begin()
+        lightClean = lightCount == 0
         if (lightCount == 0) return
         glBlendFunc(GL_ONE, GL_ONE)
         for (n in 0 until lightCount) {
             val i = n * 10
+            val side = lights[i + 3] * 2f
+            GlStats.fillLights += min(side, viewW) * min(side, viewH)
             quads.add(
                 lights[i], lights[i + 1], lights[i + 2], lights[i + 3], lights[i + 4], lights[i + 5], lights[i + 6], (n + 0.5f) / MAX_LIGHTS,
                 lights[i + 7], lights[i + 8], lights[i + 9], 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f,
@@ -508,7 +641,9 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
 
     private fun compose(world: World) {
         val m = world.mood
-        glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, w, h)
+        // Less than full size: compose into a smaller picture and stretch it over the window afterwards.
+        val stretch = if (dyn < 1f) (small ?: Target(w, h, GL_RGBA8).also { small = it }).also { it.scale = dyn } else null
+        if (stretch != null) stretch.bind() else { glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, w, h) }
         glDisable(GL_BLEND)
         val c = composeShader
         c.use(); frame(c); mapSize(c)
@@ -525,13 +660,18 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             Weather.HAZE, Weather.DUSK -> c.set("uMist", 0.02f, 0.13f, 7f, 26f)
         }
         val e = scene.effects; val p = world.player
-        val pulse = if (p.alive && p.health.total / p.health.maxTotal < LOW_HEALTH) 0.16f + 0.10f * sin(world.time * 6f) else 0f
+        val frac = p.health.total / p.health.maxTotal
+        val pulse = if (p.alive && frac < LOW_HEALTH) ((LOW_HEALTH - frac) / LOW_HEALTH).coerceIn(0.2f, 1f) else 0f
         c.set("uHurt", cos(e.hurtAngle), sin(e.hurtAngle), e.hurt, pulse)
         val v = scene.actors.of(p)
         c.set("uEye", v.x, v.y, 0f)
+        c.set("uCloud", cloudShade(m)); c.set("uGlint", glint(m)); c.set("uWindDir", Wind.DIR_X, Wind.DIR_Y)
         c.set("uTime", time); c.set("uInvScale", LIGHT_RANGE); c.set("uCold", 0.8f)
         c.set("uSoft", if (m.weather == Weather.RAIN) 0.20f else 0.055f); c.set("uFade", min(1f, shownFor / FADE_IN_SEC))
+        // Stay half a texel inside the used part, so smoothing never reaches what is outside it.
+        if (dyn < 1f) c.set("uDyn", dyn, dyn - 1f / w, dyn - 1f / h) else c.set("uDyn", 1f, 1f, 1f)
         full()
+        if (stretch != null) { stretch.blitToWindow(w, h); glViewport(0, 0, w, h) }
         glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
     }
 
@@ -563,10 +703,10 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             }
         }
         if (world.player.alive) reticle(world, aiming)
-        pings(world)
+        edge(world); streaks()
         overShader.use(); view(overShader)
         overShader.texture("uNoise", 3, noise); overShader.texture("uLight", 4, light.textures[0]); overShader.texture("uMask", 6, mask.textures[0])
-        overShader.set("uSky", sky[0], sky[1], sky[2]); overShader.set("uKey", key[0], key[1], key[2]); overShader.set("uInvScale", LIGHT_RANGE)
+        overShader.set("uSky", sky[0], sky[1], sky[2]); overShader.set("uKey", key[0], key[1], key[2]); overShader.set("uInvScale", LIGHT_RANGE); overShader.set("uDyn", dyn)
         quads.draw()
         if (rain <= 0f) return
         rainShader.use(); view(rainShader); frame(rainShader); mapSize(rainShader)
@@ -590,28 +730,46 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         if (e.hitMarker <= 0f) return
         val k = e.hitMarker / Effects.HIT_SEC
         val s = (if (e.hitKill) 0.26f else 0.19f) + (1f - k) * 0.05f
+        if (e.hitHead) over(x, y, 0f, 0.11f + (1f - k) * 0.05f, 0.11f + (1f - k) * 0.05f, RING, 0.05f, 0.96f, 0.80f, 0.36f, k)
         for (n in 0 until 4) {
             val d = PI_F / 4f + n * PI_F / 2f
             val hx = x + cos(d) * s; val hy = y + sin(d) * s
             when {
-                e.hitKill -> over(hx, hy, d, 0.12f, 0.024f, BAR, 0f, 0.80f, 0.16f, 0.16f, k)
+                e.hitKill -> over(hx, hy, d, 0.12f, 0.024f, BAR, 0f, 0.80f, 0.16f, 0.16f, minOf(1f, k * 1.6f))
                 e.hitArmor -> over(hx, hy, d, 0.07f, 0.034f, BAR, 0f, 0.62f, 0.76f, 0.92f, k)
+                e.hitHead -> over(hx, hy, d, 0.10f, 0.024f, BAR, 0f, 0.96f, 0.80f, 0.36f, k)
                 else -> over(hx, hy, d, 0.085f, 0.022f, BAR, 0f, CHALK_R, CHALK_G, CHALK_B, k)
             }
         }
     }
 
-    /** Something heard but not seen: a ripple at the edge of the screen on that side, or in place if it is on screen. */
-    private fun pings(world: World) {
-        val g = scene.effects.pings.data
+    /** Something heard that cannot be seen: a pulse at the edge of the screen on the side it came from, in the colour of what it was. */
+    private fun edge(world: World) {
         val v = scene.actors.of(world.player)
-        scene.effects.pings.each { i ->
-            if (g[i] > 0f) {
-                val dx = g[i + 1] - v.x; val dy = g[i + 2] - v.y
-                var k = 1f
-                if (dx > 0f) k = min(k, (left + viewW - PING_IN - v.x) / dx) else if (dx < 0f) k = min(k, (left + PING_IN - v.x) / dx)
-                if (dy > 0f) k = min(k, (top + viewH - PING_IN - v.y) / dy) else if (dy < 0f) k = min(k, (top + PING_IN - v.y) / dy)
-                over(v.x + dx * k, v.y + dy * k, 0f, 0.8f, 0.8f, Effects.RIPPLE, 0f, CHALK_R, CHALK_G, CHALK_B, 0.42f * g[i + 3], 1f - g[i] / Effects.PING_SEC)
+        scene.ripples.each { dir, strength, kind, age ->
+            val dx = cos(dir); val dy = sin(dir)
+            var k = Float.MAX_VALUE
+            if (dx > 0.001f) k = min(k, (left + viewW - EDGE_IN - v.x) / dx) else if (dx < -0.001f) k = min(k, (left + EDGE_IN - v.x) / dx)
+            if (dy > 0.001f) k = min(k, (top + viewH - EDGE_IN - v.y) / dy) else if (dy < -0.001f) k = min(k, (top + EDGE_IN - v.y) / dy)
+            val life = age / Tuning.RIPPLE_LIFE_SEC
+            val fade = (1f - life) * min(1f, age * 14f)
+            val big = when (kind) { RippleKind.SHOT -> 1.15f; RippleKind.BELL -> 1.4f; RippleKind.BARK -> 0.85f; else -> 0.7f }
+            val (r, g, b) = when (kind) {
+                RippleKind.SHOT -> EDGE_SHOT; RippleKind.BELL -> EDGE_BELL; RippleKind.BARK -> EDGE_BARK; else -> EDGE_CHALK
+            }
+            val x = v.x + dx * k; val y = v.y + dy * k
+            over(x, y, 0f, big, big, Effects.RIPPLE, 0f, r, g, b, 0.55f * strength * fade, life)
+            if (kind == RippleKind.SHOT || kind == RippleKind.BELL) over(x, y, 0f, big, big, Effects.RIPPLE, 0f, r, g, b, 0.35f * strength * fade, (life * 0.7f).coerceAtMost(0.99f))
+        }
+    }
+
+    /** The streaks of bullets that went past, long and thin, with a bright core. */
+    private fun streaks() {
+        val s = scene.effects.streaks.data
+        scene.effects.streaks.each { i ->
+            if (s[i] > 0f) {
+                val k = s[i] / Effects.STREAK_SEC
+                over(s[i + 1], s[i + 2], s[i + 3], NEAR_LEN, 0.035f, STREAK, 0f, 1f, 0.9f, 0.62f, k * k * s[i + 4])
             }
         }
     }
@@ -626,6 +784,9 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val LAMP_GAIN = 2.2f
         const val LIGHT_RANGE = 6f
         const val SIGHT_RAYS = 720
+        /** The player has not moved if this close to where the rays were cast from. */
+        const val SIGHT_STILL = 0.002f
+        const val ROW_KEY_STEP = 4_294_967_296L
         const val LAMP_RAYS = 256
         const val MAX_LIGHTS = 12
         const val SIGHT_RANGE = 40f
@@ -639,6 +800,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val BUSH_HEIGHT = 0.8f
         const val CROWN_PARALLAX = 0.022f
         const val ROOF_HEIGHT = 3.4f
+        const val ROOF_HOLE_R = 5.5f
         const val ROOF_PARALLAX = 0.012f
         const val EAVES = 0.4f
         /** The roof shades everything below this. Just under the wall tops, which stay in the sun. */
@@ -650,7 +812,12 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val LOW_HEALTH = 0.4f
         const val FADE_IN_SEC = 0.7f
         const val RETICLE_DISTANCE = 5f
-        const val PING_IN = 0.9f
+        const val EDGE_IN = 0.9f
+        const val NEAR_LEN = 2.4f
+        val EDGE_SHOT = Triple(1f, 0.72f, 0.38f)
+        val EDGE_BELL = Triple(0.98f, 0.88f, 0.52f)
+        val EDGE_BARK = Triple(0.74f, 0.84f, 0.92f)
+        val EDGE_CHALK = Triple(CHALK_R, CHALK_G, CHALK_B)
         const val RAIN_DROPS = 900
         const val NOISE = 256
         const val BLACK_R = 0.043f; const val BLACK_G = 0.059f; const val BLACK_B = 0.063f

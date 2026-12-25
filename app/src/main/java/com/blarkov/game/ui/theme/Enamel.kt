@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -46,6 +47,8 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -53,6 +56,8 @@ import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.blarkov.game.R
 import com.blarkov.game.core.ItemStack
@@ -64,7 +69,7 @@ private val Corner = 3.dp
 
 /** A repeating rendered texture, as a brush. */
 @Composable
-private fun tile(res: Int): ShaderBrush {
+internal fun tile(res: Int): ShaderBrush {
     val bmp = ImageBitmap.imageResource(res)
     return remember(bmp) { ShaderBrush(ImageShader(bmp, TileMode.Repeated, TileMode.Repeated)) }
 }
@@ -74,26 +79,28 @@ object Tex {
     val Steel get() = R.drawable.ui_steel
     val Brass get() = R.drawable.ui_brass
     val Oxide get() = R.drawable.ui_oxide
+    /** What plates are screwed to: menu backgrounds, shelves, table tops. */
+    val Timber get() = R.drawable.ui_timber
+    /** Tide tables, ledgers, dockets. Text on it is [Ink.Soot]. */
+    val Paper get() = R.drawable.ui_paper
+    /** Oilcloth: the inside of a bag, the lining of a drawer. */
+    val Cloth get() = R.drawable.ui_cloth
 }
 
-/** Chips to dark steel at the corners, as irregular little polygons (enamel flakes where the plate is bolted). */
-private fun DrawScope.chips(steel: Brush, d: Float) {
-    val spec = listOf(
-        floatArrayOf(0f, 0f, 11f, 0f, 8f, 3f, 5f, 2.5f, 3.5f, 6f, 0f, 9f),
-        floatArrayOf(0f, 0f, 6f, 0f, 4f, 4f, 1.5f, 8f, 0f, 5f),
-    )
-    val corners = listOf(Offset.Zero to (1f to 1f), Offset(size.width, 0f) to (-1f to 1f), Offset(0f, size.height) to (1f to -1f), Offset(size.width, size.height) to (-1f to -1f))
-    corners.forEachIndexed { i, (o, sgn) ->
-        val s = spec[i % 2]
-        val p = Path()
-        var k = 0
-        while (k < s.size) {
-            val x = o.x + s[k] * d * sgn.first; val y = o.y + s[k + 1] * d * sgn.second
-            if (k == 0) p.moveTo(x, y) else p.lineTo(x, y)
-            k += 2
+/** Enamel flakes off where a plate is bolted. Which corners, and how badly, follows from the plate's size, so it never flickers.
+ * Keys and strips stay clean: the same flake on every small plate reads as an ornament. */
+private fun DrawScope.chips(sheet: ImageBitmap) {
+    val cell = sheet.height
+    val side = 24.dp.toPx()
+    if (size.minDimension < 96.dp.toPx()) return
+    val hash = size.width.toInt() * 31 + size.height.toInt() * 17
+    for (corner in 0..3) {
+        if ((hash shr corner) % 5 == 0) continue
+        val right = corner % 2 == 1
+        val low = corner / 2 == 1
+        withTransform({ scale(if (right) -1f else 1f, if (low) -1f else 1f, center) }) {
+            drawImage(sheet, IntOffset((hash / 7 + corner * 3) % 4 * cell, 0), IntSize(cell, cell), dstSize = IntSize(side.toInt(), side.toInt()))
         }
-        p.close()
-        drawPath(p, steel)
     }
 }
 
@@ -114,20 +121,23 @@ fun Plate(
     val enamel = tile(texture)
     val steel = tile(Tex.Steel)
     val fix = ImageBitmap.imageResource(R.drawable.ui_fixing)
+    val flakes = ImageBitmap.imageResource(R.drawable.ui_chips)
     Box(
         modifier.drawBehind {
             val r = CornerRadius(Corner.toPx())
             drawRoundRect(enamel, cornerRadius = r)
             if (deep) drawRoundRect(Color.Black.copy(alpha = 0.28f), cornerRadius = r)
-            chips(Brush.linearGradient(listOf(Ink.SteelDark, Ink.Steel)), density)
+            // One light, upper left, falling off across the whole plate: this is what keeps a large plate from being wallpaper.
+            drawRoundRect(Brush.linearGradient(0f to Color.White.copy(alpha = 0.07f), 0.35f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.26f)), cornerRadius = r)
+            if (texture == Tex.Enamel || texture == Tex.Oxide) clipPath(Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, r)) }) { chips(flakes) }
             drawRoundRect(steel, cornerRadius = r, style = Stroke(1.dp.toPx()), alpha = 0.55f, blendMode = BlendMode.Multiply)
             drawRoundRect(Ink.Soot.copy(alpha = 0.9f), cornerRadius = r, style = Stroke(1.dp.toPx()))
             if (pressed) drawRoundRect(Color.Black.copy(alpha = 0.55f), topLeft = Offset(1.dp.toPx(), 1.dp.toPx()), size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), cornerRadius = r, style = Stroke(1.dp.toPx()))
             else drawRoundRect(Color.White.copy(alpha = 0.10f), topLeft = Offset(1.dp.toPx(), 1.dp.toPx()), size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), cornerRadius = r, style = Stroke(1.dp.toPx()))
-            if (fixings && size.width > 80.dp.toPx() && size.height > 60.dp.toPx()) {
+            if (fixings && size.width > 160.dp.toPx() && size.height > 60.dp.toPx()) {
                 val f = 9.dp.toPx(); val m = 5.dp.toPx()
                 for (p in listOf(Offset(m, m), Offset(size.width - m - f, m), Offset(m, size.height - m - f), Offset(size.width - m - f, size.height - m - f))) {
-                    drawImage(fix, dstOffset = androidx.compose.ui.unit.IntOffset(p.x.toInt(), p.y.toInt()), dstSize = androidx.compose.ui.unit.IntSize(f.toInt(), f.toInt()))
+                    drawImage(fix, dstOffset = IntOffset(p.x.toInt(), p.y.toInt()), dstSize = IntSize(f.toInt(), f.toInt()))
                 }
             }
         }.padding(contentPadding),
@@ -149,19 +159,26 @@ fun StampedTag(text: String, modifier: Modifier = Modifier) {
     ) { Text(text, style = Type.Tag.copy(color = Ink.Soot), textAlign = TextAlign.Center, maxLines = 1) }
 }
 
-/** Primary buttons are Signal and there is one per screen; everything else is secondary. At least 48 dp in both directions. */
+/**
+ * Primary buttons are Signal and there is one per screen; everything else is secondary. At least 48 dp in both directions.
+ * [texture] says what the key is made of: steel when it cannot be pressed and says why, oxide when it cannot be undone.
+ * Words on a key that cannot be pressed stay legible: they are the reason.
+ */
 @Composable
-fun EnamelButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true) {
+fun EnamelButton(
+    label: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, enabled: Boolean = true,
+    texture: Int = Tex.Enamel, glyph: String? = null,
+) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
     val fb = LocalFeedback.current
     LaunchedEffect(pressed) { if (pressed) fb.tick() }
-    val enamel = tile(Tex.Enamel)
+    val face = tile(texture)
     val dy = if (pressed) 2.dp else 0.dp
     Box(
         modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clickable(interactionSource = src, indication = null, enabled = enabled, role = Role.Button) { fb.thunk(); onClick() }
-            .alpha(if (enabled) 1f else 0.45f),
+            .alpha(if (enabled) 1f else 0.7f),
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -170,17 +187,18 @@ fun EnamelButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifi
                     val r = CornerRadius(Corner.toPx())
                     if (primary) {
                         drawRoundRect(Ink.Signal, cornerRadius = r)
-                        drawRoundRect(enamel, cornerRadius = r, alpha = 0.35f, blendMode = BlendMode.Overlay)
-                    } else drawRoundRect(enamel, cornerRadius = r)
+                        drawRoundRect(face, cornerRadius = r, alpha = 0.35f, blendMode = BlendMode.Overlay)
+                    } else drawRoundRect(face, cornerRadius = r)
+                    if (!primary && !enabled) drawRoundRect(Color.Black.copy(alpha = 0.25f), cornerRadius = r)
                     drawRoundRect(Ink.Soot, cornerRadius = r, style = Stroke(1.dp.toPx()))
                     if (!primary) drawRoundRect(Ink.Pewter.copy(alpha = 0.7f), topLeft = Offset(1.5.dp.toPx(), 1.5.dp.toPx()), size = Size(size.width - 3.dp.toPx(), size.height - 3.dp.toPx()), cornerRadius = r, style = Stroke(1.dp.toPx()))
                     if (pressed) drawRoundRect(Color.Black.copy(alpha = 0.5f), topLeft = Offset(1.dp.toPx(), 1.dp.toPx()), size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()), cornerRadius = r, style = Stroke(1.dp.toPx()))
                 },
         )
-        Text(
-            label, style = Type.Label.copy(color = if (primary) Ink.Soot else Ink.Chalk),
-            modifier = Modifier.offset(y = dy).padding(horizontal = 14.dp, vertical = 8.dp), textAlign = TextAlign.Center,
-        )
+        Row(Modifier.offset(y = dy).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            if (glyph != null) Glyph(glyph, size = 22.dp, tint = if (primary) Ink.Soot else Ink.Chalk)
+            Text(label, style = Type.Label.copy(color = if (primary) Ink.Soot else Ink.Chalk), textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+        }
     }
 }
 
@@ -270,12 +288,12 @@ fun rememberItemIcon(id: String): ImageBitmap? {
 
 /** The item as it sits in a tray: icon with a small shadow, a wax seal if found this raid, a stamped tag for counts. */
 @Composable
-fun ItemTile(stack: ItemStack, tag: String, modifier: Modifier = Modifier, selected: Boolean = false, lifted: Boolean = false) {
+fun ItemTile(stack: ItemStack, tag: String, modifier: Modifier = Modifier, selected: Boolean = false, lifted: Boolean = false, rotated: Boolean = stack.rotated) {
     val icon = rememberItemIcon(stack.def.id)
     Box(modifier.drawBehind {
         if (selected) drawRoundRect(Ink.Chalk, cornerRadius = CornerRadius(2.dp.toPx()), style = Stroke(2.dp.toPx()))
     }.padding(2.dp)) {
-        if (icon != null) IconImage(icon, stack, if (stack.rotated) 90f else 0f, lifted = lifted)
+        if (icon != null) IconImage(icon, stack, if (rotated) 90f else 0f, lifted = lifted)
         else Text(stack.def.short, style = Type.Small, modifier = Modifier.align(Alignment.Center))
         if (stack.foundInRaid) WaxSeal(Modifier.align(Alignment.TopStart).padding(1.dp))
         if (tag.isNotEmpty()) StampedTag(tag, Modifier.align(Alignment.BottomEnd))
@@ -340,3 +358,21 @@ fun Sheet(onDismiss: () -> Unit, width: Dp = 380.dp, modifier: Modifier = Modifi
 }
 
 private fun Modifier.background0(c: Color) = this.drawBehind { drawRect(c) }
+
+
+/** A steel well with no cell lines: where a single thing sits (an equipment slot, a held item). Lower than what is around it. */
+@Composable
+fun SteelWell(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit = {}) {
+    val steel = tile(Tex.Steel)
+    Box(
+        modifier.drawBehind {
+            val r = CornerRadius(Corner.toPx())
+            drawRoundRect(steel, cornerRadius = r)
+            drawRoundRect(Color.Black.copy(alpha = 0.3f), cornerRadius = r)
+            // The inner shadow at the top says it is sunk in.
+            drawRoundRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.22f to Color.Transparent), cornerRadius = r)
+            drawRoundRect(Ink.Soot, cornerRadius = r, style = Stroke(2.dp.toPx()))
+        }.padding(2.dp),
+        content = content,
+    )
+}

@@ -1,0 +1,194 @@
+package com.blarkov.game.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import com.blarkov.game.ui.theme.Ink
+import com.blarkov.game.ui.theme.LocalFeedback
+import com.blarkov.game.ui.theme.Plate
+import com.blarkov.game.ui.theme.Tex
+import com.blarkov.game.ui.theme.TideGauge
+import com.blarkov.game.ui.theme.Type
+import com.blarkov.game.ui.theme.arrives
+import com.blarkov.game.ui.theme.rememberReduceMotion
+import kotlin.math.roundToInt
+
+private const val HOLD_MS = 1500
+
+/** Settings: one enamel plate, 420 wide, on the left; the room stays visible on the right (docs/SCREENS.md 14). Changes count at once. */
+@Composable
+fun SettingsPlate(game: GameState, onClose: () -> Unit, onStartOver: () -> Unit) {
+    val s = game.settings
+    var asking by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClose)) {
+        SafeFrame {
+            Plate(
+                Modifier.align(Alignment.CenterStart).width(420.dp).fillMaxHeight().arrives()
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+                contentPadding = PaddingValues(16.dp),
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        IconKey("back", "Close settings", onClose)
+                        Text("Settings", style = Type.Heading)
+                    }
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 8.dp)) {
+                        SlideRow("Sound", s.sound) { game.update(s.copy(sound = it)) }
+                        SlideRow("Music", s.music) { game.update(s.copy(music = it)) }
+                        SlideRow("Vibration", s.vibration) { game.update(s.copy(vibration = it)) }
+                        SlideRow("Shake", s.shake) { game.update(s.copy(shake = it)) }
+                        SwitchRow("Left-handed layout", s.leftHanded) { game.update(s.copy(leftHanded = it)) }
+                        SwitchRow("Hints", s.hints) { game.update(s.copy(hints = it)) }
+                        ChoiceRow("HUD size", Settings.HUD_WORDS, s.hudSize) { game.update(s.copy(hudSize = it)) }
+                        Box(Modifier.padding(top = 24.dp)) {
+                            if (!asking) HoldRow("Start over", "Hold to start over", { asking = true }, onConfirm = null)
+                            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("Start over? The cottage, the stash and every mark are gone.", style = Type.Body)
+                                HoldRow("Hold for 1.5 seconds", "Hold to start over", {}, onConfirm = { asking = false; onStartOver() })
+                                com.blarkov.game.ui.theme.EnamelButton("Keep it", { asking = false }, Modifier.height(48.dp), texture = Tex.Steel)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowShell(label: String, content: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = Type.Label)
+        content()
+    }
+}
+
+/** A brass slide on a tide line, five notches, 160 wide. Tap a notch or drag along. */
+@Composable
+fun SlideRow(label: String, value: Int, onChange: (Int) -> Unit) {
+    val fb = LocalFeedback.current
+    val cur by rememberUpdatedState(value)
+    val density = LocalDensity.current
+    RowShell(label) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)], style = Type.Small.copy(color = Ink.Pewter), modifier = Modifier.width(36.dp))
+            Box(
+                Modifier.size(160.dp, 48.dp)
+                    .semantics { contentDescription = label; stateDescription = Settings.NOTCH_WORDS[value.coerceIn(0, Settings.NOTCHES)]; role = Role.Button }
+                    .pointerInput(Unit) {
+                        fun at(x: Float): Int = ((x - 12.dp.toPx()) / (size.width - 24.dp.toPx()) * Settings.NOTCHES).roundToInt().coerceIn(0, Settings.NOTCHES)
+                        detectTapGestures { p -> at(p.x).let { if (it != cur) { fb.tick(); onChange(it) } } }
+                    }
+                    .pointerInput(Unit) {
+                        fun at(x: Float): Int = ((x - 12.dp.toPx()) / (size.width - 24.dp.toPx()) * Settings.NOTCHES).roundToInt().coerceIn(0, Settings.NOTCHES)
+                        detectHorizontalDragGestures { change, _ -> at(change.position.x).let { if (it != cur) { fb.tick(); onChange(it) } } }
+                    },
+            ) {
+                TideGauge(value / Settings.NOTCHES.toFloat(), Modifier.align(Alignment.Center).fillMaxWidth().height(12.dp).padding(horizontal = 12.dp), still = true)
+                // The brass thumb rides the line.
+                val x = with(density) { 12.dp.toPx() + (160.dp.toPx() - 24.dp.toPx()) * value / Settings.NOTCHES }
+                Box(
+                    Modifier.offset { androidx.compose.ui.unit.IntOffset((x - 8.dp.toPx()).roundToInt(), 8.dp.roundToPx()) }.size(16.dp, 32.dp).drawBehind {
+                        drawRoundRect(Color(0xFFB08D3C), cornerRadius = CornerRadius(3.dp.toPx()))
+                        drawRoundRect(Ink.Soot, cornerRadius = CornerRadius(3.dp.toPx()), style = Stroke(1.dp.toPx()))
+                        drawLine(Ink.Soot, Offset(size.width / 2, 6.dp.toPx()), Offset(size.width / 2, size.height - 6.dp.toPx()), 1.5.dp.toPx())
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Two halves that both show their word, so the state is never only a colour. */
+@Composable
+fun SwitchRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    RowShell(label) { TwoWay(listOf("Off", "On"), if (on) 1 else 0, label) { onChange(it == 1) } }
+}
+
+@Composable
+fun ChoiceRow(label: String, words: List<String>, selected: Int, onChange: (Int) -> Unit) {
+    RowShell(label) { TwoWay(words, selected, label, onChange) }
+}
+
+@Composable
+private fun TwoWay(words: List<String>, selected: Int, label: String, onChange: (Int) -> Unit) {
+    val fb = LocalFeedback.current
+    Row(Modifier.semantics { contentDescription = label; stateDescription = words[selected] }, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        for ((i, w) in words.withIndex()) com.blarkov.game.ui.theme.BrassTab(w, i == selected, { if (i != selected) { fb.thunk(); onChange(i) } })
+    }
+}
+
+/** Hold for 1.5 s with a tide line. [onConfirm] null means a plain press that only asks. */
+@Composable
+private fun HoldRow(label: String, description: String, onPress: () -> Unit, onConfirm: (() -> Unit)?) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val reduce = rememberReduceMotion()
+    val frac = remember { Animatable(0f) }
+    val confirm by rememberUpdatedState(onConfirm)
+    LaunchedEffect(pressed) {
+        if (confirm == null) return@LaunchedEffect
+        if (pressed) {
+            frac.animateTo(1f, tween(if (reduce) 0 else HOLD_MS, easing = LinearEasing))
+            confirm?.invoke()
+        } else frac.snapTo(0f)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Plate(
+            Modifier.fillMaxWidth().height(56.dp).semantics { contentDescription = description; role = Role.Button }
+                .clickable(interactionSource = src, indication = null) { if (confirm == null) onPress() },
+            texture = Tex.Oxide, fixings = false, pressed = pressed, contentPadding = PaddingValues(horizontal = 14.dp),
+        ) {
+            Row(Modifier.align(Alignment.Center), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.blarkov.game.ui.theme.Glyph("warning", size = 22.dp)
+                Text(label, style = Type.Label)
+            }
+        }
+        if (onConfirm != null) TideGauge(frac.value, Modifier.fillMaxWidth().height(10.dp), still = true)
+    }
+}

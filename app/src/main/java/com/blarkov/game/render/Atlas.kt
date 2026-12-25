@@ -26,6 +26,7 @@ class Sprite(
     val u0: Float, val v0: Float, val u1: Float, val v1: Float, val height: Float, private val anchors: Map<String, FloatArray>,
 ) {
     val missing get() = page < 0
+    /** x and y in tiles from the pivot; a third number, where there is one, is a turn in degrees, clockwise. */
     fun anchor(name: String): FloatArray? = anchors[name]
 }
 
@@ -59,7 +60,7 @@ class Atlas(json: String, private val report: (String) -> Unit) {
             val n = o.getValue("page").jsonPrimitive.int
             val p = pages[n]
             val ppt = o.f("ppt"); val x = o.f("x"); val y = o.f("y"); val w = o.f("w"); val h = o.f("h"); val px = o.f("px"); val py = o.f("py")
-            val anchors = o["anchors"]?.jsonObject?.mapValues { (_, v) -> FloatArray(2) { v.jsonArray[it].jsonPrimitive.float } }.orEmpty()
+            val anchors = o["anchors"]?.jsonObject?.mapValues { (_, v) -> FloatArray(v.jsonArray.size) { v.jsonArray[it].jsonPrimitive.float } }.orEmpty()
             sprites[name] = Sprite(name, n, -px / ppt, -py / ppt, (w - px) / ppt, (h - py) / ppt, x / p.w, y / p.h, (x + w) / p.w, (y + h) / p.h, o.f("height"), anchors)
         }
         for ((name, e) in root["anims"]?.jsonObject.orEmpty()) {
@@ -113,6 +114,7 @@ fun uploadTexture(b: Bitmap, srgb: Boolean, levels: Int): Int {
     glTexStorage2D(GL_TEXTURE_2D, levels, if (srgb) GL_SRGB8_ALPHA8 else GL_RGBA8, b.width, b.height)
     GLUtils.texSubImage2D(GL_TEXTURE_2D, 0, 0, 0, b, GL_RGBA, GL_UNSIGNED_BYTE)
     if (levels > 1) glGenerateMipmap(GL_TEXTURE_2D)
+    GlStats.uploads++; GlStats.uploadBytes += b.byteCount.toLong() * (if (levels > 1) 4 else 3) / 3
     b.recycle()
     return t
 }
@@ -131,6 +133,7 @@ class SpriteBatch(private val program: Program) {
 
     fun draw(s: Sprite, x: Float, y: Float, cos: Float, sin: Float, scale: Float = 1f, height: Float = s.height, emissive: Float = 1f, tint: Float = 1f) {
         if (opacity <= 0.004f) return
+        GlStats.fillSprites += (s.x1 - s.x0) * (s.y1 - s.y0) * scale * scale
         if (!s.missing && s.page != page) { flush(); page = s.page }
         quads.add(
             x, y, cos, sin, s.x0 * scale, s.y0 * scale, s.x1 * scale, s.y1 * scale, s.u0, s.v0, s.u1, s.v1,

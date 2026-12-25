@@ -10,10 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -21,22 +19,25 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.blarkov.game.audio.AudioEngine
+import com.blarkov.game.audio.UiSounds
+import com.blarkov.game.ui.theme.ProvideFeedback
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.Brackwater
-import com.blarkov.game.core.Catalog
 import com.blarkov.game.core.DebugScene
 import com.blarkov.game.core.DebugSetup
 import com.blarkov.game.core.SceneName
@@ -48,7 +49,13 @@ import com.blarkov.game.core.Placed
 import com.blarkov.game.core.Profile
 import com.blarkov.game.core.ProfileCodec
 import com.blarkov.game.core.Spawner
-import com.blarkov.game.ui.BaseScreen
+import com.blarkov.game.core.Station
+import com.blarkov.game.ui.Dest
+import com.blarkov.game.ui.GameState
+import com.blarkov.game.ui.MenuHost
+import com.blarkov.game.ui.Router
+import com.blarkov.game.ui.SampleProfile
+import com.blarkov.game.ui.TraderTab
 import android.util.Log
 import com.blarkov.game.core.RaidStatus
 import com.blarkov.game.core.Slot
@@ -66,10 +73,13 @@ sealed class Screen {
 class MainActivity : ComponentActivity() {
     private val map: GameMap by lazy { Brackwater.build() }
     private var screen by mutableStateOf<Screen>(Screen.Menu)
-    private lateinit var profile: Profile
+    private lateinit var game: GameState
+    private lateinit var router: Router
+    private val profile: Profile get() = game.profile
     /** False for debug launches: they run on a throwaway profile and never touch the real save. */
     private var persist = true
     private var debugScene: DebugScene? = null
+    private var titlePlayed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -80,18 +90,35 @@ class MainActivity : ComponentActivity() {
         }
         debugScene = readDebugScene()
         persist = debugScene == null
-        profile = if (persist) loadProfile() else Profile.fresh()
-        debugScene?.let(::openDebugScene)
+        val scene = debugScene
+        val start = when {
+            scene == null -> loadProfile()
+            scene.scene.inRaid -> Profile.fresh()
+            else -> SampleProfile.build(map, scene.seed)
+        }
+        game = GameState(start, map, persist, prefs()) { p -> if (persist) prefs().edit().putString("profile", ProfileCodec.encode(p)).apply() }
+        router = Router(Dest.Title)
+        scene?.let(::openDebugScene)
         setContent {
+            val audio = remember { AudioEngine.get(applicationContext) }
+            val ui = remember { UiSounds(audio, audio.cues) }
+            val shown = screen
+            // the title theme once per launch, the hideout theme every time the menu comes back
+            LaunchedEffect(shown is Screen.Menu) {
+                if (shown is Screen.Menu) audio.cues.find(if (titlePlayed) "music.hideout" else "music.title")?.let { audio.playMusic(it, true, 1.5f) }
+                if (shown is Screen.Menu) titlePlayed = true
+            }
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFE0B050), background = Color.Black)) {
+              ProvideFeedback(ui.feedback()) {
                 when (val s = screen) {
-                    Screen.Menu -> BaseScreen(profile, onChanged = ::saveProfile, onDeploy = ::deploy)
+                    Screen.Menu -> MenuHost(game, router, onRaid = { deploy() }, onExit = { finish() })
                     is Screen.Raid -> {
                         BackHandler { /* swallow back in raid so a stray swipe doesn't quit */ }
                         RaidScreen(s.session)
                     }
-                    is Screen.PostRaid -> PostRaidScreen(s.result) { screen = Screen.Menu }
+                    is Screen.PostRaid -> PostRaidScreen(s.result) { router.reset(Dest.Hideout); screen = Screen.Menu }
                 }
+              }
             }
         }
     }
@@ -110,17 +137,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Menu scenes show the menu until their screens exist; raid scenes build a staged raid; result shows a sample result. */
+    /** Menu scenes open their screen over a full sample profile; raid scenes build a staged raid; result shows a sample result. */
     private fun openDebugScene(scene: DebugScene) {
         RenderConfig.renderScale = scene.rscale
         RenderConfig.perf = scene.perf
-        when {
-            scene.scene.inRaid -> deploy(scene)
-            scene.scene == SceneName.RESULT -> screen = Screen.PostRaid(sampleResult())
-            else -> {}
+        when (scene.scene) {
+            SceneName.TITLE -> router.reset(Dest.Title)
+            SceneName.HIDEOUT -> router.reset(Dest.Hideout)
+            SceneName.STASH -> router.reset(Dest.Hideout, Dest.Stash)
+            SceneName.TRADERS -> router.reset(Dest.Hideout, Dest.Trader("gravik"))
+            SceneName.TASKS -> router.reset(Dest.Hideout, Dest.Trader("gravik", TraderTab.TASKS))
+            SceneName.DEPLOY -> router.reset(Dest.Hideout, Dest.Stash, Dest.Deploy)
+            SceneName.SETTINGS -> router.reset(Dest.Hideout, Dest.Settings)
+            SceneName.CHART -> router.reset(Dest.Hideout, Dest.Chart)
+            SceneName.RESULT -> screen = Screen.PostRaid(sampleResult())
+            else -> if (scene.scene.inRaid) deploy(scene)
         }
     }
-
     private fun sampleResult(): RaidResult {
         val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
         player.equipment.moveAllFrom(profile.loadout)
@@ -136,11 +169,6 @@ class MainActivity : ComponentActivity() {
         return Profile.fresh()
     }
 
-    private fun saveProfile() {
-        if (!persist) return
-        prefs().edit().putString("profile", ProfileCodec.encode(profile)).apply()
-    }
-
     /**
      * Save as if the raid were lost (gear gone, [secure] kept), in case the app is killed mid-raid.
      * Called on the game thread during a raid; the UI thread leaves [profile] alone until the raid ends.
@@ -151,6 +179,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun deploy(scene: DebugScene? = null) {
+        // A second tap on "Go in" while the first raid is starting must not start another.
+        if (screen is Screen.Raid) return
         val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
         val secure = profile.loadout.secure.items.toList()
         player.equipment.moveAllFrom(profile.loadout)
@@ -159,6 +189,7 @@ class MainActivity : ComponentActivity() {
         saveLostRaid(secure)
         // The raid is the one the radio described; the forecast and the meal are spent on it.
         val forecast = profile.nextForecast(map)
+        if (scene == null) game.raidStarted(forecast.mood)
         profile.forecast = null
         player.staminaMax += profile.takeMeal()
         player.stamina = player.staminaMax
@@ -175,7 +206,8 @@ class MainActivity : ComponentActivity() {
         val changes = profile.applyRaid(result.survivor.equipment, result.status, result.xp, result.log)
         val returned = profile.gearReturned
         profile.gearReturned = false
-        saveProfile()
+        game.raidEnded()
+        game.changed()
         screen = Screen.PostRaid(result.copy(taskChanges = changes, gearReturned = returned))
     }
 }
