@@ -111,9 +111,13 @@ class GameState(
 
     /** Wipes the save: the cottage, the stash and every mark. */
     fun startOver() {
-        current = Profile.fresh()
+        // Hints are a setting, not progress; the slip and the greeting are about the raid that is now gone.
+        val hints = current.hints
+        current = Profile.fresh().also { it.hints = hints }
         lastMood = Mood.LOW_TIDE
-        if (persist) prefs.edit().putString(KEY_MOOD, Mood.LOW_TIDE.id).apply()
+        cutShort = false
+        lastRaidLost = false
+        if (persist) prefs.edit().putString(KEY_MOOD, Mood.LOW_TIDE.id).putBoolean(KEY_CUT_SHORT, false).putBoolean(KEY_LAST_LOST, false).apply()
         changed()
     }
 

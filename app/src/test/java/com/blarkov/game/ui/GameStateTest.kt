@@ -45,6 +45,15 @@ class GameStateTest {
         assertEquals("a second tap changes nothing", 1, g.rev)
     }
 
+    @Test fun startingOverKeepsTheHintsChoiceAndWipesTheRest() {
+        val g = game()
+        g.setHints(false)
+        g.profile.roubles = 1
+        g.startOver()
+        assertEquals(false, g.profile.hints)
+        assertEquals(Profile.fresh().roubles, g.profile.roubles)
+    }
+
     @Test fun hintsSwitchReachesTheProfile() {
         val g = game()
         assertTrue(g.profile.hints)
