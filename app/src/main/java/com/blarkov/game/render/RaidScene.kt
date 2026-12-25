@@ -137,8 +137,8 @@ class RaidScene(val map: GameMap) {
         /** How long the roof stays open over a man who died inside it, and how fast the hole slides to the next one. */
         private const val DEAD_HOLE_SEC = 2.5f
         private const val HOLE_SLIDE = 8f
-        /** More than the eaves and half a tile in from the wall: far enough that the roof, not the strip at its edge, is over him. */
-        const val DEEP_IN = WorldRenderer.EAVES + 0.5f
+        /** Past the wall line: a man fighting from a doorway is in the building, so the roof opens over him instead of him standing on it. The strip outside the walls under the eaves stays the covered-people case. */
+        const val DEEP_IN = 0.2f
         fun deepInside(x: Float, y: Float, x0: Float, y0: Float, x1: Float, y1: Float) = x > x0 + DEEP_IN && x < x1 - DEEP_IN && y > y0 + DEEP_IN && y < y1 - DEEP_IN
         private const val DOORWAY = 1.3f
         private const val ROOF_RATE = 3.5f

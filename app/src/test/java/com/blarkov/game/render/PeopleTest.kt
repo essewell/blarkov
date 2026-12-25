@@ -271,6 +271,53 @@ class PeopleTest {
         assertTrue("a rifle moves the picture further than a pistol", hypotF(big.x - 5f, big.y - 5f) > hypotF(small.x - 5f, small.y - 5f))
     }
 
+    @Test fun aShotAfterAFlickLeavesFromTheGunAndTheFlashFollowsIt() {
+        val map = Brackwater.build()
+        val a = actor(0, Faction.PLAYER).also { it.equipment.equip(ItemStack.loadedWeapon(Catalog.VK74)); it.aim = 0f }
+        val w = World(map, Random(1)).also { it.player = a; it.addActor(a) }
+        val grid = RayGrid(map); val fx = Effects(grid); val views = ActorViews(); val v = views.of(a)
+        // The body was last drawn facing east with the muzzle a tile out; then the stick was flicked south.
+        v.muzzleX = a.x + 1f; v.muzzleY = a.y
+        a.aim = PI_F / 2f
+        w.fx += com.blarkov.game.core.Fx.Shot(a.x, a.y, a.aim, true, 60f, Catalog.VK74.id, a.id)
+        fx.consume(w, views, Camera(), 1f / 60f)
+        assertEquals("the muzzle is south of him now", a.x, v.muzzleX, 1e-3f); assertEquals(a.y + 1f, v.muzzleY, 1e-3f)
+        assertEquals("the body is drawn at the aim for the shot", a.aim, v.body, 1e-4f)
+        var at = -1f; fx.flashes.each { if (fx.flashes.data[it] > 0f) at = fx.flashes.data[it + 2] }
+        assertEquals("the flash is on the muzzle", a.y + 1f, at, 1e-3f)
+        // The gun kicks back and the flash goes with it for the next frames.
+        v.muzzleX = a.x; v.muzzleY = a.y + 0.9f
+        fx.consume(w.also { it.fx.clear() }, views, Camera(), 1f / 60f)
+        fx.flashes.each { if (fx.flashes.data[it] > 0f) at = fx.flashes.data[it + 2] }
+        assertEquals(a.y + 0.9f, at, 1e-3f)
+    }
+
+    @Test fun anAutomaticGunKicksHarderAndSettlesQuickerThanASingleShotOne() {
+        assertTrue(Burden.gunStiffness(2.7f, true) > Burden.gunStiffness(2.7f, false) * 2f)
+        val map = Brackwater.build()
+        fun kickOf(gun: com.blarkov.game.core.ItemDef): Float {
+            val a = actor(0, Faction.PLAYER).also { it.equipment.equip(ItemStack.loadedWeapon(gun)); it.activeSlot = if (gun.w >= 3) Slot.PRIMARY else Slot.HOLSTER }
+            val w = World(map, Random(1)).also { it.player = a; it.addActor(a) }
+            val v = ActorView(a); v.step(w, RayGrid(map), Effects(RayGrid(map)), 40f, 1f / 60f); v.fired()
+            return -v.kick.vel
+        }
+        assertTrue("an automatic rifle shows each round more than its single-shot kick would", kickOf(Catalog.VK74) > 1.5f * (1.6f + 0.9f * Recoil.punch(Catalog.VK74)).coerceAtMost(7f) * 0.99f)
+    }
+
+    @Test fun theRestOfABurstShovesHimHalfAsHard() {
+        val map = Brackwater.build()
+        val a = actor(1, Faction.SCAV).also { it.equipment.equip(ItemStack.loadedWeapon(Catalog.VK74)); it.aim = 0f }
+        val w = World(map, Random(1)).also { it.player = actor(0, Faction.PLAYER).also { p -> it.player = p; it.addActor(p) }; it.addActor(a) }
+        val grid = RayGrid(map); val fx = Effects(grid); val v = ActorView(a)
+        a.flinchAngle = 0f; a.flinch = Tuning.HIT_FLINCH_SEC
+        v.step(w, grid, fx, 40f, 1f / 60f)
+        val first = v.hitX.vel
+        v.hitX.vel = 0f
+        a.flinch = Tuning.HIT_FLINCH_SEC + 0.01f
+        v.step(w, grid, fx, 40f, 1f / 60f)
+        assertTrue("first $first then ${v.hitX.vel}", v.hitX.vel < first * 0.6f && v.hitX.vel > 0f)
+    }
+
     @Test fun aBotsRaiseIsTheTellBeforeItsFirstShot() {
         assertEquals("nothing raised, nothing noticed", 0f, raisedTarget(false, 0f, false), 0f)
         assertEquals("half way through the bot's reaction", 0.5f, raisedTarget(false, 0.5f, false), 0f)
@@ -401,7 +448,9 @@ class PeopleTest {
 
     @Test fun aRoofLiftsOnlyForSomeoneWellInsideIt() {
         assertTrue(RaidScene.deepInside(10f, 10f, 5f, 5f, 15f, 15f))
-        assertFalse("the strip at the eaves is covered-people's", RaidScene.deepInside(5.6f, 10f, 5f, 5f, 15f, 15f))
+        assertFalse("the strip at the eaves is covered-people's", RaidScene.deepInside(4.8f, 10f, 5f, 5f, 15f, 15f))
+        assertFalse("in the wall line he is not yet inside", RaidScene.deepInside(5.1f, 10f, 5f, 5f, 15f, 15f))
+        assertTrue("a man in a doorway is in the building", RaidScene.deepInside(5.4f, 10f, 5f, 5f, 15f, 15f))
         assertFalse(RaidScene.deepInside(20f, 10f, 5f, 5f, 15f, 15f))
     }
 

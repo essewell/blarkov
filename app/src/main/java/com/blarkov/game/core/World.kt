@@ -337,9 +337,12 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
                 val b = actors[j]; if (!b.alive) continue
                 val dx = b.x - a.x; val dy = b.y - a.y
                 val d2 = dx * dx + dy * dy
-                val min = a.radius + b.radius
+                val base = a.radius + b.radius
+                // They are drawn at 1.45 times life size: two bots on one side are kept a figure apart, gently.
+                val friends = !a.isPlayer && !b.isPlayer && !a.hostileTo(b)
+                val min = if (friends) maxOf(base, Tuning.FRIEND_APART_TILES) else base
                 if (d2 < min * min && d2 > 1e-6f) {
-                    val d = sqrt(d2); val push = (min - d) / 2f
+                    val d = sqrt(d2); val push = (min - d) / 2f * (if (friends && d >= base) Tuning.FRIEND_APART_PUSH else 1f)
                     val px = dx / d * push; val py = dy / d * push
                     if (map.circleFree(a.x - px, a.y - py, a.radius)) { a.x -= px; a.y -= py }
                     if (map.circleFree(b.x + px, b.y + py, b.radius)) { b.x += px; b.y += py }
