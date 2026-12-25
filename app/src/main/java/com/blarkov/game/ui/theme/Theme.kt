@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -55,16 +56,16 @@ object Face {
 private const val TNUM = "tnum"
 
 object Type {
-    val Heading = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 26.sp, color = Ink.Chalk)
-    val Title = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 20.sp, color = Ink.Chalk)
-    val Number = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 28.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
-    val Body = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 18.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
-    val Label = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 16.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    val Heading = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 24.sp, lineHeight = 26.sp, color = Ink.Chalk)
+    val Title = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 20.sp, color = Ink.Chalk)
+    val Number = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 28.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    val Body = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 18.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    val Label = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 16.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
     /** Smallest size anywhere in the raid: 12 sp. */
-    val Small = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 14.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    val Small = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 14.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
     /** Notes and secondary lines in menus: 14 sp, the art bible minimum there. The HUD keeps [Small]. */
-    val Note = TextStyle(fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 16.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
-    val Tag = TextStyle(fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 12.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    val Note = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Text, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 16.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
+    val Tag = TextStyle(textDirection = TextDirection.Ltr, fontFamily = Face.Display, fontWeight = FontWeight.Bold, fontSize = 12.sp, lineHeight = 12.sp, color = Ink.Chalk, fontFeatureSettings = TNUM)
 }
 
 /**

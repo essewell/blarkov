@@ -5,10 +5,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.intl.LocaleList
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -118,13 +114,10 @@ class MainActivity : ComponentActivity() {
             }
             MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFE0B050), background = Color.Black)) {
               ProvideFeedback(ui.feedback(), vibrate = false) {
-                // The words are English whatever the phone speaks: an Arabic locale reversed "11,700 mk" to "mk 11,700".
-                ProvideTextStyle(TextStyle(localeList = LocaleList("en"), textDirection = TextDirection.Ltr)) {
-                    when (val s = screen) {
-                        Screen.Menu -> MenuHost(game, router, onRaid = { ui.stamp("deploy"); deploy() }, onExit = { finish() })
-                        is Screen.Raid -> RaidScreen(s.session, game)
-                        is Screen.PostRaid -> ResultScreen(s.data, game.lastMood, s.firstLoss) { router.reset(Dest.Hideout); screen = Screen.Menu }
-                    }
+                when (val s = screen) {
+                    Screen.Menu -> MenuHost(game, router, onRaid = { ui.stamp("deploy"); deploy() }, onExit = { finish() })
+                    is Screen.Raid -> RaidScreen(s.session, game)
+                    is Screen.PostRaid -> ResultScreen(s.data, game.lastMood, s.firstLoss) { router.reset(Dest.Hideout); screen = Screen.Menu }
                 }
               }
             }
