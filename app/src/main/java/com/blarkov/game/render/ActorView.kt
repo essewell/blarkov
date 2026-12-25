@@ -4,9 +4,11 @@ import com.blarkov.game.core.Actor
 import com.blarkov.game.core.DeathFall
 import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Gait
+import com.blarkov.game.core.Mode
 import com.blarkov.game.core.Tuning
 import com.blarkov.game.core.World
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -51,6 +53,13 @@ class ActorView(val actor: Actor) {
     val hitX = Spring(300f, 20f)
     val hitY = Spring(300f, 20f)
     val dip = Spring(260f, 16f)
+    val notice = Notice()
+    /** The start when he sees someone: how much larger he is drawn as he stands up straight. */
+    val rise = Spring(420f, 20f)
+    /** How far the head is turned ahead of the body, toward whom he has just seen. */
+    var look = 0f; private set
+    /** How far the shoulders, and the gun with them, are pulled back from him; they come round as the gun comes out. */
+    var blade = 0f; private set
     var deadFor = -1f; private set
     /** True from the first moment a dead person was in sight: the body stays drawn from then on, and only then does it bleed. */
     var foundDead = false; private set
@@ -139,7 +148,8 @@ class ActorView(val actor: Actor) {
         lean += ((if (sprinting) 1f else 0f) - lean) * (dt * 9f).coerceAtMost(1f)
         burden(dt)
         tuneSprings()
-        kick.step(dt); twist.step(dt); hitX.step(dt); hitY.step(dt); dip.step(dt)
+        noticing(dt)
+        kick.step(dt); twist.step(dt); rise.step(dt); hitX.step(dt); hitY.step(dt); dip.step(dt)
         if (pumpClock >= 0f) { pumpClock += dt; if (pumpClock > PUMP_SEC) pumpClock = -1f }
         if (a.flinch > lastFlinch + 0.001f) struck()
         lastFlinch = a.flinch
@@ -170,6 +180,23 @@ class ActorView(val actor: Actor) {
     fun chestX(slide: Float) = actor.x + fallX * slide + cos(actor.aim) * chestAlong()
     fun chestY(slide: Float) = actor.y + fallY * slide + sin(actor.aim) * chestAlong()
     private fun chestAlong() = when (actor.deathFall ?: DeathFall.SIDE) { DeathFall.BACK -> -CHEST_AT; DeathFall.FRONT -> CHEST_AT; DeathFall.SIDE -> 0.15f }
+
+    /** He has seen someone: he starts, and his head is round before his shoulders are. */
+    private fun noticing(dt: Float) {
+        val a = actor; val brain = a.brain
+        val t = brain?.target?.takeIf { a.alive && !a.surrendered && brain.mode == Mode.COMBAT }
+        val began = notice.step(t != null, a.raise, dt)
+        val to = if (t == null) 0f else atan2(t.y - a.y, t.x - a.x)
+        if (began) { rise.vel += START_RISE; hitX.vel -= cos(to) * START_BACK; hitY.vel -= sin(to) * START_BACK }
+        if (notice.on) markMine = t?.isPlayer == true
+        val want = if (notice.on) wrapAngle(to - bodyNow).coerceIn(-LOOK_MAX, LOOK_MAX) else 0f
+        blade += ((if (notice.on) BLADE * (1f - Pose.tellProgress(notice.tell)) else 0f) - blade) * (dt * BLADE_RATE).coerceAtMost(1f)
+        look += (want - look) * (dt * (if (notice.on) LOOK_SNAP else LOOK_BACK)).coerceAtMost(1f)
+    }
+
+    /** 0..1: the mark over someone who has just seen the player. It is there only as far as he can be seen himself. */
+    val mark get() = if (markMine && actor.alive) notice.mark * seen else 0f
+    private var markMine = false
 
     /** Weight and breath change slowly: look at them twice a second. */
     private fun burden(dt: Float) {
@@ -213,7 +240,7 @@ class ActorView(val actor: Actor) {
         i.freshHit = !a.isPlayer && hitFor > 0f
         // From a run to a raised gun takes its own six frames.
         if (Pose.isSprint(pose) && !sprinting && raiseLeft <= 0f) raiseLeft = Pose.RAISE_SEC
-        i.raiseLeft = raiseLeft
+        i.raiseLeft = raiseLeft; i.tell = notice.tell
         val next = Pose.choose(i)
         if (next != pose) {
             prevPose = pose; prevPoseTime = poseTime; prevProgress = progress
@@ -230,6 +257,7 @@ class ActorView(val actor: Actor) {
         p == Pose.RELOAD_SHELL -> shellPhase()
         p.startsWith("reload") -> actor.reloadFrac
         p == Pose.HIT || p == Pose.PISTOL_HIT -> 1f - actor.flinch / Tuning.HIT_FLINCH_SEC
+        (p == Pose.RAISE || p == Pose.PISTOL_RAISE) && notice.on && raiseLeft <= 0f -> Pose.tellProgress(notice.tell)
         p == Pose.RAISE || p == Pose.PISTOL_RAISE -> 1f - raiseLeft / Pose.RAISE_SEC
         else -> 0f
     }
@@ -303,6 +331,13 @@ class ActorView(val actor: Actor) {
         private const val BACKWARDS_RAD = 1.9f
         private const val BACKWARDS_OUT_RAD = 1.45f
         private const val BODY_TURN_RATE = 28f
+        private const val START_RISE = 3.6f
+        private const val START_BACK = 3f
+        private const val BLADE = 0.45f
+        private const val BLADE_RATE = 16f
+        private const val LOOK_MAX = 1.2f
+        private const val LOOK_SNAP = 40f
+        private const val LOOK_BACK = 8f
         private const val STANCE_RAD = 0.8f
         private const val NEAR_REACH = 1.0f
         private const val BLOCKED_FULL = 0.7f

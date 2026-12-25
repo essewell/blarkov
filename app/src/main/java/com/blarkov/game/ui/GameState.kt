@@ -10,6 +10,7 @@ import com.blarkov.game.core.Forecast
 import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Mood
 import com.blarkov.game.core.Profile
+import com.blarkov.game.core.Tasks
 import com.blarkov.game.ui.theme.Notices
 
 /**
@@ -71,6 +72,9 @@ class GameState(
         if (persist) prefs.edit().putString(KEY_SETTINGS, s.encode()).apply()
     }
 
+    /** Gravik's first line is the one raid he asks for: it is already on the books when the first raid starts, and the result says to go and see him. */
+    fun takeFirstTask() { if (Tasks.accept(current, FIRST_TASK) == null) changed() }
+
     /** The hints switch lives in the save, because the first raid's Coach reads [Profile.hints]. */
     fun setHints(on: Boolean) {
         if (current.hints == on) return
@@ -111,14 +115,19 @@ class GameState(
 
     /** Wipes the save: the cottage, the stash and every mark. */
     fun startOver() {
-        current = Profile.fresh()
+        // Hints are a setting, not progress; the slip and the greeting are about the raid that is now gone.
+        val hints = current.hints
+        current = Profile.fresh().also { it.hints = hints }
         lastMood = Mood.LOW_TIDE
-        if (persist) prefs.edit().putString(KEY_MOOD, Mood.LOW_TIDE.id).apply()
+        cutShort = false
+        lastRaidLost = false
+        if (persist) prefs.edit().putString(KEY_MOOD, Mood.LOW_TIDE.id).putBoolean(KEY_CUT_SHORT, false).putBoolean(KEY_LAST_LOST, false).apply()
         changed()
     }
 
     companion object {
         /** Written together with the save by the raid's checkpoint. */
+        const val FIRST_TASK = "t_firstout"
         const val KEY_CUT_KEPT = "ui_cut_kept"
         private const val KEY_SETTINGS = "ui_settings"
         private const val KEY_MOOD = "ui_last_mood"

@@ -17,12 +17,12 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | render | `render` | finished, reviewed and landed | the frame rate on a real phone; low health look, death pool and lamp shadows of people not seen on screen yet |
 | ui | `ui` | finished, reviewed twice and landed (36 findings) | see "loose ends" |
 | loose ends | `core`, `audio`, `ui`, `render` | finished and landed: raids, screens, sound events (366 of 377 staged events sound, 11 are silent by design), README, credits, release build | the 17 pictures of `tools/capture.sh` were never all taken |
-| between raids | `ui` | started 11:03 on 25 December | stash, traders, tasks, stations and deploy played by hand on the test phone |
+| between raids | `ui` | first round played by hand, seven faults fixed and landed (99f057ef) | second round started 13:10 on 25 December: sell warnings, what a new player does next, the states not played yet |
 | whole review | `render` | finished and landed (012e95f2): 35 findings, nearly all true and fixed | Android parts not yet tried on a phone, see the next row |
 | interruptions and loot | `core` | finished 25 December: tried on the test phone (see "Android parts tried"), one real fault fixed (the second raid ran out of memory), loot value brought down (docs/BALANCE.md) | split screen (the phone would not do it) and a whole raid by hand with the release build |
 | in motion | `people` | two reviews, all fixes landed (25 December, 11:00) | see "runner look" |
-| runner look | `people` | started 11:05 on 25 December | Runners get their own outline from above; a sign that shows who noticed you; the new combat values judged in motion |
-| place | `building` | first review done (14 findings), its fixes in progress | then a second review and its fixes |
+| runner look | `people` | Runners have their own art and people show that they noticed you, landed (c025ecc8) | judged in motion (10 findings: friendly fire, flankers walking into the player, rain glitter, flash off the gun); being fixed |
+| place | `building` | first review's fixes landed (5a0dd1e0) | second review running, then its fixes. Left out of the first: road and rails beyond the map edge, door notches in roofs, lighter container lids |
 | then | main checkout | | merge, play on the emulator, judge, fix, repeat; README, credits, PR text |
 
 ## For integration
@@ -31,7 +31,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 - The test phone twice said "isn't responding" on older builds under heavy load. Watch for it.
 - PR 3 lists the choices made. Add new ones there.
 - Handed on by the whole review, open until done:
-  - ui: `TraderScreen.kt` "sell" warning, `SellPlan.neededByTask(p, s)` needs `marked` as third argument; the stash slip's Sell key needs the same warning and a second press.
+  - ui (in the second menu round): `TraderScreen.kt` "sell" warning, `SellPlan.neededByTask(p, s)` needs `marked` as third argument; the stash slip's Sell key needs the same warning and a second press.
   - map: `WorldRenderer.castSight` should stop its rays at `RaidScene.sightRange(mood) + SIGHT_FADE + 1`; in `COMPOSE_F` skip the water, cloud and sun taps when they do nothing; `MapField.blur` should reuse its arrays.
   - later, on the Pixel: the sprite pictures take about 220 MB of graphics memory; packing them as ASTC would make that about 55. Pace frames with Choreographer if a trace shows it is needed. The raid asks for 60 Hz; 120 is not offered.
 - Music levels come from `play_db` in cues.json; `gainDb` only records what the build did (docs/SOUND.md).

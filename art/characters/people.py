@@ -11,7 +11,8 @@ Leave the last word out for all of them; `parts` takes several looks, `player` t
 Sprites (docs/ARCHITECTURE.md says how the game stacks them):
     legs/<family>/<gait>            arms/<family>/<anim>       hands/<family>/<anim>, only where a gun is held
     torso/<look>/<view>             head/<look>/<view>         gear/<item>/<view>, from gear_*.py
-    over/<look>/<view>              worn over the arms: the player's painted bar, the Lockkeeper's cape
+    over/<look>/<view>              worn over the arms: the player's painted bar, the rivals' yokes, the Lockkeeper's cape
+    kit/<family>/<item>/<view>      drawn instead of gear/<item> on that family, from gear_rival.py
     legs|arms/<family>/back|front|side#00..17                  deaths
 Views: up, lean (bent forward) and back|front|side#00..08, the stages of a fall. Stage k goes with death frame 2k.
 
@@ -422,6 +423,8 @@ def falls(fam, names):
             if fam.name != 'guard':                                  # the guard borrows the keeper's arms and only has legs of its own
                 F.build_arms(fam, pose)
                 shoot(f'arms/{fam.name}/{kind}', i, FALL_FRAMES, 30, False, height=tall, anchors=anchors_of(pose), contact=0.28)
+            if fam.name == 'rival':                                  # and the rival only has arms
+                continue
             fall_legs(fam, kind, i)
             render.floor()
             shoot(f'legs/{fam.name}/{kind}', i, FALL_FRAMES, 30, False, height=max(0.2, tall - 0.5), contact=0.28)

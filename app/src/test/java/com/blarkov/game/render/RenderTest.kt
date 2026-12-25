@@ -153,4 +153,14 @@ class RenderTest {
         v.step(w, grid, Effects(grid), 40f, 1f / 60f)
         assertEquals("1.12 tiles free toward the wall", 11.12f, a.y + v.fallY, 0.15f)
     }
+
+    @Test fun roundPropsRaiseAnEllipseNotTheWholeSquare() {
+        // The corner of a 2x2 cable spool is outside its round; the same corner of a crate is under it.
+        assertFalse(MapField.underProp("cable_spool", 2f, 2f, 0.85f, 0.85f))
+        assertTrue(MapField.underProp("cable_spool", 2f, 2f, 0.5f, 0.5f))
+        assertTrue(MapField.underProp("crate", 2f, 2f, 0.85f, 0.85f))
+        // A telegraph pole stands in a tile but fills a fifth of it.
+        assertTrue(MapField.underProp("telegraph_pole", 1f, 1f, 0.1f, 0.1f))
+        assertFalse(MapField.underProp("telegraph_pole", 1f, 1f, 0.3f, 0f))
+    }
 }

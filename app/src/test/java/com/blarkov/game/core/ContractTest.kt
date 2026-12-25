@@ -420,6 +420,17 @@ class DebugSceneTest {
         assertTrue(w.map.extracts.first { it.id == "checkpoint" }.contains(w.player.x, w.player.y))
     }
 
+    @Test fun noticeSceneHasEveryoneTurnRoundAndSeeThePlayer() = listOf(1 to List(3) { Faction.SCAV }, 2 to listOf(Faction.PMC)).forEach { (seed, factions) ->
+        val w = build(DebugScene(SceneName.NOTICE, seed = seed))
+        val others = w.actors.filter { !it.isPlayer }
+        assertEquals(factions, others.map { it.faction })
+        assertTrue("nobody has seen him yet", others.all { it.raise == 0f })
+        val noticed = HashSet<Int>()
+        repeat(40 * 60) { w.update(1f / 60f); for (o in others) if (o.raise > 0f && o.brain?.target === w.player) noticed += o.id }
+        assertEquals(others.map { it.id }.toSet(), noticed)
+        assertTrue(w.player.alive)
+    }
+
     @Test fun debugSetupNeverTouchesStorage() {
         // core has no Android or file access; the proof is that the setup runs here with a throwaway Actor only.
         build(DebugScene(SceneName.RAID, auto = true)).let { assertNotNull(it.autopilot) }

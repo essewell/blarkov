@@ -19,7 +19,9 @@ for k, v in dict(
         hessian='#9C8762', hessian_pale='#B3A27E', rope_tan='#9C895F', net='#5E6450', cork='#A5794F', beard='#5B5148', beard_grey='#A19D93',
         # runners: dark, hard-edged, with a pale head and tan gloves
         runner_cloth='#3E4442', runner_yoke='#666E65', runner_pad='#5A615D', runner_sleeve='#4F5754', runner_boot='#2B2C2A', runner_glove='#B0A48C', runner_trim='#77735F',
-        runner_hood='#A39D88', runner_scarf='#7D8076', runner_mask='#2A2C2B', runner_parka='#5E5549', strap_dark='#282A27',
+        runner_hood='#A39D88', runner_mask='#2A2C2B', strap_dark='#282A27',
+        # rivals, the Runners you meet: black boards over canvas dipped in red lead, the paint that keeps a hull dry
+        rival_lead='#735040', rival_board='#2B2E2F', rival_jacket='#343736', rival_glove='#6E6C63', rival_cap='#8F8874',
         # keepers: Authority Bottle
         keeper_coat='#2B4A41', keeper_dark='#22382F', keeper_hat='#47655A', cap_black='#26292A',
         canvas_dark='#4C4F45', vest_blue='#34404A', cap_green='#5F6E5B',
@@ -34,6 +36,14 @@ def runner_family():
         hand=mats.leather(color='runner_glove', wear=0.45, grime=0.15), legs=mats.canvas(color='runner_cloth', wear=0.45, grime=0.25, seed=9),
         boot=mats.leather(color='runner_boot', wear=0.6, grime=0.3), sole=mats.rubber(color='soot', wear=0.3), trim=mats.leather(color='runner_trim', wear=0.7, grime=0.3, seed=5),
         arm_r=(0.071, 0.058, 0.044), leg_r=(0.08, 0.062), foot_w=0.102, pads=mats.painted_steel(color='runner_pad', rust=0.2, fade=0.5, wear=0.6, grime=0.2, edge=0.014))
+
+
+def rival_family():
+    """The Runners you meet. Thinner arms than the player's, no shoulder pads and red-lead sleeves: narrow and hard where he is round.
+    Only arms and hands are drawn: the legs are the `runner` family's."""
+    r = runner_family()
+    return F.Family('rival', sleeve=mats.canvas(color='rival_lead', wear=0.4, grime=0.2, seed=11), cuff=r.cuff, hand=mats.leather(color='rival_glove', wear=0.45, grime=0.2),
+                    legs=r.legs, boot=r.boot, sole=r.sole, trim=r.trim, arm_r=(0.064, 0.053, 0.042))
 
 
 def wader_family():
@@ -57,12 +67,13 @@ def guard_family():
                     trim=mats.leather(color='runner_trim', wear=0.7, grime=0.3, seed=5), leg_r=(0.09, 0.07), foot_w=0.112)
 
 
-FAMILIES = {'runner': runner_family, 'wader': wader_family, 'keeper': keeper_family, 'guard': guard_family}
+FAMILIES = {'runner': runner_family, 'rival': rival_family, 'wader': wader_family, 'keeper': keeper_family, 'guard': guard_family}
 
 # look -> (family for arms and hands, family for legs, head worn under a helmet). The renderer has the same table.
 LOOKS = {
     'runner': ('runner', 'runner', 'runner_bare'),
-    'runner_b': ('runner', 'runner', 'runner_bare'),
+    'rival': ('rival', 'runner', 'rival_bare'),
+    'rival_b': ('rival', 'runner', 'rival_bare'),
     'wader': ('wader', 'wader', 'wader_bare'),
     'wader_b': ('wader', 'wader', 'wader_bare'),
     'wader_c': ('wader', 'wader', 'wader_bare'),
@@ -142,18 +153,40 @@ def torso_runner():
     return ob + kit_belt(RUNNER_RINGS) + [neck_gap()]
 
 
-def torso_runner_b():
-    parka = mats.canvas(color='runner_parka', wear=0.5, grime=0.12, seed=13)
-    rings = grown(RUNNER_RINGS, 0.012)
-    ob = [cloth(shell(rings, parka, 40, 30), 0.014, 17)]
-    ob.append(shell(grown(rings, 0.008, 0.05, 0.17, 0.004), mats.canvas(color='runner_cloth', wear=0.5, grime=0.1, seed=2), 40, 30))
-    ob.append(collar(mats.wool(color='wool', rib=0), 0.026))
-    route = ((-0.25, -60), (-0.05, -30), (0.09, 10), (0.15, 62), (0.13, 115), (0.0, 155), (-0.2, 190))
-    path = model.smooth_path([on_ring(rings, z, p, 0.026) for z, p in route], 10)
-    ob.append(model.rope(path, 0.026, mats.rope(color='rope_tan', grime=0.2)))                      # a line slung over one shoulder
-    ob.append(model.box((0.05, 0.075, 0.1), parka, at=(0.12, 0.09, -0.08), rot=(0, 0, 12), bevel=0.012))
-    ob += back_seams(rings, 0.04, -0.43, mats.webbing(color='strap_dark', wear=0.5))
-    return ob + kit_belt(rings) + [neck_gap()]
+def torso_rival():
+    jacket = mats.canvas(color='rival_jacket', wear=0.45, grime=0.12, seed=33)
+    ob = [cloth(shell(RUNNER_RINGS, jacket, 40, 30), 0.012, 43), collar(mats.canvas(color='rival_lead', wear=0.5, grime=0.1, seed=8), 0.019)]
+    ob += back_seams(RUNNER_RINGS, 0.04, -0.43, mats.webbing(color='strap_dark', wear=0.5))
+    return ob + kit_belt(RUNNER_RINGS) + [neck_gap()]
+
+
+def board(size, at, rot=0, seed=3):
+    """A square-cornered board of tarred steel, its paint worn through along the edge."""
+    return model.box(size, mats.painted_steel(color='rival_board', rust=0.06, fade=0.3, wear=0.75, grime=0.15, seed=seed, edge=0.008), at=at, rot=rot, bevel=0.006, segments=2)
+
+
+def bolts(points, r=0.009):
+    return [model.cylinder(r, 0.008, mats.gunmetal(color='pewter', wear=0.7, edge=0.004), at=p, bevel=0.002, segments=6) for p in points]
+
+
+def over_rival():
+    """The square yoke every rival wears over vest and arms: a board across the blades and one on each shoulder."""
+    web = mats.webbing(color='strap_dark', wear=0.4)
+    ob = [board((0.115, 0.42, 0.024), (-0.158, 0, 0.158), (0, -4, 0))] + bolts([(-0.185, s * 0.18, 0.18) for s in (1, -1)] + [(-0.185, 0, 0.18)])
+    for s in (1, -1):
+        ob.append(board((0.215, 0.088, 0.022), (0.01, s * 0.166, 0.166), (s * -7, 4, 0), 5 + s))
+        ob += bolts([(0.09, s * 0.166, 0.182)])
+        ob.append(model.box((0.03, 0.094, 0.008), web, at=(0.045, s * 0.166, 0.186), rot=(s * -7, 4, 0), bevel=0.002))
+    return ob
+
+
+def over_rival_b():
+    """The other yoke: a wide plate on the left shoulder only, a strap of red lead across the back board."""
+    lead, web = mats.painted_steel(color='rival_lead', rust=0.2, fade=0.4, wear=0.6, grime=0.2, seed=8, edge=0.006), mats.webbing(color='strap_dark', wear=0.4)
+    ob = [board((0.10, 0.40, 0.024), (-0.155, 0, 0.158), (0, -4, 0), 9), model.box((0.036, 0.404, 0.008), lead, at=(-0.155, 0, 0.180), rot=(0, -4, 0), bevel=0.002)]
+    ob += [board((0.20, 0.135, 0.022), (0.005, 0.190, 0.164), (-9, 4, 0), 11), board((0.185, 0.06, 0.02), (0.005, -0.152, 0.17), (6, 4, 0), 12)]
+    ob += bolts([(x, y, 0.182 if y < 0.2 else 0.176) for x in (-0.07, 0.08) for y in (0.145, 0.235)])
+    return ob + [model.box((0.03, 0.07, 0.008), web, at=(0.04, -0.152, 0.19), rot=(6, 4, 0), bevel=0.002)]
 
 
 def torso_wader():
@@ -248,7 +281,7 @@ def over_lockkeeper():
     return ob + [neck_gap(0.172)]
 
 
-TORSOS = {'runner': torso_runner, 'runner_b': torso_runner_b, 'wader': torso_wader, 'wader_b': torso_wader_b, 'wader_c': torso_wader_c,
+TORSOS = {'runner': torso_runner, 'rival': torso_rival, 'rival_b': torso_rival, 'wader': torso_wader, 'wader_b': torso_wader_b, 'wader_c': torso_wader_c,
           'keeper': torso_keeper, 'lockkeeper': torso_lockkeeper}
 
 # -- heads -----------------------------------------------------------------------------------------------------------
@@ -294,27 +327,6 @@ def head_runner():
     ob.append(shell([(0.062, 0.05, 0.036, 0.092, 2.4, 0.095), (0.080, 0.045, 0.026, 0.080, 2.4, 0.09)], hood, 36))                                      # peak
     mask = shell([(-0.12, 0.05, 0.11, 0.06, 2.2), (-0.06, 0.05, 0.132, 0.078, 2.2), (-0.01, 0.05, 0.12, 0.08, 2.2)], mats.wool(color='runner_mask', rib=0, grime=0.1), 32)
     return ob + goggles() + [mask, neck(mats.wool(color='runner_mask', rib=0, grime=0.1))]
-
-
-def head_runner_b():
-    """Strips of pale scarf wound over the head and knotted behind, goggles over them."""
-    scarf = mats.canvas(color='runner_scarf', wear=0.5, grime=0.25, seed=14)
-    ob = [cloth(shell(grown(HOOD, -0.004), scarf, 48), 0.01, 5)]
-    for i, (a, tilt) in enumerate(((78, 30), (118, -24), (62, -8), (100, 12))):            # each strip runs over the crown at its own angle
-        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
-        pts = []
-        for q in np.linspace(-105, 105, 25):
-            x, z = math.sin(math.radians(q)), math.cos(math.radians(q))
-            off = math.sin(math.radians(tilt)) * 0.1
-            pts.append((x * c * 0.128 - s * off - 0.006, x * s * 0.118 + c * off, z * (0.142 + 0.003 * i) - 0.004 - abs(off) * 0.32))
-        ob.append(cloth(F.ribbon(pts, 0.062, scarf, 0.009, up=(0, 0, 1)), 0.003, 30 + i, False))
-    ob.append(model.loft([(-0.112, 0.004, 0.03), (-0.142, 0.012, 0.01)], [(0.03, 0.036), (0.022, 0.03)], scarf, sides=12))
-    for y, x, k in ((0.055, -0.235, 1), (-0.035, -0.215, 2)):
-        tail = [(-0.13, 0.008, 0.01), (-0.17, y * 0.5, -0.03), (x, y, -0.1)]
-        ob.append(cloth(model.loft(tail, [(0.013, 0.022), (0.009, 0.034), (0.006, 0.028)], scarf, sides=12), 0.007, k))
-    ob.append(shell([(-0.11, 0.05, 0.12, 0.066, 2.2), (-0.06, 0.05, 0.134, 0.08, 2.2), (-0.02, 0.05, 0.12, 0.08, 2.2)], mats.wool(color='runner_mask', rib=0), 32))
-    ob.append(neck(mats.wool(color='runner_mask', rib=0)))
-    return ob + goggles(z=0.004)
 
 
 def souwester(mat, band):
@@ -400,13 +412,26 @@ def head_runner_bare():
     return [shell(grown(HOOD, -0.014), mats.wool(color='runner_mask', rib=0.016, grime=0.1), 44), neck(mats.wool(color='runner_mask', rib=0.016, grime=0.1))] + goggles(z=-0.008, x=0.106)
 
 
+def head_rival():
+    """Shaven head and a black half mask."""
+    skin, mask = mats.skin(), mats.wool(color='runner_mask', rib=0.01, grime=0.1)
+    ob = face(skin, mask)
+    return ob + [F.ribbon([on_ring(HOOD, 0.0, p, -0.008) for p in np.linspace(0, 360, 41)], 0.03, mats.webbing(color='strap_dark', wear=0.3), 0.006)]
+
+
+def head_rival_b():
+    """A tight pale cap with a red-lead band, over a black neck."""
+    return [shell(grown(HOOD, -0.012), mats.wool(color='rival_cap', rib=0.016, grime=0.1), 44), neck(mats.wool(color='runner_mask', rib=0.016, grime=0.1)),
+            loop(0.112, 0.102, 0.03, (0.02, 0.008), mats.canvas(color='rival_lead', wear=0.5), 10)] + goggles(z=-0.012, x=0.106)
+
+
 def head_wader_bare():
     hair = mats.wool(color='beard', rib=0)
     return face(mats.skin(), hair) + [shell([(0.0, 0.106, 0.06, 0.09, 2.2), (0.06, 0.106, 0.088, 0.092, 2.2), (0.11, 0.078, 0.07, 0.07, 2.1), (0.134, 0.02, 0.02, 0.02, 2)], hair, 40)]
 
 
-HEADS = {'runner': head_runner, 'runner_b': head_runner_b, 'wader': head_wader, 'wader_b': head_wader_b, 'wader_c': head_wader_c, 'keeper': head_keeper,
-         'lockkeeper': head_lockkeeper, 'runner_bare': head_runner_bare, 'wader_bare': head_wader_bare}
+HEADS = {'runner': head_runner, 'wader': head_wader, 'wader_b': head_wader_b, 'wader_c': head_wader_c, 'keeper': head_keeper,
+         'lockkeeper': head_lockkeeper, 'rival': head_rival, 'rival_b': head_rival_b, 'rival_bare': head_rival, 'runner_bare': head_runner_bare, 'wader_bare': head_wader_bare}
 
 
 def over_player():
@@ -418,4 +443,4 @@ def over_player():
 
 
 # Drawn over the arms, on the chest anchor. `player` is worn on top of the runner look.
-OVERS = {'player': over_player, 'lockkeeper': over_lockkeeper}
+OVERS = {'player': over_player, 'rival': over_rival, 'rival_b': over_rival_b, 'lockkeeper': over_lockkeeper}

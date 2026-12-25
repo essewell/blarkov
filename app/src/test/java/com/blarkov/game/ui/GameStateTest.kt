@@ -35,6 +35,25 @@ class GameStateTest {
         assertTrue(p === g.profile)
     }
 
+    @Test fun theFirstRaidStartsWithGraviksTaskOnTheBooksOnce() {
+        val g = game()
+        g.takeFirstTask()
+        val st = g.profile.taskLog.state(GameState.FIRST_TASK)
+        assertTrue(st != null && st.status == com.blarkov.game.core.TaskStatus.ACTIVE)
+        assertEquals(1, g.rev)
+        g.takeFirstTask()
+        assertEquals("a second tap changes nothing", 1, g.rev)
+    }
+
+    @Test fun startingOverKeepsTheHintsChoiceAndWipesTheRest() {
+        val g = game()
+        g.setHints(false)
+        g.profile.roubles = 1
+        g.startOver()
+        assertEquals(false, g.profile.hints)
+        assertEquals(Profile.fresh().roubles, g.profile.roubles)
+    }
+
     @Test fun theNextRaidIsRolledBeforeTheSaveIsWritten() {
         val map = com.blarkov.game.core.Brackwater.build()
         val prefs = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(SharedPreferences::class.java)) { _, m, _ -> if (m.name == "getBoolean") false else null } as SharedPreferences

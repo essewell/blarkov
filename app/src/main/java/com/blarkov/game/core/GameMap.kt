@@ -85,6 +85,9 @@ data class Occluder(val x0: Float, val y0: Float, val x1: Float, val y1: Float, 
  * The tile map. Static layout, plus mutable door state for the current raid.
  * All queries are O(1) except LOS/raycasts (O(distance)) and A* (O(N log N), N = tiles).
  */
+/** The longest run of bridge or fence tiles that is taken to stand over water. */
+private const val MAX_SPAN = 12
+
 class GameMap(val w: Int, val h: Int) {
     val tiles = Array(w * h) { Tile.GRASS }
     val doors = HashMap<Int, Door>()
@@ -104,14 +107,41 @@ class GameMap(val w: Int, val h: Int) {
     private var occluderCache: List<Occluder>? = null
     private var indoorCache: BooleanArray? = null
     private var indoorRoofCount = -1
+    private var overWaterCache: BooleanArray? = null
     var powerSwitch: Pair<Float, Float> = 0f to 0f
 
     fun inBounds(x: Int, y: Int) = x in 0 until w && y in 0 until h
     operator fun get(x: Int, y: Int): Tile = if (inBounds(x, y)) tiles[y * w + x] else Tile.WALL
     operator fun set(x: Int, y: Int, t: Tile) {
         if (inBounds(x, y)) tiles[y * w + x] = t
-        occluderCache = null
+        occluderCache = null; overWaterCache = null
     }
+
+    /**
+     * True for a bridge or fence tile that stands in a river or ditch: a run of them, along one axis, with water at both ends. The water runs
+     * on under it, so the river is one river and not a chain of ponds with a round end at every crossing. Cached until a tile changes.
+     */
+    fun overWater(x: Int, y: Int): Boolean {
+        if (!inBounds(x, y)) return false
+        val grid = overWaterCache ?: BooleanArray(w * h).also { g ->
+            fun span(t: Tile) = t == Tile.BRIDGE || t == Tile.FENCE
+            fun bounded(x0: Int, y0: Int, dx: Int, dy: Int): Boolean {
+                // Walks one way along the run to the first tile that is not part of it, which must be water.
+                var xx = x0 + dx; var yy = y0 + dy; var n = 0
+                while (inBounds(xx, yy) && span(tiles[yy * w + xx]) && n < MAX_SPAN) { xx += dx; yy += dy; n++ }
+                return n < MAX_SPAN && inBounds(xx, yy) && tiles[yy * w + xx] == Tile.WATER
+            }
+            for (yy in 0 until h) for (xx in 0 until w) {
+                if (!span(tiles[yy * w + xx])) continue
+                g[yy * w + xx] = (bounded(xx, yy, -1, 0) && bounded(xx, yy, 1, 0)) || (bounded(xx, yy, 0, -1) && bounded(xx, yy, 0, 1))
+            }
+            overWaterCache = g
+        }
+        return grid[y * w + x]
+    }
+
+    /** Water as the water renderer sees it: the water tiles and what stands over them. */
+    fun wet(x: Int, y: Int) = this[x, y] == Tile.WATER || overWater(x, y)
 
     /** What is underfoot at a point, or the material of a wall tile at a point (for impacts). */
     fun surfaceAt(x: Float, y: Float): Surface {

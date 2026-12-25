@@ -7,15 +7,18 @@ import kotlin.math.min
  * How bright each lamp is right now, 0 to 1. A lamp does not jump when the power or the sky changes: it waits a moment of its
  * own, then eases, and one coming on stutters first, like a mantle catching. No GL, no allocation after construction.
  *
- * With [dusk] every lamp starts out and comes on over the first [DUSK_SPREAD_SEC] seconds, for moods in which the lamps are lit as the raid begins.
+ * Without [dusk] each lamp starts at once as it is first asked to be. With [dusk] every lamp starts out and comes on over the first [DUSK_SPREAD_SEC] seconds, for moods in which the lamps are lit as the raid begins.
  */
-class LampState(count: Int, dusk: Boolean) {
+class LampState(count: Int, private val dusk: Boolean) {
     val level = FloatArray(count) { if (dusk) 0f else 1f }
     private val wait = FloatArray(count) { if (dusk) 0.4f + hash(it) * DUSK_SPREAD_SEC else 0f }
     private val was = BooleanArray(count) { !dusk }
+    private val fresh = BooleanArray(count) { true }
 
     /** Moves lamp [i] a step toward [wanted]. Returns what the picture should use: the level with the stutter in it. */
     fun update(i: Int, wanted: Boolean, dt: Float): Float {
+        // Outside the dusk moods a lamp starts as it should be: lit lamps lit, the others out, with no going out in the first second.
+        if (fresh[i]) { fresh[i] = false; if (!dusk) { was[i] = wanted; level[i] = if (wanted) 1f else 0f } }
         if (wanted != was[i]) { was[i] = wanted; wait[i] = hash(i + (if (wanted) 0 else 977)) * CHANGE_SPREAD_SEC }
         if (wait[i] > 0f) { wait[i] -= dt; return shown(i) }
         level[i] = if (wanted) min(1f, level[i] + dt / ON_SEC) else maxOf(0f, level[i] - dt / OFF_SEC)
