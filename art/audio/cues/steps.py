@@ -84,9 +84,9 @@ def _mud(rng, level, soft):
 
 def _grass(rng, level, soft):
     n = n_(0.25)
-    swish = filt.bp(white(rng, n), 1500, 7000, 1) * env.exp_env(n, 0.05, 0.015) * 0.5
-    blades = synth.grains(rng, n, 400, 3000, 9000, 0.0005, 0.003, 0.6) * 0.5
-    thud = synth.thump(n, 85, 55, 0.03) * 0.45
+    swish = filt.bp(white(rng, n), 700, 3800, 1) * env.exp_env(n, 0.07, 0.02) * 1.6
+    blades = filt.lp(synth.grains(rng, n, 300, 1800, 5000, 0.0006, 0.004, 0.5), 6500, 2) * 0.7
+    thud = synth.thump(n, 90, 55, 0.035) * 0.5
     return swish + blades * env.exp_env(n, 0.08) + thud
 
 

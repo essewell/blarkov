@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from audio import groups  # noqa: E402
+from audio import groups, plan  # noqa: E402
 from audio.cues import load_all  # noqa: E402
 from audio.lib import check, core, filt, io, loop, loud  # noqa: E402
 
@@ -90,6 +90,19 @@ class Concrete(unittest.TestCase):
         self.assertGreater(sp["wave_diff"], 0.3)
 
 
+class Surfaces(unittest.TestCase):
+    def test_each_surface_sounds_different(self):
+        cents = {}
+        for s in ("mud", "grass", "gravel", "concrete", "timber", "metal", "shallow_water"):
+            x = render(f"step.{s}.walk")
+            b = check.balance(x)
+            cents[s] = sum(f * 10 ** (v / 10) for f, v in b.items()) / sum(10 ** (v / 10) for v in b.values())
+        v = sorted(cents.values())
+        self.assertGreater(min(b / a for a, b in zip(v, v[1:])), 1.03, cents)  # no two surfaces share a spectral balance
+        self.assertLess(cents["mud"], cents["gravel"])
+        self.assertLess(cents["timber"], cents["metal"] * 1.5)
+
+
 class WindBed(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -127,6 +140,10 @@ class Manifest(unittest.TestCase):
                 total += p.stat().st_size
             self.assertEqual(len(c["files"]), CUES[name]["variations"] if CUES[name]["variations"] > 1 else 1)
         self.assertLess(total / 1e6, 25.0)
+
+    def test_every_registered_cue_is_in_the_plan(self):
+        planned = set(plan.all_names())
+        self.assertEqual([n for n in CUES if n not in planned], [])
 
     def test_ogg_decodes_to_about_the_stated_length(self):
         m = json.loads((ASSETS / "audio/cues.json").read_text())

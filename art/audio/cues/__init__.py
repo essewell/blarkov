@@ -19,5 +19,5 @@ def cue(name, group, variations=1, **meta):
 
 
 def load_all():
-    from . import guns, steps, beds  # noqa: F401  (importing registers the cues)
+    from . import guns, steps, beds, rooms  # noqa: F401  (importing registers the cues)
     return CUES

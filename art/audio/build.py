@@ -78,6 +78,7 @@ def build_cue(name, spec, manifest, png_dir=None, verbose=True):
         m["bytes"] = size
         m["limited_db"] = round(lim, 2)
         m["samples"] = int(y.shape[-1])
+        m["gain_db"] = round(float(gain + trim), 2)
         m["decode_samples_diff"] = int(back.shape[-1] - written.shape[-1])
         if back.shape[-1] < y.shape[-1] and loops:
             raise RuntimeError(f"{name}#{i}: decoded loop is shorter than its source")
@@ -95,7 +96,8 @@ def build_cue(name, spec, manifest, png_dir=None, verbose=True):
             print("   variation spread:", check.variation_spread(arrs))
     entry = {"group": gname, "files": files, "loop": bool(loops), "channels": stats[0]["ch"],
              "samples": [s["samples"] for s in stats],
-             "peakDb": round(float(np.mean([s["tp_db"] for s in stats])), 1), "lufs": round(float(np.mean([s["lufs"] for s in stats])), 1)}
+             "peakDb": round(float(np.mean([s["tp_db"] for s in stats])), 1), "lufs": round(float(np.mean([s["lufs"] for s in stats])), 1),
+             "gainDb": round(float(np.mean([s["gain_db"] for s in stats])), 1)}
     entry.update(meta)
     manifest["cues"][name] = entry
     return sum(s["bytes"] for s in stats)
