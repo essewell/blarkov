@@ -72,28 +72,35 @@ object HudRules {
 
     /**
      * Where the exit marks go on a strip [width] wide with its middle at [cx]. The nearest exit is placed first, then open ones,
-     * then shut ones; a mark that would sit within [gap] of a placed one is pushed along its own side until it is clear (and
-     * dropped when the strip has no room left). Exits behind the edge of the view are one mark per side, with a count.
+     * then shut ones; a mark that would sit within [gap] of a placed one is pushed along its own side until it is clear.
+     * Exits outside the view, and those the strip has no room for, are one mark at the end of their side, with a count.
      */
     fun stripMarks(exits: List<ExitMark>, aim: Float, half: Float, cx: Float, span: Float, width: Float, gap: Float, edge: Float): List<StripMark> {
         val order = exits.sortedWith(compareBy<ExitMark> { it !== nearestExit(exits) }.thenBy { !it.open }.thenBy { it.tiles })
-        val placed = ArrayList<StripMark>()
-        val lo = edge + gap / 2f
-        val hi = width - edge - gap / 2f
-        val sides = HashMap<Boolean, Int>()
-        for (e in order) {
-            val d = delta(e.bearing, aim)
-            if (abs(d) > half) { sides.merge(d > 0, 1, Int::plus); continue }
-            val dir = if (d >= 0f) 1f else -1f
-            var x = cx + (d / half) * span
-            while (x in lo..hi && placed.any { abs(it.x - x) < gap }) x += dir * gap
-            if (x in lo..hi) placed += StripMark(e, x, false, 1)
+        // A side that holds back a mark needs its end free for the one that stands for them, so lay out again once it does.
+        var left = false
+        var right = false
+        while (true) {
+            val placed = ArrayList<StripMark>()
+            val lo = edge + gap / 2f + if (left) gap else 0f
+            val hi = width - edge - gap / 2f - if (right) gap else 0f
+            val held = HashMap<Boolean, MutableList<ExitMark>>()
+            for (e in order) {
+                val d = delta(e.bearing, aim)
+                val dir = if (d >= 0f) 1f else -1f
+                var x = cx + (d / half) * span
+                while (x in lo..hi && placed.any { abs(it.x - x) < gap }) x += dir * gap
+                if (abs(d) <= half && x in lo..hi) placed += StripMark(e, x, false, 1) else held.getOrPut(d > 0) { ArrayList() } += e
+            }
+            if ((false in held && !left) || (true in held && !right)) {
+                left = left || false in held
+                right = right || true in held
+                continue
+            }
+            for ((onRight, es) in held) {
+                placed += StripMark(es.first(), if (onRight) width - edge - gap / 2f else edge + gap / 2f, true, es.size)
+            }
+            return placed
         }
-        for (right in listOf(false, true)) {
-            val n = sides[right] ?: continue
-            val e = order.first { val d = delta(it.bearing, aim); abs(d) > half && (d > 0) == right }
-            placed += StripMark(e, if (right) width - edge - gap / 2f else edge + gap / 2f, true, n)
-        }
-        return placed
     }
 }
