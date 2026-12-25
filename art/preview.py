@@ -91,6 +91,8 @@ class Scene:
         n, m = self.height.shape
         box = (slice(max(0, int((y - far) * self.ppt)), min(n, int((y + far) * self.ppt) + 1)),
                slice(max(0, int((x - far) * self.ppt)), min(m, int((x + far) * self.ppt) + 1)))
+        if box[0].start >= box[0].stop or box[1].start >= box[1].stop:
+            return                                                           # the sprite lies wholly outside the picture
         yy, xx = np.mgrid[box]
         dx, dy = (xx + 0.5) / self.ppt - x, (yy + 0.5) / self.ppt - y
         u = (c * dx + si * dy) * side['ppt'] + side['px'] - 0.5       # +y is down, so positive turns clockwise
