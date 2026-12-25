@@ -2,7 +2,6 @@ package com.blarkov.game.render
 
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.DeathFall
-import com.blarkov.game.core.Faction
 import com.blarkov.game.core.Slot
 import kotlin.math.cos
 import kotlin.math.sin
@@ -62,7 +61,7 @@ class ActorRenderer(private val atlas: Atlas) {
     /** Weapon, its empty-magazine-well picture, and its magazine, found once and quietly. */
     private fun gun(id: String): Array<Sprite?> = guns.getOrPut(id) { arrayOf(atlas.find("wpn/$id"), atlas.find("wpn/${id}_empty"), atlas.find("mag/$id")) }
 
-    /** Lies in the order of the fall: legs, torso, vest, rig, pack, arms, `over` (the Lockkeeper's cape, the player's painted bar), head, helmet; on the back the pack is under everything, face down it is on top. */
+    /** Lies in the order of the fall: legs, torso, vest, rig, pack, arms, `over` (the Lockkeeper's cape, the player's painted bar, a rival's yoke), head, helmet; on the back the pack is under everything, face down it is on top. */
     fun drawBody(v: ActorView, b: SpriteBatch) {
         val a = v.actor
         val wd = wardrobe(a)
@@ -180,15 +179,13 @@ class ActorRenderer(private val atlas: Atlas) {
         val h = TORSO_HEIGHT * down
         val squash = 1f - v.dip.pos * 0.04f
 
-        // A Runner stands out from the player by his outline: his pack is not drawn while he lives (the round tan pack is the player's), and it is on him again when he lies dead.
-        val slim = a.faction == Faction.PMC
         // Torso: rigid in the newer art, a frame of the pose in the older.
         if (wd.rigid) {
             views(b, wd.torso, x, y, c0, s0, anchors.chest, h, bent)
-            for (slot in BACK_TO_FRONT) { if (slot == Slot.BACKPACK && slim) continue; val it = a.equipment[slot] ?: continue; views(b, wd.gear(it.def.id), x, y, c0, s0, anchors.chest, h + 0.01f * (slot.ordinal), bent) }
+            for (slot in BACK_TO_FRONT) { val it = a.equipment[slot] ?: continue; views(b, wd.gear(it.def.id), x, y, c0, s0, anchors.chest, h + 0.01f * (slot.ordinal), bent) }
         } else {
             crossfade(b, cur.torso, before?.torso, v, t, x, y, c0, s0, h, squash)
-            for (slot in BACK_TO_FRONT) { if (slot == Slot.BACKPACK && slim) continue; val it = a.equipment[slot] ?: continue; layer(b, wd.gear(it.def.id).up, x, y, c0, s0, anchors.chest, h + 0.01f * (slot.ordinal)) }
+            for (slot in BACK_TO_FRONT) { val it = a.equipment[slot] ?: continue; layer(b, wd.gear(it.def.id).up, x, y, c0, s0, anchors.chest, h + 0.01f * (slot.ordinal)) }
         }
         val g = gun(a.weapon?.def?.id ?: "")
         val spec = a.weapon?.def?.weapon

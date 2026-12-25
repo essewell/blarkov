@@ -33,18 +33,19 @@ class PeopleTest {
 
     @Test fun everyoneHasALookAndEveryLookAFamily() {
         assertEquals("player", Outfits.lookOf(actor(0, Faction.PLAYER)))
-        assertEquals(setOf("runner", "runner_b"), (0..9).map { Outfits.lookOf(actor(it, Faction.PMC)) }.toSet())
+        assertEquals(setOf("rival", "rival_b"), (0..9).map { Outfits.lookOf(actor(it, Faction.PMC)) }.toSet())
         assertEquals(setOf("wader", "wader_b", "wader_c"), (0..9).map { Outfits.lookOf(actor(it, Faction.SCAV)) }.toSet())
         assertEquals("keeper", Outfits.lookOf(actor(3, Faction.KEEPER)))
         assertEquals("lockkeeper", Outfits.lookOf(actor(3, Faction.KEEPER, boss = true)))
-        assertEquals("wader", Outfits.familyOf("wader_c")); assertEquals("runner", Outfits.familyOf("player")); assertEquals("keeper", Outfits.familyOf("lockkeeper"))
-        assertEquals("guard", Outfits.legsOf("keeper")); assertEquals("keeper", Outfits.legsOf("lockkeeper")); assertEquals("runner", Outfits.legsOf("runner_b"))
+        assertEquals("wader", Outfits.familyOf("wader_c")); assertEquals("runner", Outfits.familyOf("player")); assertEquals("rival", Outfits.familyOf("rival_b")); assertEquals("keeper", Outfits.familyOf("lockkeeper"))
+        assertEquals("guard", Outfits.legsOf("keeper")); assertEquals("keeper", Outfits.legsOf("lockkeeper")); assertEquals("runner", Outfits.legsOf("rival_b"))
     }
 
     @Test fun aMissingLookFallsBackQuietlyToItsBaseThenItsFamily() {
         assertEquals(listOf("wader_c", "wader", "runner"), Outfits.candidates("wader_c"))
         assertEquals(listOf("lockkeeper", "keeper", "wader", "runner"), Outfits.candidates("lockkeeper"))
         assertEquals(listOf("player", "runner"), Outfits.candidates("player"))
+        assertEquals(listOf("rival_b", "rival", "runner"), Outfits.candidates("rival_b"))
         val said = ArrayList<String>()
         val a = atlas(
             "torso/runner/up", "legs/runner/walk#00", "arms/runner/ready#00", anims = mapOf("legs/runner/walk" to listOf("legs/runner/walk#00"), "arms/runner/ready" to listOf("arms/runner/ready#00"), "legs/runner/crouch" to listOf("legs/runner/walk#00")),
@@ -80,6 +81,19 @@ class PeopleTest {
         assertEquals("a crouched stance not drawn is the first step of the crouch", "legs/wader/crouch#00", w.legs.crouchIdle.frames[0].name)
     }
 
+    @Test fun aRivalWearsTheSameItemsHisOwnWayAndThePlayerDoesNot() {
+        val names = arrayOf("torso/runner/up", "torso/rival/up", "gear/bag_sling/up", "gear/rig_chest/up", "kit/rival/bag_sling/up", "legs/runner/idle")
+        val a = atlas(*names, anims = mapOf(
+            "legs/runner/walk" to listOf("legs/runner/walk#00"), "legs/runner/crouch" to listOf("legs/runner/walk#00"),
+            "arms/runner/ready" to listOf("arms/runner/ready#00"), "arms/rival/ready" to listOf("arms/rival/ready#00"),
+        ))
+        val rival = Wardrobe(a, "rival"); val player = Wardrobe(a, "player")
+        assertEquals("rival", rival.armsFamily); assertEquals("runner", rival.legsFamily)
+        assertEquals("kit/rival/bag_sling/up", rival.gear("bag_sling").up!!.name)
+        assertEquals("no version of his own: the item as on anyone", "gear/rig_chest/up", rival.gear("rig_chest").up!!.name)
+        assertEquals("gear/bag_sling/up", player.gear("bag_sling").up!!.name)
+    }
+
     @Test fun olderArtKeepsTheTorsoInEachPose() {
         val a = atlas(
             "legs/runner/walk#00", "death/runner_back",
@@ -96,7 +110,7 @@ class PeopleTest {
     }
 
     @Test fun helmetsSitOnTheBareHeadOfTheirFamilyAndTheLockkeeperIsBiggerWithALamp() {
-        assertEquals("runner_bare", Outfits.bareOf("player")); assertEquals("runner_bare", Outfits.bareOf("runner_b"))
+        assertEquals("runner_bare", Outfits.bareOf("player")); assertEquals("rival_bare", Outfits.bareOf("rival_b"))
         assertEquals("wader_bare", Outfits.bareOf("wader_c")); assertEquals("wader_bare", Outfits.bareOf("keeper")); assertEquals("wader_bare", Outfits.bareOf("lockkeeper"))
         assertEquals(1.08f, Outfits.sizeOf("lockkeeper"), 0f); assertEquals(1f, Outfits.sizeOf("keeper"), 0f)
         val a = atlas("torso/lockkeeper/up", "head/lockkeeper/up", "head/wader_bare/up", "head/runner_bare/up", "legs/keeper/idle")

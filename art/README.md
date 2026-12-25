@@ -82,7 +82,7 @@ How the layers stack, every animation and every anchor: `docs/ARCHITECTURE.md`, 
 
 ```bash
 B="bash tools/heavy.sh blender bash art/blender.sh"
-$B art/characters/people.py parts runner_b           # a look: torso, head and over, about a minute
+$B art/characters/people.py parts rival_b            # a look: torso, head and over, about a minute
 $B art/characters/people.py arms wader               # a family: 6 minutes. Then legs wader, falls wader
 $B art/characters/people.py arms wader reload hit    # or just some anims
 $B art/characters/gear_starter.py rig_chest          # gear, every view, and its icon. `icon` or `sprite` at the end for one of the two

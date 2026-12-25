@@ -61,14 +61,16 @@ A person is a stack of sprites. An animation is drawn once per **family** (its a
 | `legs/<family>/idle, walk, sprint, crouch, crouch_idle` | 1, 16, 12, 16, 1 frames. Walking frames are chosen by distance: 1.6, 2.3 and 1.1 **metres of the figure** per loop, so times 1.45 in tiles |
 | `arms/<family>/<anim>` | sleeves and shoulder pads, plus the hands when no gun is held |
 | `hands/<family>/<anim>` | hands, over the gun. Same frames as the arms. Missing when no gun is held |
-| `torso/<look>/<view>`, `gear/<itemId>/<view>`, `over/<look>/<view>`, `head/<look>/<view>` | rigid parts. `over` is worn over the arms: `over/lockkeeper` (cape) and `over/player` (the painted bar, drawn for the player only, who has the look `runner`) |
+| `torso/<look>/<view>`, `gear/<itemId>/<view>`, `over/<look>/<view>`, `head/<look>/<view>` | rigid parts. `over` is worn over the arms: `over/lockkeeper` (cape), `over/rival` and `over/rival_b` (black yoke) and `over/player` (the painted bar, drawn for the player only, who has the look `runner`) |
+| `kit/<family>/<itemId>/<view>` | drawn instead of `gear/<itemId>` on that family, where it exists. Today `kit/rival`: vests, helmets and packs, from `art/characters/gear_rival.py`. **A new vest, helmet or pack that Runners can wear needs one**, or they get the player's |
 | `wpn/<itemId>`, `wpn/<itemId>_empty`, `mag/<itemId>` | gun, gun without its magazine, and the magazine or one shell. `_empty` and `mag` may be missing |
 
 Views: `up`; `lean` for the anims `breathless`, `heal` and `loot`; `back#00..08`, `front#..`, `side#..` for deaths, where stage = death frame / 2.
 
 | Look | Arms, hands | Legs | Head under a helmet |
 |---|---|---|---|
-| `runner`, `runner_b` | `runner` | `runner` | `runner_bare` |
+| `runner`: the player | `runner` | `runner` | `runner_bare` |
+| `rival`, `rival_b`: the Runners he meets | `rival` | `runner` | `rival_bare` |
 | `wader`, `wader_b`, `wader_c` | `wader` | `wader` | `wader_bare` |
 | `keeper` | `keeper` | `guard` (dark trousers and boots; legs and falls only, no arms) | `wader_bare` |
 | `lockkeeper`, drawn at 1.08 times the size of others | `keeper` | `keeper` (coat to the ground) | `wader_bare` |
@@ -126,9 +128,9 @@ Budget on a Pixel 10: 8 ms GPU, 4 ms CPU game thread, no allocation per frame in
 
 `render/ActorRenderer.kt` builds each person from layers, `Wardrobe.kt` finds the art, `Posing.kt` picks poses. Names come from `art/characters/people.py`; anything not drawn yet falls back quietly (never a magenta marker for a missing look or pose).
 
-- Look by actor: player `player`; PMC `runner`/`runner_b` by id parity; Wader `wader`/`wader_b`/`wader_c` by id mod 3; Keeper `keeper`; the Lockkeeper `lockkeeper`. Fallbacks: the look, its base (`wader_b` to `wader`), its family, `runner`.
+- Look by actor: player `player`; PMC `rival`/`rival_b` by id parity; Wader `wader`/`wader_b`/`wader_c` by id mod 3; Keeper `keeper`; the Lockkeeper `lockkeeper`. Fallbacks: the look, its base (`wader_b` to `wader`), its family, `runner`.
 - Newer art ("rigid"): `torso|head|over/<look>/up|lean`, `gear/<item id>/up|lean`, `arms|hands/<family>/<pose>`, `legs/<family>/idle|walk|sprint|crouch|crouch_idle`. Arms frames carry anchors `chest`, `head`, `grip`, `mag` as `[x, y, degrees]` in tiles from the middle of the person (a third number is a clockwise turn). Falls: `torso|head|gear/.../<back|front|side>#00..08` with `arms|legs/<family>/<fall>#00..17`; stage k goes with frame 2k. Bodies keep their gear.
-- Where the renderer follows the contract in "People" above: `lean` views only in `breathless`, `heal` and `loot` (the legs of `heal` and `loot` are `crouch_idle` unless he is walking) (a sprint stays on `up`, with the whole body leading forward); under a helmet the bare head of the family (`runner_bare`, else `wader_bare`); a long gun hangs on the back, a pistol is holstered, in poses without `grip`; `wpn/<id>_empty` is drawn from the first to the last frame of an anim that has a `mag` anchor; the Lockkeeper is drawn at 1.08 times the size and his lantern light sits at the `lamp` anchor of his torso; a death draws `over` (cape, painted bar) after the arms, fitted to the fall, and puts the pack under the body on its back, over it face down.
+- Where the renderer follows the contract in "People" above: `lean` views only in `breathless`, `heal` and `loot` (the legs of `heal` and `loot` are `crouch_idle` unless he is walking) (a sprint stays on `up`, with the whole body leading forward); under a helmet the bare head of the family (`runner_bare`, `rival_bare`, else `wader_bare`); a long gun hangs on the back, a pistol is holstered, in poses without `grip`; `wpn/<id>_empty` is drawn from the first to the last frame of an anim that has a `mag` anchor; the Lockkeeper is drawn at 1.08 times the size and his lantern light sits at the `lamp` anchor of his torso; a death draws `over` (cape, yoke, painted bar) after the arms, fitted to the fall, and puts the pack under the body on its back, over it face down.
 - Older art (`torso|arms|head/<look>/<pose>` per pose, `death/<look>_<fall>`) still renders, without separate gear.
 - Poses: ready, aim, raise, sprint, reload, reload_shell, hit, pistol_*, empty, empty_sprint, surrender, breathless, heal, loot, bell. A pose change is crossfaded over 0.11 s (legs 0.14 s); both stay animated while they blend. Sprint to ready plays `raise` first.
 - Procedural: per-gun recoil (`Recoil.punch`, bloom scaled by gun mass), sway and breath (stamina and carried weight), steps that dip harder when loaded, lean into a sprint, gun pulled back near walls, flinch pushed along the bullet and twisted toward the side it came from.

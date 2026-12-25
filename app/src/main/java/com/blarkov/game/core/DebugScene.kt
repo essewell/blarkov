@@ -168,7 +168,7 @@ object DebugSetup {
             w.addActor(a)
         }
         w.player.x = px; w.player.y = py; w.player.aim = 0f
-        // The look follows the id: PMC by parity (runner, runner_b), Waders by remainder of three, the Keeper's hands, then the Lockkeeper.
+        // The look follows the id: PMC by parity (rival, rival_b), Waders by remainder of three, the Keeper's hands, then the Lockkeeper.
         val looks = listOf(Faction.PMC to 2, Faction.PMC to 1, Faction.SCAV to 3, null, Faction.SCAV to 5, Faction.SCAV to 4, Faction.KEEPER to 7, Faction.KEEPER to 9)
         val loadout = listOf(Catalog.VEST_POLICE, Catalog.RIG_CHEST)
         looks.forEachIndexed { col, l ->

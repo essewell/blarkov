@@ -1,0 +1,12 @@
+{
+ "name": "hands/rival/pistol_raise#01",
+ "w": 78,
+ "h": 81,
+ "px": 17.0,
+ "py": 47.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}
