@@ -300,11 +300,11 @@ private fun SellTab(game: GameState, t: Trader, say: (String) -> Unit) {
                     TrayView(
                         host, "sell", TrayGrid("Stash", p.stash.w, p.stash.h, p.stash.items.map { GridItem(it.stack, it.x, it.y) }), cell,
                         onTap = { s ->
-                            when {
-                                t.sellPrice(s) <= 0 || s.grid?.isEmpty() == false -> notices.say(SellPlan.refusal(t, s))
-                                s in marked -> { fb.tag(); marked.remove(s) }
-                                SellPlan.neededByTask(p, s) && s !in confirmed -> { confirmed += s; notices.say("A task needs this. Sell anyway?") }
-                                else -> { fb.tag(); marked.add(s) }
+                            when (SellPlan.tap(p, t, s, marked, confirmed)) {
+                                SellPlan.Tap.REFUSE -> notices.say(SellPlan.refusal(t, s))
+                                SellPlan.Tap.UNMARK -> { fb.tag(); marked.remove(s); confirmed -= s }
+                                SellPlan.Tap.ASK -> { confirmed += s; notices.say(SellPlan.ASK_FIRST) }
+                                SellPlan.Tap.MARK -> { fb.tag(); marked.add(s) }
                             }
                         },
                         onHold = { s -> notices.say(if (t.sellPrice(s) > 0) "${t.name} pays ${marksText(t.sellPrice(s).toLong())}." else SellPlan.refusal(t, s), refusal = t.sellPrice(s) <= 0) },

@@ -204,6 +204,9 @@ object StashOps {
 class SellPlan private constructor(val trader: Trader, val rows: List<Row>) {
     class Row(val stack: ItemStack, val price: Int, val neededByTask: Boolean)
 
+    /** What tapping a stack on the sell tab does. */
+    enum class Tap { REFUSE, UNMARK, ASK, MARK }
+
     val total: Int get() = rows.sumOf { it.price }
     val count: Int get() = rows.size
     val needsAsking: Boolean get() = rows.any { it.neededByTask }
@@ -222,12 +225,23 @@ class SellPlan private constructor(val trader: Trader, val rows: List<Row>) {
     }
 
     companion object {
+        /** Said once before a stack a task still needs is marked or sold; pressing again goes ahead. */
+        const val ASK_FIRST = "A task needs this. Sell anyway?"
+
         /** Rows for the marked items that [trader] will take. Others are left out: the screen says why when they are tapped. */
         fun of(p: Profile, trader: Trader, marked: Collection<ItemStack>): SellPlan = SellPlan(
             trader,
             marked.filter { p.stash.contains(it) && trader.sellPrice(it) > 0 && it.grid?.isEmpty() != false }
                 .map { Row(it, trader.sellPrice(it), neededByTask(p, it, marked)) },
         )
+
+        /** [confirmed] are the stacks already asked about. */
+        fun tap(p: Profile, trader: Trader, s: ItemStack, marked: Collection<ItemStack>, confirmed: Collection<ItemStack>): Tap = when {
+            trader.sellPrice(s) <= 0 || s.grid?.isEmpty() == false -> Tap.REFUSE
+            s in marked -> Tap.UNMARK
+            s !in confirmed && neededByTask(p, s, marked) -> Tap.ASK
+            else -> Tap.MARK
+        }
 
         /** Would selling [s] on top of what is [marked] already leave an accepted task short of found-in-raid things to hand in? */
         fun neededByTask(p: Profile, s: ItemStack, marked: Collection<ItemStack> = emptyList()): Boolean {

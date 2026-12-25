@@ -52,6 +52,8 @@ object DeployInfo {
     }
 
     const val NO_WEAPON = "No weapon."
+    /** From 40 kg you walk about a fifth slower, a sprint drains twice as fast and the breath comes back at half speed; you can still run. */
+    const val OVERLOADED = "Overloaded: you slow down and tire fast."
 
     /** Things that make the raid harder, most serious first. They warn and never block. */
     fun warnings(p: Profile): List<String> {
@@ -64,7 +66,7 @@ object DeployInfo {
             if (g.magCount == 0 && e.countAmmo(spec.caliber) == 0) { out += "No rounds for the ${g.def.short}."; break }
         }
         if (e.findMed { it.stopsBleed } == null) out += "Nothing to stop bleeding."
-        if (StashOps.load(e.totalWeight()) == StashOps.Load.OVERLOADED) out += "Overloaded: you will tire at once."
+        if (StashOps.load(e.totalWeight()) == StashOps.Load.OVERLOADED) out += OVERLOADED
         return out
     }
 

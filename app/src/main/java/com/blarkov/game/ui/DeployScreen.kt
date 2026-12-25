@@ -184,7 +184,7 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
                 // No weapon is the one warning that is a key: it is what to do next, so it takes the primary and "Go in" steps back.
                 if (noGun) EnamelButton("No weapon. Open the stash", { if (!going) onStash() }, Modifier.heightIn(min = 56.dp).widthIn(min = 208.dp), glyph = "warning", primary = true)
                 else warnings.firstOrNull()?.let { w ->
-                    Plate(Modifier.widthIn(max = 150.dp).arrives(), texture = Tex.Oxide, fixings = false, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
+                    Plate(Modifier.widthIn(max = 230.dp).arrives(), texture = Tex.Oxide, fixings = false, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Glyph("warning", size = 20.dp)
                             Text(w, style = Type.Label, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -222,9 +222,9 @@ private fun TaskLine(game: GameState, t: com.blarkov.game.core.TaskDef) {
     val done = t.objectives.indices.sumOf { Tasks.progress(p, t, it) }
     val total = t.objectives.sumOf { it.target }
     val met = Tasks.isMet(p, t)
-    Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Glyph(if (met) "done" else "task", size = 22.dp, tint = Ink.Soot)
-        Text(t.title, style = Paper.Body, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(t.title, style = Paper.Body, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(if (met) "Hand in" else "$done of $total", style = Paper.Small)
     }
 }
