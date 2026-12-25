@@ -222,6 +222,7 @@ private fun ItemSlip(game: GameState, s: ItemStack, onClose: () -> Unit) {
     val notices = LocalNotices.current
     val fb = LocalFeedback.current
     var sure by remember { mutableStateOf(false) }
+    var asked by remember { mutableStateOf(false) }
     val inStash = p.stash.contains(s)
     val worn = if (inStash) StashOps.wornFor(p, s) else null
     val lines = worn?.let { StashOps.compare(s, it) }.orEmpty()
@@ -237,6 +238,8 @@ private fun ItemSlip(game: GameState, s: ItemStack, onClose: () -> Unit) {
                 Column { Text("Size", style = Paper.Small); Text("${s.def.w} by ${s.def.h}", style = Paper.Label) }
             }
             for (line in itemEffects(s)) Text(line, style = Paper.Body)
+            // The notice strip lies under the slip's scrim, so the question is asked on the slip itself.
+            if (asked) Text(SellPlan.ASK_FIRST, style = Paper.Label)
             if (lines.isNotEmpty()) {
                 Text("Against ${worn?.def?.name}", style = Paper.Label, modifier = Modifier.padding(top = 4.dp))
                 for (l in lines) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -255,6 +258,7 @@ private fun ItemSlip(game: GameState, s: ItemStack, onClose: () -> Unit) {
             }
             if (best != null) add { m ->
                 EnamelButton("Sell ${if (s.count > 1) "${s.count} " else ""}for ${Words.marks(best.second)}", {
+                    if (!asked && SellPlan.neededByTask(p, s)) { asked = true; return@EnamelButton }
                     val err = Traders.sell(p, best.first, s)
                     if (err != null) notices.say(err) else { fb.sell(); game.changed() }
                     onClose()

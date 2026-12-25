@@ -119,6 +119,7 @@ If a raid was cut short by the app closing, a paper slip under the save line say
 | Station | touch box over the station itself, 96 x 96 or more, at its `anchor` | brass tag at its foot, 28 high: "Stove 2" |
 | Marks and level | upper left, enamel, 48 high | "61,250 mk", "Level 4" with the tide line for xp |
 | Settings | upper right, 48 key | "Settings" |
+| Next step | top, between the marks and the settings key, one enamel plate, at most two lines | one line from what you hold, in this order: "Hand in "Clean linen" to Mira.", "You have no gun. Take one from the stash." (or "Gravik sells them." when you can pay), "You can build the bench now.", "Gravik's task: Put down 6 Waders, 2 of 6." (`NextStep.line`). Silent when there is nothing to say, and when Hints is off |
 | Stash | left foot, 120 x 56, steel | "Stash" |
 | Traders | next to it, 120 x 56, steel | "Traders"; a brass "1" when a task can be handed in |
 | Chart | on the wall by the door, touch box on the right wall, and a 96 x 56 key | "Chart" |
@@ -175,7 +176,7 @@ On 731 the portrait is 220 wide.
 
 - **Left, 340, cloth:** your loadout laid out, no editing: main weapon large (284 x 72), the rest in one row of 52, both to the same edge. Below, `Number`: "38,400 mk at risk", then "14.2 kg, moves freely" and what is in the lockbox: "Comes home whatever happens".
 - **Right, flex, paper:** "Tide table", the forecast. Rows 40 high, glyph, words: weather "Ebb Rain. Sounds carry less."; exits "Storm Drain: open", "Eelman's Punt: 7,000 mk", "Sluice Gate: turn the wheel first"; "The Lockkeeper is out." What the radio cannot tell is a row too: "Weather: no radio". Active tasks below, two lines at most.
-- Warnings on one Oxide strip over the primary, most serious first, one at a time: "No weapon.", "No rounds for the Harrier.", "Nothing to stop bleeding.", "Overloaded: you cannot run." They warn and never block.
+- Warnings on one Oxide strip over the primary, most serious first, one at a time: "No weapon.", "No rounds for the Harrier.", "Nothing to stop bleeding.", "Overloaded: you slow down and tire fast." They warn and never block.
 - Stove: "Eat first, +25 stamina" 160 x 48, if there is something to cook.
 - Foot: "Back to the stash" 160 x 56; primary "Go in" 208 x 56.
 

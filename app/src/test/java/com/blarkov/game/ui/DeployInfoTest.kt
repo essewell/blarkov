@@ -43,3 +43,21 @@ class DeployInfoTest {
         assertTrue(DeployInfo.lockboxLine(p).endsWith("Comes home whatever happens."))
     }
 }
+
+class OverloadTest {
+    @Test fun theWarningMatchesWhatCoreDoesAtTheOverloadedWeight() {
+        val kg = com.blarkov.game.core.Tuning.STAMINA_HEAVY_KG
+        // Slower on foot, a sprint that drains faster, and breath that returns slower; sprinting itself is still allowed.
+        assertTrue(1f - (kg - com.blarkov.game.core.Tuning.LOAD_FREE_KG) * com.blarkov.game.core.Tuning.LOAD_SLOWDOWN_PER_KG < 0.8f)
+        assertTrue(com.blarkov.game.core.Stamina.drainPerSec(kg) >= 2 * com.blarkov.game.core.Stamina.drainPerSec(0f))
+        assertTrue(com.blarkov.game.core.Stamina.regenPerSec(kg) < com.blarkov.game.core.Stamina.regenPerSec(0f))
+    }
+
+    @Test fun carryingFortyKilosWarnsInThoseWords() {
+        val p = Profile.fresh()
+        p.loadout.slots[Slot.BACKPACK] = ItemStack(Catalog.BAG_RAID)
+        repeat(7) { assertTrue(p.loadout.slots[Slot.BACKPACK]!!.grid!!.add(ItemStack(Catalog.FUEL)) == 0) }
+        assertTrue(p.loadout.totalWeight() >= com.blarkov.game.core.Tuning.STAMINA_HEAVY_KG)
+        assertTrue(DeployInfo.warnings(p).contains(DeployInfo.OVERLOADED))
+    }
+}
