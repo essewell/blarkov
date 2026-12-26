@@ -195,8 +195,9 @@ fun PaperSheet(onDismiss: () -> Unit, width: Dp = 280.dp, modifier: Modifier = M
 /** The body of a slip: only the facts scroll; the keys stay in a foot, two to a row, so no action ever slides out of reach. */
 @Composable
 fun SlipBody(facts: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit, keys: List<@Composable (Modifier) -> Unit>) {
+    val scroll = androidx.compose.foundation.rememberScrollState()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f, fill = false).verticalScroll(androidx.compose.foundation.rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp), content = facts)
+        Column(Modifier.weight(1f, fill = false).edgeFade(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(6.dp), content = facts)
         for (row in keys.chunked(2)) Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (k in row) k(if (row.size == 1) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxHeight())
         }

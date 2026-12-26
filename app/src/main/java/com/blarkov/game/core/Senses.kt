@@ -14,6 +14,8 @@ internal class Senses(private val profile: BrainProfile) {
     var sees = false
     /** A bullet would reach the target now (sight alone passes crates, bullets do not). */
     var clearShot = false
+    /** The shot is held because a friend stands on the line to the target (walls alone do not set this). */
+    var friendInLine = false
     var lastX = 0f
     var lastY = 0f
     var lastVx = 0f
@@ -48,7 +50,9 @@ internal class Senses(private val profile: BrainProfile) {
             if (d < bestD) { bestD = d; best = o }
         }
         sees = best != null
-        clearShot = best != null && w.map.raycast(me.x, me.y, best.x, best.y, w.bulletBlock) == null
+        val wallsClear = best != null && w.map.raycast(me.x, me.y, best.x, best.y, w.bulletBlock) == null
+        friendInLine = best != null && wallsClear && friendOnLine(w, me, best)
+        clearShot = wallsClear && !friendInLine
         if (best == null) return
         val gap = w.time - lastSeen
         if (best !== target || !fighting) spotted = true
@@ -59,6 +63,24 @@ internal class Senses(private val profile: BrainProfile) {
         } else { lastVx = 0f; lastVy = 0f }
         target = best
         lastX = best.x; lastY = best.y; lastSeen = w.time
+    }
+
+    /** Bullets hit anyone but the shooter, so a man of his own side nearer than the target and on the line is in the way. */
+    fun friendOnLine(w: World, me: Actor, t: Actor): Boolean = friendOnLine(w, me, t, t.x, t.y)
+
+    /** The same for a bullet sent at a spot where the target was last seen ([t] is null then). */
+    fun friendOnLine(w: World, me: Actor, t: Actor?, tx: Float, ty: Float): Boolean {
+        val dx = tx - me.x; val dy = ty - me.y
+        val len2 = dx * dx + dy * dy
+        if (len2 < 1e-6f) return false
+        for (o in w.actors) {
+            if (o === me || o === t || !o.alive || me.hostileTo(o)) continue
+            val u = ((o.x - me.x) * dx + (o.y - me.y) * dy) / len2
+            if (u <= 0f || u >= 1f) continue
+            val off = dist(o.x, o.y, me.x + dx * u, me.y + dy * u)
+            if (off < o.radius + FRIEND_LINE_MARGIN) return true
+        }
+        return false
     }
 
     fun listen(w: World, me: Actor, fighting: Boolean) {
@@ -98,6 +120,8 @@ internal class Senses(private val profile: BrainProfile) {
     private companion object {
         /** Out of sight for longer than a hide-and-peek cycle takes: seeing him again counts as seeing him for the first time. */
         const val RESIGHT_SEC = 6f
+        /** Extra width around a friend, tiles, for aim error. */
+        const val FRIEND_LINE_MARGIN = 0.15f
     }
 
     fun clearHeard() { heard = null; shotNear = false }

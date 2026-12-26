@@ -90,7 +90,11 @@ fun RaidScreen(session: RaidSession, game: GameState, onBroken: () -> Unit = {})
 
     // The pause plate stands the raid still. Whatever happens to this screen, the raid is let go again.
     val context = androidx.compose.ui.platform.LocalContext.current
+    val debuggable = remember { context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 }
+    // Debug builds say what the raid is doing, so a drill on the test phone can check it from logcat (tag BlarkovRaid).
+    fun note(what: String) { if (debuggable) android.util.Log.i("BlarkovRaid", what) }
     LaunchedEffect(over) {
+        note("over=$over")
         session.paused = over == Over.PAUSE || over == Over.SETTINGS
         session.covered = over == Over.CHART
         // However the player comes back to the raid (the key, Back, the start of it), the sound comes back with them.
@@ -105,10 +109,10 @@ fun RaidScreen(session: RaidSession, game: GameState, onBroken: () -> Unit = {})
         onDispose { engine.onInterrupt = null }
     }
     // Coming back to the app finds the raid standing still, not a fight already going on.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { if (HudRules.live(session.hud.value)) { over = Over.PAUSE; session.paused = true } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { note("stopped"); if (HudRules.live(session.hud.value)) { over = Over.PAUSE; session.paused = true } }
     // The same when something else takes the window while the raid stays visible: the notification shade, a system dialog, the other half of a split screen.
     val focused = LocalWindowInfo.current.isWindowFocused
-    LaunchedEffect(focused) { if (!focused && over != Over.SETTINGS && HudRules.live(session.hud.value)) over = Over.PAUSE }
+    LaunchedEffect(focused) { note("focused=$focused"); if (!focused && over != Over.SETTINGS && HudRules.live(session.hud.value)) over = Over.PAUSE }
     // Keys sink to 75% after four quiet seconds, never under fire; any touch brings them back in one frame.
     val latest by rememberUpdatedState(hud)
     LaunchedEffect(Unit) {

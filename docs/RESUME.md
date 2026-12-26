@@ -17,13 +17,14 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | render | `render` | finished, reviewed and landed | the frame rate on a real phone; low health look, death pool and lamp shadows of people not seen on screen yet |
 | ui | `ui` | finished, reviewed twice and landed (36 findings) | see "loose ends" |
 | loose ends | `core`, `audio`, `ui`, `render` | finished and landed: raids, screens, sound events (366 of 377 staged events sound, 11 are silent by design), README, credits, release build | the 17 pictures of `tools/capture.sh` were never all taken |
-| between raids | `ui` | first round played by hand, seven faults fixed and landed (99f057ef) | second round started 13:10 on 25 December: sell warnings, what a new player does next, the states not played yet |
+| between raids | `ui` | second round played by hand on the phone and fixed: sell warnings at both places, a next-step line at the cottage (Hints setting hides it), overload wording from core, large-text fits | not played: the raid HUD at 1.15 and left-handed (raid screens are not `ui`) |
 | whole review | `render` | finished and landed (012e95f2): 35 findings, nearly all true and fixed | Android parts not yet tried on a phone, see the next row |
-| interruptions and loot | `core` | started 11:57 on 25 December | sound loss, shade, chart, screen off, second raid, release build on the test phone; loot value back into its band |
+| interruptions and loot | `core` | finished 25 December: tried on the test phone (see "Android parts tried"), one real fault fixed (the second raid ran out of memory), loot value brought down (docs/BALANCE.md) | split screen (the phone would not do it) and a whole raid by hand with the release build |
 | in motion | `people` | two reviews, all fixes landed (25 December, 11:00) | see "runner look" |
-| runner look | `people` | Runners have their own art and people show that they noticed you, landed (c025ecc8) | judged in motion (10 findings: friendly fire, flankers walking into the player, rain glitter, flash off the gun); being fixed |
-| place | `building` | first review's fixes landed (5a0dd1e0) | second review running, then its fixes. Left out of the first: road and rails beyond the map edge, door notches in roofs, lighter container lids |
-| then | main checkout | | merge, play on the emulator, judge, fix, repeat; README, credits, PR text |
+| runner look | `people` | finished and landed (3132883f): Runner art, people show that they noticed you, all ten findings of the motion review | six of the ten fixes are checked by tests only; look at them in the joined build, see "For integration" |
+| place | `building` | first review's fixes landed (5a0dd1e0), second review done | its fixes are in progress. Left out of the first: road and rails beyond the map edge, door notches in roofs, lighter container lids |
+| joined build | `people` | started 16:20 on 25 December, run wf_9ce446eb-709 | played as a new player would, judged, fixed, judged again |
+| then | main checkout | | another round if the second verdict asks for one; the 17 pictures of `tools/capture.sh`, README pictures, credits, PR text |
 
 ## For integration
 
@@ -31,18 +32,30 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 - The test phone twice said "isn't responding" on older builds under heavy load. Watch for it.
 - PR 3 lists the choices made. Add new ones there.
 - Handed on by the whole review, open until done:
-  - ui (in the second menu round): `TraderScreen.kt` "sell" warning, `SellPlan.neededByTask(p, s)` needs `marked` as third argument; the stash slip's Sell key needs the same warning and a second press.
-  - map: `WorldRenderer.castSight` should stop its rays at `RaidScene.sightRange(mood) + SIGHT_FADE + 1`; in `COMPOSE_F` skip the water, cloud and sun taps when they do nothing; `MapField.blur` should reuse its arrays.
+  - map: `WorldRenderer.castSight` should stop its rays at `RaidScene.sightRange(mood) + SIGHT_FADE + 1`; in `COMPOSE_F` skip the water, cloud and sun taps when they do nothing.
   - later, on the Pixel: the sprite pictures take about 220 MB of graphics memory; packing them as ASTC would make that about 55. Pace frames with Choreographer if a trace shows it is needed. The raid asks for 60 Hz; 120 is not offered.
 - Music levels come from `play_db` in cues.json; `gainDb` only records what the build did (docs/SOUND.md).
 - Sounds took 2 to 3 minutes to load on the busy test phone. Listen to the first seconds of a raid on the Pixel.
-- Survival was measured before the second combat round (50 / 57 / 75%, first raid 70%); measure again when the runner look is in.
+- Survival with the runner look in, 100 raids a kit: 52 / 55 / 66% (was 48 / 60 / 75% over 300). The best kit may have become harder, because enemies hardly shoot each other any more (3% of hits, was 15%). Measure again with `-Pblarkov.balance.raids=300` once the loot values have landed, before tuning.
+- Not yet seen in the running game, tests only: enemies holding fire behind a friend, flankers stopping near the player, a man in a doorway opening the roof, the beat of automatic fire, the new blood, two men no longer overlapping. The lineup scene hides Waders and Keepers behind the wrecked tram (`LINEUP_X/Y` in `DebugScene.kt`).
+- `CoursesTest.anAutomaticRaidIsAWholeRaid` accepts a run through as well as a survived raid, since the autopilot now leaves by the checkpoint in that seed.
 - Real raids: 13 courses (`bash tools/play.sh all`, see ARCHITECTURE "Whole raids") play from start to end on the test phone and in `CoursesTest`. They are played by the autopilot at 10 times speed; nobody has played a whole raid by hand on a real phone.
 - If the raid thread meets 30 broken frames in a row, the raid ends, the kit comes back and the title says so (`MainActivity.raidBroke`).
 - From the whole review: a killed Wader who had given up costs Mira's hand-ins and order until the next raid is over; exits that open by chance read "not known" in a raid until level 2 of the radio or until the player is near them; losing window focus (notification shade, split screen) pauses the raid.
 - After a merge to main, CI publishes the release build (it used to publish the debuggable one). Both are signed with the key in this repository; a store release needs a secret key.
-- Opening the chart in a raid: a stall of about 14 s was seen once and not reproduced. The chart no longer rolls a new forecast; its 2200x1600 picture is still uploaded in one go. Trace it on the Pixel.
-- Screens not checked: HUD scale 1.15, left-handed layout, text size 1.3 beyond the main keys.
+- Opening the chart in a raid: a stall of about 14 s was seen once and not reproduced. The chart no longer rolls a new forecast; its 2200x1600 picture is still uploaded in one go. Trace it on the Pixel. On the test phone (debug build) the chart was on screen 0.6 s after the tap, three times in a row, with no stall; the raid went on under it and drawing stopped.
+- Screens not checked: the raid HUD at size Large, left-handed and with text size 1.3 (part of the joined build). The menus hold at text size 1.3.
+
+## Android parts tried on the test phone (25 December, debug build `com.blarkov.game.core` on a real save, logcat and pictures)
+
+- Pause and Go on five times: the raid stops drawing and stepping time while paused, and goes on at once, no second pause. With the debug broadcasts (no real second app was played): the sound taken for a moment (a call): pause, and "Go on" brings the sound back. Taking it for good: pause, and after "Go on" the game takes the focus again within about ten seconds. Headphones out: silent, pause, back. Debug broadcasts for these must be sent with `-p <package>`: they also reach every other lane's debug build.
+- Notification shade, Home and back, screen off and on, recent apps, dark mode, text size 1.3: each pauses the raid, none crashes, the raid is drawn again afterwards. Chart: opens and closes three times, the raid goes on under it, drawing stops (drawn=0) and comes back.
+- Screen stays on in a live raid with a 15 s timeout (45 s watched, no touches) and goes off after 15 s when paused. The phone has "stay on while plugged in" set, which hides this: turn it off for the test and put it back.
+- Leaving right after "Go in" while the raid loads: the raid is there when you come back. The phone closing the game in the background: the title says so and the kit is back. `am send-trim-memory` in front (moderate, low, critical) changes nothing; in the background with COMPLETE the pictures are built again on return (about 10 s on this phone).
+- Whole raids by the autopilot: the end music (`music.extract`) is played when the raid is won and `music.hideout` starts only when the player leaves the result. Three raids in a row: threads 42 to 46, Java heap steady at about 160 MB (the sound bank takes up to 96 MB), no growth after the first.
+- Fault found: a raid after a raid ran out of memory in `MapField.blur` (a debug build has a 192 MB Java heap; the sound bank keeps up to 96 MB, building the map needs about 100 MB more) and the app closed. Now `android:largeHeap` is set and an out of memory error while the raid is built ends the raid like any broken raid (kit back, title says so). `MapField.blur` now works in place, so about half as many of the 9 MB arrays are alive at once; the picture is the same byte for byte. The new peak was not measured on the phone.
+- Keys: "Take 7,000 mk for the Punt" shows only when the bag cannot pay, and after it the money counts as at risk; paying at the Punt takes the 7,000 and lets the boat leave (course `exit_boat`). "Load" on rounds in the bag fills the magazine from them (12 to 30 rounds), or moves them to the pockets when the magazine is full.
+- Release build (R8, `.corer` suffix): first raid played with taps, pause, leave: the result "Left behind" shows, no R8 errors in logcat. Not done: a whole raid to the exit by hand, and split screen.
 
 ## Closed from the last pause
 

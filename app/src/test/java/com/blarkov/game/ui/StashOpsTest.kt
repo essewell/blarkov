@@ -147,3 +147,25 @@ class StashOpsTest {
         for (s in wanted) assertTrue(SellPlan.of(p, Traders.BROKER, listOf(s)).rows.all { it.neededByTask })
     }
 }
+
+class SellTapTest {
+    private fun fir(d: com.blarkov.game.core.ItemDef, n: Int = 1) = ItemStack(d, n).also { it.foundInRaid = true }
+
+    @Test fun theSecondStackOfWhatATaskNeedsAsksEvenThoughTheFirstWasSpare() {
+        val p = Profile()
+        com.blarkov.game.core.Tasks.accept(p, "t_bandage")   // three found bandages
+        val have = List(4) { fir(Catalog.BANDAGE) }.onEach { p.stash.add(it) }
+        val marked = ArrayList<ItemStack>()
+        val asked = HashSet<ItemStack>()
+        assertEquals(SellPlan.Tap.MARK, SellPlan.tap(p, Traders.MIRA, have[0], marked, asked)); marked += have[0]
+        assertEquals("the second one is the one the task needs", SellPlan.Tap.ASK, SellPlan.tap(p, Traders.MIRA, have[1], marked, asked)); asked += have[1]
+        assertEquals("after asking, the same tap marks", SellPlan.Tap.MARK, SellPlan.tap(p, Traders.MIRA, have[1], marked, asked))
+        assertEquals(SellPlan.Tap.UNMARK, SellPlan.tap(p, Traders.MIRA, have[0], marked, asked))
+    }
+
+    @Test fun whatTheTraderWillNotTakeIsRefusedBeforeAnythingElse() {
+        val p = Profile()
+        val gun = ItemStack(Catalog.P9).also { p.stash.add(it) }
+        assertEquals(SellPlan.Tap.REFUSE, SellPlan.tap(p, Traders.MIRA, gun, emptyList(), emptyList()))
+    }
+}

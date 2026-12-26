@@ -68,6 +68,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
     private var wait = 0f
     private var perceive = 0f
     private var strafeDir = 1f
+    private var friendFlipAt = 0f
     private var strafeTimer = 0f
     private var burstLeft = 0
     private var burstPause = 0f
@@ -307,7 +308,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
             val want = atan2(s.lastY - me.y, s.lastX - me.x)
             turnToward(me, want, profile.turnRate * dt)
             if (wep.magCount == 0) reload(w, me)
-            else if (World.angleDiff(me.aim, want) < 0.25f) shoot(w, me, wep, dt)
+            else if (World.angleDiff(me.aim, want) < 0.25f && !s.friendOnLine(w, me, null, s.lastX, s.lastY)) shoot(w, me, wep, dt)
         }
     }
 
@@ -315,7 +316,9 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         if (s.sees) {
             if (fleeing) { runAway(w, me, t, d, dt); return }
             // He sees the target over something no bullet passes: after a while he comes round it instead of shuffling behind it.
-            blockedFor = if (s.clearShot) 0f else blockedFor + dt
+            // A friend in the line is not something to walk at: he steps aside instead.
+            blockedFor = if (s.clearShot || s.friendInLine) 0f else blockedFor + dt
+            if (s.friendInLine && w.time >= friendFlipAt) { strafeDir = -strafeDir; strafeTimer = FRIEND_FLIP_HOLD_SEC; friendFlipAt = w.time + FRIEND_FLIP_HOLD_SEC }
             if (blockedFor > BLOCKED_SHOT_SEC) { me.crouch = false; if (!moveTo(w, me, t.x, t.y, profile.run, dt)) return }
             // Hold the preferred range and strafe.
             strafeTimer -= dt
@@ -326,7 +329,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
             fun open(dx: Float, dy: Float) = w.map.circleFree(me.x + dx * STRAFE_LOOK_TILES, me.y + dy * STRAFE_LOOK_TILES, me.radius)
             if (!open(-ay * strafeDir, ax * strafeDir)) strafeDir = if (open(ay * strafeDir, -ax * strafeDir)) -strafeDir else 0f
             var mx = -ay * strafeDir * 0.6f; var my = ax * strafeDir * 0.6f
-            if (d > range + 3f) { mx += ax * 0.7f; my += ay * 0.7f } else if (d < range * 0.5f && open(-ax, -ay)) { mx -= ax * 0.6f; my -= ay * 0.6f }
+            if (d > range + 3f) { mx += ax * 0.7f; my += ay * 0.7f } else if (d < maxOf(range * 0.5f, TOO_CLOSE_TILES) && open(-ax, -ay)) { mx -= ax * 0.6f; my -= ay * 0.6f }
             val k = if (me.reloading || me.healing) 0.6f else profile.run / RUN_BASE
             me.moveX = mx * k; me.moveY = my * k
             path = emptyList()
@@ -422,7 +425,9 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
     private fun flank(w: World, me: Actor, dt: Float) {
         me.crouch = false
         val done = moveTo(w, me, flankX, flankY, profile.run, dt)
-        if (done || w.time > flankUntil || role != Squad.Role.FLANKER) { stance = Stance.OPEN; flankCooldown = w.time + FLANK_COOLDOWN_SEC; path = emptyList() }
+        // Close and in sight he has arrived: going on only walks him into the target.
+        val onTop = s.sees && s.target?.let { dist(me.x, me.y, it.x, it.y) < FLANK_ENDS_NEAR_TILES } == true
+        if (done || onTop || w.time > flankUntil || role != Squad.Role.FLANKER) { stance = Stance.OPEN; flankCooldown = w.time + FLANK_COOLDOWN_SEC; path = emptyList() }
     }
 
     // ── being hurt ────────────────────────────────────────────────────────
@@ -630,6 +635,9 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         /** From here he walks straight onto the cover tile; from farther a straight line can end at a wall corner. */
         const val NEAR_TILE_TILES = 0.7f
         const val BLOCKED_SHOT_SEC = 3f
+        const val FRIEND_FLIP_HOLD_SEC = 1.2f
+        const val TOO_CLOSE_TILES = 1.6f
+        const val FLANK_ENDS_NEAR_TILES = 2.5f
         const val STRAFE_LOOK_TILES = 0.4f
         const val ARRIVED_TILES = 0.15f
         const val SLOW_WITHIN_TILES = 0.6f

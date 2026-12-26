@@ -105,6 +105,10 @@ object Tuning {
     /** Seconds before a surrendered Wader is out of the raid. */
     const val GIVE_UP_LEAVE_SEC = 25f
     const val FLANK_MAX_SEC = 12f
+    /** Closest two bots of one side stand to each other, tiles; the drawn figure is wider than the body circle. */
+    const val FRIEND_APART_TILES = 1.05f
+    /** Share of the usual push applied between that distance and touching. */
+    const val FRIEND_APART_PUSH = 0.25f
     const val SQUAD_TILES = 25f
 
     // How much there is to find (see docs/BALANCE.md).
@@ -112,9 +116,9 @@ object Tuning {
     const val LOOT_BOX_SHARE = 0.5f
     /** Things priced at or above this turn up this much less often in the ordinary tables. */
     const val LOOT_DEAR_PRICE = 12_000
-    const val LOOT_DEAR_WEIGHT = 0.03f
+    const val LOOT_DEAR_WEIGHT = 0.02f
     /** The dear things the stations are built from keep more of their weight, or the third levels could never be built. */
-    val LOOT_STATION_WEIGHT = mapOf(Catalog.FUEL to 0.6f, Catalog.BATTERY to 0.9f, Catalog.CHAIN to 0.6f, Catalog.BOARD to 0.2f, Catalog.CRYPTO to 0.1f, Catalog.GPU to 0.4f)
+    val LOOT_STATION_WEIGHT = mapOf(Catalog.FUEL to 0.6f, Catalog.BATTERY to 0.9f, Catalog.CHAIN to 0.3f, Catalog.BOARD to 0.2f, Catalog.CRYPTO to 0.1f, Catalog.GPU to 0.4f)
     const val LOOT_MONEY_SCALE = 0.15f
 
     /** Shots by the same bot at the player closer together than this are one engagement (the balance report counts warnings per engagement). */

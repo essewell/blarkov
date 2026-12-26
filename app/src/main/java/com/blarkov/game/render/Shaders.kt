@@ -152,8 +152,18 @@ void main() {
   }
   if (uRain > 0.0 && open > 0.1) {
     float take = uRain * open;
-    // Asphalt and gravel bake to gloss 0.27 to 0.61: only what is wetter than that is a puddle.
-    float pool = smoothstep(0.66, 0.84, gloss);
+    // Polished stone glints at pixel size and a puddle is wide: judge the gloss over a ring a quarter tile across, so only real puddles pool.
+    float basin = gloss;
+    if (!roof && !fill) {
+      basin = gloss;
+      for (int k = 0; k < 8; k++) {
+        float ka = float(k) * 0.7853982;
+        basin += texture(uSurface, uv + vec2(cos(ka), sin(ka)) * 0.03).b;
+      }
+      basin /= 9.0;
+    }
+    float pool = smoothstep(0.35, 0.62, basin);
+    gloss = mix(gloss, basin, 0.7 * take);
     albedo *= 1.0 - 0.40 * take * (1.0 - pool);
     // Bare ground only gets damp: the shine goes to the puddles.
     gloss = max(gloss, min(mix(0.80, 0.96, pool), gloss + take * (0.04 + 0.45 * pool)));
@@ -242,13 +252,14 @@ void main() {
     color *= 0.55 + 0.6 * drops.a;
   } else if (kind == 1) {
     float grow = vA2.y;
-    // The ragged edge reaches 1.5 times the radius, so the radius is scaled to leave it inside the quad and not cut straight.
-    float edge = r * 1.5 / max(grow, 0.05) + (broad.a - 0.5) * 0.9 + (fine.a - 0.5) * 0.35;
+    // The ragged edge reaches 1.7 times the radius, so the radius is scaled to leave it inside the quad and not cut straight.
+    float edge = r * 1.7 / max(grow, 0.05) + (broad.a - 0.5) * 0.9 + (fine.a - 0.5) * 0.35;
     cover = smoothstep(0.98, 0.90, edge);
     float rim = smoothstep(0.72, 0.95, edge);
     n = vP2 / max(r, 0.01) * rim * 0.12;
-    gloss = 0.3;
-    color *= mix(0.9, 1.0, rim);
+    // Wet: a darker body under a bright rim that catches the sky, so it reads as a liquid and not as paint.
+    gloss = 0.7;
+    color *= mix(0.55, 1.0, rim);
   } else if (kind == 2) {
     float e = r + (fine.a - 0.5) * 0.9;
     float hole = smoothstep(0.34, 0.20, e);
@@ -489,6 +500,7 @@ uniform highp vec2 uWindDir;
 uniform highp vec3 uDyn;   // how much of the targets is in use, and the last coordinate inside it on each axis
 
 const float LIFT = 0.24; // a sprite with lift 0.33 is 8% brighter
+const float NIGHT_LIFT = 0.10; // and in the dark it also gets this much light of its own, times its albedo
 
 vec3 film(vec3 x) {
   x = max(x, 0.0);
@@ -557,6 +569,9 @@ void main() {
   lit += lamp * lndl * reach;
   lit *= 1.0 - 0.35 * mask.b * (1.0 - smoothstep(0.3, 0.9, height));
   spec += uSky * 0.07 * pow(1.0 - n.z, 2.0) * step(0.001, misc.b) * open;   // sky rim: people stay readable against the ground
+  // In the dark a lift that multiplies nothing does nothing: whom you can see (and the dead you have found) is also lit a little from within.
+  float dark = 1.0 - smoothstep(0.05, 0.20, dot(uSky, vec3(0.30, 0.55, 0.15)));
+  lit += vec3(NIGHT_LIFT * dark * misc.b / 0.33);
   vec3 lh = normalize(to + vec3(0.0, 0.0, 1.0));
   // Where light is faint its direction is a guess (straight down), and a flat wet thing would catch all of it: no glint then.
   spec += lamp * pow(max(dot(n, lh), 0.0), power) * lampGain * lndl * reach * smoothstep(0.03, 0.12, dd.w);
@@ -575,7 +590,6 @@ void main() {
 
   c = film(c) * (1.0 + LIFT * misc.b);
   // A floor, so a person is never pure black in the dark, and a thin cool rim that outlines him against the ground there.
-  float dark = 1.0 - smoothstep(0.05, 0.20, dot(uSky, vec3(0.30, 0.55, 0.15)));
   c += (0.015 + 0.035 * dark) * misc.b / 0.33;
   c += dark * vec3(0.50, 0.68, 1.0) * 0.05 * pow(1.0 - n.z, 1.5) * step(0.001, misc.b);
 

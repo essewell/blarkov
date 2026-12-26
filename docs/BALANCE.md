@@ -79,3 +79,30 @@ The first bark arrives well before the first hit: the player is always told. The
 ## After the review fixes
 
 Rerun after the bot fixes (bots leave combat when they lose the player, noises reach bots, flankers go by what they last saw), 300 raids per kit: starter 47%, middle 61%, best 71%, first raid 73% (100 raids). All kits are inside their targets. The first raid is 10 points lower than before (83%): bots now re-react when the player returns after a long gap, so a first raid is somewhat less forgiving.
+
+## Loot value after the station materials (25 December)
+
+Making fuel, batteries, chains, boards, cards and recorders turn up (see "Station materials" above) put the starter kit's loot out at 124k mk, over the 40-90k band. This takes some of it back. 400 raids per kit, seeds from 1000, same machine, before = `dc7d10b9`:
+
+| | before | after | target |
+|---|---|---|---|
+| starter survival (got out) | 50% (46%) | 46% (43%) | 40-55% |
+| middle survival | 61% | 59% | 50-65% |
+| best survival | 75% | 76% | 60-75% |
+| starter loot out, survived raid, mean | 120.8k mk (108.0k without the Tide book) | 107.2k mk (96.9k without) | 40-90k |
+| starter loot out, median | 87.7k mk | 76.0k mk | |
+| middle / best loot out, mean | 180.0k / 197.0k mk | 162.8k / 179.8k mk | |
+| level 3 builds (600k mk), starter / middle / best | 19.7 / 10.2 / 7.5 raids | 24.0 / 11.6 / 8.1 raids | |
+| every build (900k mk), starter / middle / best | 29.5 / 15.3 / 11.2 raids | 35.9 / 17.4 / 12.2 raids | 25-35 for the last levels |
+| first raid survival (133 raids), loot mean | 69%, 78.1k mk | 65%, 78.7k mk | forgiving |
+| stuck raids | 0 | 0 | 0 |
+
+What changed:
+
+- **Why wires and eel skins did not help.** Cutting a cheap item from a table only hands its share to the dearer ones: wires out of the crates and PCs made boards, a 34k mk item, ten per cent of the loot. A first try that thinned wires, eel skins, lamps and ledgers moved the mean from 120.8k to 121.7k. Only the wires in crates and duffles, eel skins, lamps, the ledger and lamp extras stayed thinner (they were far over what a hideout or a task needs); wires in toolboxes and PCs are back where they were.
+- `Tuning.LOOT_DEAR_WEIGHT` 0.03 to 0.02: the dear things that no station or task needs (watch, intel, sextant, bell, guns and the Barometer from ordinary boxes) are a third rarer. The Barometer in the Cold Store (the task) is untouched: one lies in 10-12 raids of the starter and middle kits.
+- `Tuning.LOOT_STATION_WEIGHT` chain 0.6 to 0.3: a chain was in one raid in two; one is all a strongbox needs. Fuel, batteries, boards and cards stay at the weights that keep the guard test (`ReviewFixesTest.everyStationMaterialTurnsUpInAReasonableNumberOfRaids`) passing, which is the floor: at those rates station materials alone are about 35-40k mk of every survived raid, so the band can only be reached from the rest.
+- Runners (`Spawner.spawnPmc`): combat helmet and carrier vest 30% less common, heavy vest, heavy helmet and raid pack half as common. Bodies were 70k of the 106k picked up in a starter raid, and the heavy pieces are 85-140k mk each. The Runners are a little softer to shoot, not measurably: survival moved 4 points down for the starter kit, which is the noise of 400 raids, not a change.
+- Task supply, starter kit, raids per hand-in: Ledger x2 5.4 (was 3.7), Eel skins x2 1.6 (1.1), Barometer 12.5 (13.3), 6 Waders 3.2 (3.3), 3 Runners 5.7 (5.4), 6 boxes in the Chandlery 6.4 (6.8).
+
+Left over the band: the starter mean is 97k without the Tide book, 107k with it, the median 76k is inside. The three things that keep the mean up are the chart recorder, the relay board and the Barometer, which the guard test and the task need. I stopped here rather than thin the boxes further, because every cut from now on empties the places where the hideout materials lie. The hideout pace went from 29.5 to 35.9 raids for every build, back near the 38 the doc held before the materials were made common. Do not tune on less than 400 raids: the starter mean moves by 7k between runs of the same code.

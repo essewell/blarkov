@@ -488,8 +488,14 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         for (d in scene.doors) if (inView(d.hingeX, d.hingeY, 1.5f)) sprites.draw(if (d.door.locked) doorLocked else if (d.door.lockId != null) doorSteel else doorWood, d.hingeX, d.hingeY, cos(d.angle), sin(d.angle))
         for (i in 0 until world.actors.size) {
             val v = scene.actors.of(world.actors[i])
-            if (!v.actor.alive && inView(v.x, v.y, 2f) && (v.seen > 0f || v.foundDead)) { sprites.opacity = if (v.foundDead) 1f else v.seen; people.drawBody(v, sprites) }
+            if (!v.actor.alive && inView(v.x, v.y, 2f) && (v.seen > 0f || v.foundDead)) {
+                sprites.opacity = if (v.foundDead) 1f else v.seen
+                // At night a body already found is not a black shape.
+                sprites.lift = if (v.foundDead && world.mood.weather == Weather.NIGHT) BODY_LIFT_NIGHT else 0f
+                people.drawBody(v, sprites)
+            }
         }
+        sprites.lift = 0f
         sprites.opacity = 1f
         sprites.flush()
         solids()
@@ -1040,10 +1046,45 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         for (i in 0 until world.actors.size) {
             val v = scene.actors.of(world.actors[i])
             if (v.mark <= 0f || !inView(v.x, v.y, 1f)) continue
+            val d = hypotF(p.x - v.x, p.y - v.y)
+            // Close to him his body says it: a bar there lies on the shoulder it is meant to point at.
+            val fade = ((d - NOTICE_FADE_FROM) / NOTICE_FADE_LEN).coerceIn(0f, 1f)
+            if (fade <= 0f) continue
+            noticeSpot(world, v, p, d)
+            val bx = noticeX; val by = noticeY
+            // Two men close together: only the nearer one's bar is drawn, or it reads as a stick between them.
+            var shadowed = false
+            for (j in 0 until world.actors.size) {
+                if (j == i) continue
+                val o = scene.actors.of(world.actors[j])
+                if (o.mark <= 0f || !inView(o.x, o.y, 1f)) continue
+                val od = hypotF(p.x - o.x, p.y - o.y)
+                if (od >= d) continue
+                noticeSpot(world, o, p, od)
+                if (hypotF(noticeX - bx, noticeY - by) < NOTICE_APART) { shadowed = true; break }
+            }
+            if (shadowed) continue
             val a = atan2(p.y - v.y, p.x - v.x)
-            val at = min(NOTICE_AT, hypotF(p.x - v.x, p.y - v.y) * 0.5f)
-            over(v.x + cos(a) * at, v.y + sin(a) * at, a + PI_F / 2f, 0.26f, 0.04f, BAR, 0f, CHALK_R, CHALK_G, CHALK_B, 0.65f * v.mark)
+            over(bx, by, a + PI_F / 2f, 0.26f, 0.04f, BAR, 0f, CHALK_R, CHALK_G, CHALK_B, 0.65f * v.mark * fade)
         }
+    }
+
+    private var noticeX = 0f
+    private var noticeY = 0f
+
+    /** Where [v]'s bar stands: in front of him toward the player, pulled in when another man is on that spot, so it is not on his gun. */
+    private fun noticeSpot(world: World, v: ActorView, p: ActorView, d: Float) {
+        val a = atan2(p.y - v.y, p.x - v.x)
+        var reach = NOTICE_AT
+        for (k in 0 until world.actors.size) {
+            val o = world.actors[k]
+            if (o === v.actor || o.isPlayer || !o.alive) continue
+            val ov = scene.actors.of(o)
+            if (ov.seen <= 0.5f) continue
+            if (hypotF(ov.x - (v.x + cos(a) * reach), ov.y - (v.y + sin(a) * reach)) < NOTICE_CROWD) { reach = NOTICE_CROWDED_AT; break }
+        }
+        val at = min(reach, d * 0.5f)
+        noticeX = v.x + cos(a) * at; noticeY = v.y + sin(a) * at
     }
 
     /** Something heard that cannot be seen: a pulse at the edge of the screen on the side it came from, in the colour of what it was. */
@@ -1121,6 +1162,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val LAMP_HEIGHT = 1.9f
         const val TORCH_COS = 0.90f
         const val HOSTILE_LIFT = 0.33f
+        const val BODY_LIFT_NIGHT = 0.15f
         const val CROWN_HEIGHT = 4.2f
         const val BUSH_HEIGHT = 0.8f
         const val CROWN_PARALLAX = 0.022f
@@ -1156,6 +1198,13 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val CONTACT_SHADE = 1f
         const val EDGE_PRESS = 0.5f
         const val NOTICE_AT = 1.35f
+        /** The bar is gone when he is nearer than this, and full from this much further: close, his body says it. */
+        const val NOTICE_FADE_FROM = 1.8f
+        const val NOTICE_FADE_LEN = 0.8f
+        /** Another man this close to the bar's place shortens it to [NOTICE_CROWDED_AT]; two bars closer than [NOTICE_APART] leave the nearer man's. */
+        const val NOTICE_CROWD = 0.6f
+        const val NOTICE_CROWDED_AT = 0.85f
+        const val NOTICE_APART = 0.5f
         const val SHOT_DOUBLE_SEC = 0.3f
         /** The roof shades everything below this. Just under the wall tops, which stay in the sun. */
         const val ROOF_SHADE = 2.8f

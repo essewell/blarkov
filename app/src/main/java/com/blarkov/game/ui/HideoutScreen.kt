@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -26,6 +29,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.blarkov.game.core.Station
 import com.blarkov.game.core.Tasks
@@ -69,8 +73,18 @@ fun HideoutScreen(game: GameState, sheet: Station?, go: (Dest) -> Unit, onDeploy
             }
         }
         if (sheet == null) SafeFrame {
-            Row(Modifier.align(Alignment.TopStart).arrives(0)) { MarksBadge(game) }
-            Box(Modifier.align(Alignment.TopEnd).arrives(1)) { IconKey("settings", "Settings", { go(Dest.Settings) }) }
+            Row(Modifier.align(Alignment.TopStart).fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                Box(Modifier.arrives(0)) { MarksBadge(game) }
+                // What to do next: between the marks and the settings key, so it covers neither the stations nor the keys.
+                Box(Modifier.weight(1f).padding(horizontal = 12.dp), contentAlignment = Alignment.TopCenter) {
+                    NextStep.line(p)?.let { line ->
+                        Plate(Modifier.arrives(1).heightIn(min = 48.dp), fixings = false, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                            Text(line, style = Type.Label, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.align(Alignment.Center))
+                        }
+                    }
+                }
+                Box(Modifier.arrives(1)) { IconKey("settings", "Settings", { go(Dest.Settings) }) }
+            }
             Row(Modifier.align(Alignment.BottomStart).arrives(2), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PlateKey("Stash", { go(Dest.Stash) }, Modifier.widthIn(min = 120.dp), glyph = "bag")
                 val ready = tasksReady(p)

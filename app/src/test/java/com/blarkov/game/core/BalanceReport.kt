@@ -57,7 +57,7 @@ class BalanceReport {
         run {
             val by = HashMap<String, Long>(); alive.forEach { r -> r.lootBy.forEach { (k, v) -> by.merge(k, v.toLong(), Long::plus) } }
             val total = by.values.sum().coerceAtLeast(1)
-            line("  loot made of  " + by.entries.sortedByDescending { it.value }.take(8).joinToString(", ") { "${Catalog.find(it.key)?.short ?: it.key} ${(100 * it.value / total)}%" })
+            line("  loot made of  " + by.entries.sortedByDescending { it.value }.take(16).joinToString(", ") { "${Catalog.find(it.key)?.short ?: it.key} ${(100 * it.value / total)}%" })
         }
         run {
             val sales = o.map { r -> r.lootBy.entries.sumOf { RaidSim.sale(it.key, it.value) } }

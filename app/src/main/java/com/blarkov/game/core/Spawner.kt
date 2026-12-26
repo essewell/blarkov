@@ -15,19 +15,19 @@ object Spawner {
     private val tables: Map<ContainerKind, List<Entry>> = mapOf(
         ContainerKind.JACKET to table(e(Catalog.MONEY, 3f, 800, 6000), e(Catalog.CIGS, 3f), e(Catalog.KEY_OFFICE, 0.6f), e(Catalog.KEY_STATION, 0.8f),
             e(Catalog.KEY_DORM_104, 0.35f), e(Catalog.KEY_DORM_212, 0.2f), e(Catalog.BANDAGE, 2f), e(Catalog.A9_FMJ, 1.5f, 8, 20), e(Catalog.WATCH, 0.4f),
-            e(Catalog.FLASK, 0.6f), e(Catalog.EELSKINS, 0.5f)),
-        ContainerKind.DUFFLE to table(e(Catalog.CANNED, 3f), e(Catalog.WATER, 3f), e(Catalog.CIGS, 2f), e(Catalog.WIRES, 2f), e(Catalog.MONEY, 2f, 2000, 12000),
+            e(Catalog.FLASK, 0.6f), e(Catalog.EELSKINS, 0.3f)),
+        ContainerKind.DUFFLE to table(e(Catalog.CANNED, 3f), e(Catalog.WATER, 3f), e(Catalog.CIGS, 2f), e(Catalog.WIRES, 1f), e(Catalog.MONEY, 2f, 2000, 12000),
             e(Catalog.A545_FMJ, 1.5f, 15, 40), e(Catalog.MEDKIT, 1f), e(Catalog.BAG_SLING, 0.5f), e(Catalog.RIG_CHEST, 0.6f), e(Catalog.CHAIN, 0.5f),
-            e(Catalog.FLASK, 1.5f), e(Catalog.ROPE, 1f), e(Catalog.SPLINT, 0.4f), e(Catalog.EELSKINS, 0.6f), e(Catalog.LEDGER, 0.2f)),
-        ContainerKind.CRATE to table(e(Catalog.BOLTS, 3f), e(Catalog.WIRES, 2f), e(Catalog.FUEL, 3.5f), e(Catalog.BATTERY, 1f), e(Catalog.A545_FMJ, 2f, 20, 60),
+            e(Catalog.FLASK, 1.5f), e(Catalog.ROPE, 1f), e(Catalog.SPLINT, 0.4f), e(Catalog.EELSKINS, 0.4f), e(Catalog.LEDGER, 0.2f)),
+        ContainerKind.CRATE to table(e(Catalog.BOLTS, 3f), e(Catalog.WIRES, 1f), e(Catalog.FUEL, 3.5f), e(Catalog.BATTERY, 1f), e(Catalog.A545_FMJ, 2f, 20, 60),
             e(Catalog.A12_BUCK, 2f, 8, 20), e(Catalog.A762_FMJ, 1.5f, 20, 60), e(Catalog.CANNED, 1.5f), e(Catalog.HELM_CAP, 0.5f),
-            e(Catalog.ROPE, 2f), e(Catalog.LAMP, 1.2f), e(Catalog.EELSKINS, 0.5f)),
+            e(Catalog.ROPE, 2f), e(Catalog.LAMP, 0.7f), e(Catalog.EELSKINS, 0.3f)),
         ContainerKind.WEAPON_BOX to table(e(Catalog.P9, 2f), e(Catalog.ROOK, 1.5f), e(Catalog.KORD, 1.2f), e(Catalog.VK74, 1f), e(Catalog.BOAR, 0.8f),
             e(Catalog.KESTREL, 0.35f), e(Catalog.STRELOK, 0.3f), e(Catalog.A545_AP, 0.8f, 20, 60), e(Catalog.A556_FMJ, 1f, 20, 60), e(Catalog.A762R, 0.6f, 10, 30),
             e(Catalog.A12_SLUG, 1f, 6, 15), e(Catalog.A9_AP, 1f, 20, 50), e(Catalog.SEXTANT, 0.05f)),
         ContainerKind.MED_CASE to table(e(Catalog.BANDAGE, 4f), e(Catalog.MEDKIT, 3f), e(Catalog.SURGERY, 0.8f), e(Catalog.SCANNER, 0.08f), e(Catalog.SPLINT, 2.5f)),
         ContainerKind.TOOLBOX to table(e(Catalog.BOLTS, 4f), e(Catalog.WIRES, 3f), e(Catalog.BATTERY, 0.5f), e(Catalog.BOARD, 0.4f), e(Catalog.KEY_STATION, 0.4f),
-            e(Catalog.ROPE, 1.5f), e(Catalog.LAMP, 1f), e(Catalog.EELSKINS, 0.6f)),
+            e(Catalog.ROPE, 1.5f), e(Catalog.LAMP, 0.6f), e(Catalog.EELSKINS, 0.4f)),
         ContainerKind.FILE_CABINET to table(e(Catalog.MONEY, 4f, 3000, 20000), e(Catalog.INTEL, 0.5f), e(Catalog.KEY_DORM_104, 0.5f), e(Catalog.KEY_OFFICE, 0.8f),
             e(Catalog.KEY_DORM_212, 0.3f), e(Catalog.CIGS, 1f), e(Catalog.LEDGER, 0.5f)),
         ContainerKind.PC to table(e(Catalog.WIRES, 3f), e(Catalog.BOARD, 1.2f), e(Catalog.GPU, 0.25f), e(Catalog.CRYPTO, 0.12f), e(Catalog.LEDGER, 0.3f)),
@@ -35,7 +35,7 @@ object Spawner {
             e(Catalog.BELL, 0.6f), e(Catalog.SEXTANT, 0.5f), e(Catalog.LEDGER, 0.4f)),
         ContainerKind.LOOSE to table(e(Catalog.CIGS, 2f), e(Catalog.CANNED, 2f), e(Catalog.BOLTS, 2f), e(Catalog.MONEY, 1.5f, 500, 5000), e(Catalog.BANDAGE, 1.5f),
             e(Catalog.WATCH, 0.4f), e(Catalog.BOARD, 0.3f), e(Catalog.GPU, 0.08f), e(Catalog.SCANNER, 0.03f), e(Catalog.KEY_DORM_104, 0.2f),
-            e(Catalog.FLASK, 1f), e(Catalog.SPLINT, 0.4f), e(Catalog.ROPE, 0.8f), e(Catalog.EELSKINS, 0.5f), e(Catalog.BELL, 0.1f), e(Catalog.LEDGER, 0.15f)),
+            e(Catalog.FLASK, 1f), e(Catalog.SPLINT, 0.4f), e(Catalog.ROPE, 0.8f), e(Catalog.EELSKINS, 0.3f), e(Catalog.BELL, 0.1f), e(Catalog.LEDGER, 0.15f)),
         ContainerKind.GROUND to emptyList(),
     )
 
@@ -45,12 +45,12 @@ object Spawner {
      */
     private val areaExtras: Map<String, List<Entry>> = mapOf(
         "Cold Store" to table(e(Catalog.SCANNER, 0.5f)),
-        "Tally Office" to table(e(Catalog.LEDGER, 0.3f)),
-        "Seamen's Hostel, north house" to table(e(Catalog.LEDGER, 0.15f)),
-        "Seamen's Hostel, south house" to table(e(Catalog.LEDGER, 0.15f)),
-        "Eel Huts" to table(e(Catalog.EELSKINS, 3f), e(Catalog.ROPE, 1.5f)),
+        "Tally Office" to table(e(Catalog.LEDGER, 0.2f)),
+        "Seamen's Hostel, north house" to table(e(Catalog.LEDGER, 0.1f)),
+        "Seamen's Hostel, south house" to table(e(Catalog.LEDGER, 0.1f)),
+        "Eel Huts" to table(e(Catalog.EELSKINS, 2f), e(Catalog.ROPE, 1.5f)),
         "Freight Quay" to table(e(Catalog.ROPE, 1.5f), e(Catalog.SEXTANT, 0.3f)),
-        "Pump House" to table(e(Catalog.LAMP, 1.5f), e(Catalog.BELL, 0.4f)),
+        "Pump House" to table(e(Catalog.LAMP, 1f), e(Catalog.BELL, 0.4f)),
     )
 
     /** Where [def] turns up, for the screens that say so: the boxes whose tables hold it, then the areas that add it. Read-only; never used by the raid. */
@@ -158,10 +158,10 @@ object Spawner {
         val ammo = Catalog.ammoFor(cal).let { list -> if (rng.nextFloat() < 0.2f) list.maxBy { it.price } else list.minBy { it.price } }
         e.equip(ItemStack.loadedWeapon(gun, ammo))
         e.equip(ItemStack.loadedWeapon(Catalog.P9))
-        e.equip(ItemStack(weighted(rng, listOf(Catalog.VEST_POLICE to 2.5f, Catalog.VEST_CARRIER to 1f, Catalog.VEST_HEAVY to 0.12f))))
-        e.equip(ItemStack(weighted(rng, listOf(Catalog.HELM_COMBAT to 1f, Catalog.HELM_HEAVY to 0.25f, Catalog.HELM_CAP to 2f))))
+        e.equip(ItemStack(weighted(rng, listOf(Catalog.VEST_POLICE to 2.5f, Catalog.VEST_CARRIER to 0.7f, Catalog.VEST_HEAVY to 0.06f))))
+        e.equip(ItemStack(weighted(rng, listOf(Catalog.HELM_COMBAT to 0.7f, Catalog.HELM_HEAVY to 0.12f, Catalog.HELM_CAP to 2f))))
         e.equip(ItemStack(weighted(rng, listOf(Catalog.RIG_CHEST to 1f, Catalog.RIG_TAC to 1f))))
-        e.equip(ItemStack(weighted(rng, listOf(Catalog.BAG_SLING to 1.5f, Catalog.BAG_DAY to 2f, Catalog.BAG_RAID to 0.4f))))
+        e.equip(ItemStack(weighted(rng, listOf(Catalog.BAG_SLING to 1.5f, Catalog.BAG_DAY to 2f, Catalog.BAG_RAID to 0.25f))))
         give(e, ammo, gun.weapon!!.magSize * 3)
         give(e, Catalog.A9_FMJ, 16)
         if (rng.nextBoolean()) e.pickUp(ItemStack(Catalog.MEDKIT)); e.pickUp(ItemStack(Catalog.BANDAGE)); e.pickUp(ItemStack(Catalog.BANDAGE))
