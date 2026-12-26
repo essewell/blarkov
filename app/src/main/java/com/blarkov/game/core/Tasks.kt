@@ -6,6 +6,9 @@ import kotlin.random.Random
  * One thing a task asks for. [target] is the count to reach. Progress is counted in the raid and only kept if you get out,
  * except where [keepsOnDeath] is true (kills). [HandIn] is not counted in a raid: it reads what you hold.
  */
+/** "a Field medkit", "an Antiseptic": one thing, said in a sentence. */
+internal fun withArticle(name: String) = (if (name.first().lowercaseChar() in "aeiou") "an " else "a ") + name
+
 sealed class Objective(val text: String, val target: Int, val keepsOnDeath: Boolean = false) {
     /** Leave Brackwater alive, by any exit. */
     object LeaveAlive : Objective("Leave Brackwater alive", 1)
@@ -14,7 +17,7 @@ sealed class Objective(val text: String, val target: Int, val keepsOnDeath: Bool
     class Search(val area: String, n: Int) : Objective("Search $n containers in the $area", n)
 
     /** Hold [n] found-in-raid [itemId], in the stash or on the loadout. They are handed in when the task is completed. */
-    class HandIn(val itemId: String, n: Int) : Objective("Bring ${Words.counted(Catalog.get(itemId), n)}", n)
+    class HandIn(val itemId: String, n: Int) : Objective("Bring ${if (n == 1) withArticle(Catalog.get(itemId).name) else Words.counted(Catalog.get(itemId), n)}", n)
 
     /**
      * Kill [n] of [faction] (or the one named [named]). With [weapons], only kills made with one of those weapon ids count.

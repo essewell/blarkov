@@ -154,7 +154,7 @@ class JoinedReviewFixesTest {
         val carried = firstRaid(p)
         carried.pickUp(fir(Catalog.MEDKIT))
         val seen = p.applyRaid(carried, RaidStatus.SURVIVED, 0, RaidLog())
-        assertEquals(listOf("Bring Field medkit"), seen.map { it.objective })
+        assertEquals(listOf("Bring a Field medkit"), seen.map { it.objective })
         val again = firstRaid(p)
         again.loseAllButSecure()
         assertTrue("losing them is not progress either", p.applyRaid(again, RaidStatus.KIA, 0, RaidLog()).isEmpty())

@@ -65,6 +65,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
     internal var unreachable = false
         private set
 
+    private var offScreenSince = -1f
     private var routeIdx = 0
     private var wait = 0f
     private var perceive = 0f
@@ -210,6 +211,13 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         reloadIfLow(w, me, 0.99f)
     }
 
+    /** Sent to look at ([x], [y]) as if he had heard something there; only a man at his patrol goes. */
+    fun lookAt(w: World, me: Actor, x: Float, y: Float) {
+        if (mode != Mode.PATROL) return
+        s.lastX = x; s.lastY = y; path = emptyList()
+        mode = Mode.INVESTIGATE; modeUntil = w.time + LOOK_AT_SEC
+    }
+
     private fun investigate(w: World, me: Actor, dt: Float) {
         if (w.time > modeUntil) { mode = Mode.PATROL; return }
         if (moveTo(w, me, s.lastX, s.lastY, (profile.walk + profile.run) / 2f, dt)) startSearch(w, me)
@@ -252,6 +260,14 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         val hp = me.health.total / me.health.maxTotal
         updateFlee(w, me, t, hp)
         val d = dist(me.x, me.y, t.x, t.y)
+        // Cover is for a man who shoots and is shot at. One the player cannot see may not shoot and cannot be shot at: after a moment he leaves it and walks up instead of sitting behind a crate.
+        if (boss == null && onHisScreen(w, me, t)) offScreenSince = -1f
+        else if (boss == null) {
+            if (offScreenSince < 0f) offScreenSince = w.time
+            if (stance != Stance.OPEN && stance != Stance.FLANK && !fleeing && !me.reloading && !me.healing && w.time - offScreenSince > OFF_SCREEN_COVER_SEC) {
+                dropCover(w, me, OFF_SCREEN_NO_COVER_SEC); offScreenSince = w.time
+            }
+        }
         if (s.sees) {
             exposure += dt
             reaction -= dt
@@ -304,17 +320,17 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
             val want = atan2(t.y - me.y, t.x - me.x) + Math.toRadians(aimOffset.toDouble()).toFloat()
             turnToward(me, want, profile.turnRate * dt)
             if (wep.magCount == 0) reload(w, me)
-            else if (reaction <= 0f && s.clearShot && stance != Stance.HIDE && World.angleDiff(me.aim, want) < 0.25f && d < profile.vision * 1.1f && (boss != null || onHisScreen(me, t))) shoot(w, me, wep, dt)
+            else if (reaction <= 0f && s.clearShot && stance != Stance.HIDE && World.angleDiff(me.aim, want) < 0.25f && d < profile.vision * 1.1f && (boss != null || onHisScreen(w, me, t))) shoot(w, me, wep, dt)
         } else if (suppress) {
             val want = atan2(s.lastY - me.y, s.lastX - me.x)
             turnToward(me, want, profile.turnRate * dt)
             if (wep.magCount == 0) reload(w, me)
-            else if (World.angleDiff(me.aim, want) < 0.25f && !s.friendOnLine(w, me, null, s.lastX, s.lastY)) shoot(w, me, wep, dt)
+            else if (World.angleDiff(me.aim, want) < 0.25f && !s.friendOnLine(w, me, null, s.lastX, s.lastY) && (boss != null || onHisScreen(w, me, t))) shoot(w, me, wep, dt)
         }
     }
 
     /** A man the player cannot see on his screen does not shoot him: the first shot comes after the player has had the chance to see the man. */
-    private fun onHisScreen(me: Actor, t: Actor) = !t.isPlayer || (abs(me.x - t.x) <= Tuning.VIEW_HALF_W && abs(me.y - t.y) <= Tuning.VIEW_HALF_H)
+    private fun onHisScreen(w: World, me: Actor, t: Actor) = !t.isPlayer || ViewBox.sees(t, w.viewAspect, me.x, me.y)
 
     private fun openFight(w: World, me: Actor, t: Actor, d: Float, dt: Float) {
         if (s.sees) {
@@ -324,6 +340,8 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
             blockedFor = if (s.clearShot || s.friendInLine) 0f else blockedFor + dt
             if (s.friendInLine && w.time >= friendFlipAt) { strafeDir = -strafeDir; strafeTimer = FRIEND_FLIP_HOLD_SEC; friendFlipAt = w.time + FRIEND_FLIP_HOLD_SEC }
             if (blockedFor > BLOCKED_SHOT_SEC) { me.crouch = false; if (!moveTo(w, me, t.x, t.y, profile.run, dt)) return }
+            // Out of the player's picture he may not fire: he walks the way round to where he can be seen, not straight at a wall.
+            if (boss == null && !onHisScreen(w, me, t)) { me.crouch = false; moveTo(w, me, t.x, t.y, profile.run, dt, arrive = OFF_SCREEN_ARRIVE_TILES); return }
             // Hold the preferred range and strafe.
             strafeTimer -= dt
             if (strafeTimer <= 0f) { strafeTimer = 0.8f + w.rng.nextFloat() * 1.4f; strafeDir = if (w.rng.nextBoolean()) 1f else -1f; me.crouch = profile.pushes && w.rng.nextFloat() < 0.3f }
@@ -333,7 +351,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
             fun open(dx: Float, dy: Float) = w.map.circleFree(me.x + dx * STRAFE_LOOK_TILES, me.y + dy * STRAFE_LOOK_TILES, me.radius)
             if (!open(-ay * strafeDir, ax * strafeDir)) strafeDir = if (open(ay * strafeDir, -ax * strafeDir)) -strafeDir else 0f
             var mx = -ay * strafeDir * 0.6f; var my = ax * strafeDir * 0.6f
-            if (d > range + 3f || (boss == null && !onHisScreen(me, t))) { mx += ax * 0.7f; my += ay * 0.7f } else if (d < maxOf(range * 0.5f, TOO_CLOSE_TILES) && open(-ax, -ay)) { mx -= ax * 0.6f; my -= ay * 0.6f }
+            if (d > range + 3f) { mx += ax * 0.7f; my += ay * 0.7f } else if (d < maxOf(range * 0.5f, TOO_CLOSE_TILES) && open(-ax, -ay)) { mx -= ax * 0.6f; my -= ay * 0.6f }
             val k = if (me.reloading || me.healing) 0.6f else profile.run / RUN_BASE
             me.moveX = mx * k; me.moveY = my * k
             path = emptyList()
@@ -627,6 +645,12 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         const val BELL_INVESTIGATE_SEC = 40f
         const val HEARD_BARK_CHANCE = 0.5f
         const val SEARCH_SEC = 10f
+        /** How long a man sent to look at a place keeps going there. */
+        const val LOOK_AT_SEC = 40f
+        /** A man the player cannot see leaves cover after this long out of the picture, and does not look for cover for the second after it. */
+        const val OFF_SCREEN_COVER_SEC = 2.5f
+        const val OFF_SCREEN_NO_COVER_SEC = 6f
+        const val OFF_SCREEN_ARRIVE_TILES = 3f
         const val AHEAD_SEC = 1.5f
         const val HOLD_SEC = 15f
         const val SETTLE_SEC = 1.6f

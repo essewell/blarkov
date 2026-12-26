@@ -43,6 +43,11 @@ object Tuning {
     const val HIT_FLINCH_SEC = 0.25f
     const val AIM_PUNCH_DEG = 3f
 
+    /** The player pushing at a wall is led to an open door that is ahead within this far and off to the side by this much, at this share of his speed. */
+    const val DOOR_LEAD_AHEAD_TILES = 1.6f
+    const val DOOR_LEAD_SIDE_TILES = 0.85f
+    const val DOOR_LEAD_SPEED_SHARE = 0.5f
+
     const val INTERACT_RADIUS = 1.6f
     const val DOOR_PREFERENCE_PENALTY = 0.3f
     /** The sluice wheel counts as this much nearer than it is. */
@@ -133,13 +138,29 @@ object Tuning {
     val FIRST_RAID_START = 14.5f to 15.5f
     /** The first building, whose boxes are all there in the first raid. */
     const val FIRST_RAID_RICH_AREA = "Chandlery"
-    /** The Wader that walks in sight of the start starts his route this far from it. */
+    /** The near Wader's route: along the Chandlery forecourt from its east end, so the first sight of a man is one a player going to the first building walks into. */
+    val FIRST_RAID_NEAR_ROUTE = listOf(30f to 10.5f, 24f to 10.5f, 19f to 10.5f, 24f to 10.5f)
+    /** His first waypoint is at least this far from the start and at most this far (the test that the first raid has one such man). */
     const val FIRST_RAID_NEAR_MIN = 12f
     const val FIRST_RAID_NEAR_MAX = 24f
+    /** A player who has not had him on screen by this time (a still one, or one who went the other way) is walked up to by him, so the aim lesson is never left without a man. */
+    const val FIRST_RAID_MEET_SEC = 55f
+    /** He is not there at the start: he comes out onto the forecourt (out of the player's sight) after the first few seconds, so the first thing the player does is not a fight. */
+    const val FIRST_RAID_NEAR_SEC = 25f
 
-    /** What the player's screen shows around him (render/Camera.kt at its widest, a little over): a bot he cannot see holds its fire and closes in instead. */
-    const val VIEW_HALF_H = 8.5f
-    const val VIEW_HALF_W = 15f
+    /** What the player's screen shows (render/Camera.kt: REST, AIM and the leads there; core/ViewBox.kt): a bot that cannot be seen holds its fire and closes in instead. */
+    const val CAMERA_REST_TILES = 13f
+    const val CAMERA_AIM_TILES = 11.5f
+    const val CAMERA_LEAD_REST = 0.6f
+    const val CAMERA_LEAD_AIM = 3.2f
+    const val CAMERA_LEAD_Y_SHARE = 0.6f
+    /** Narrowest screen the game is built for (16:9), used where the real one is not known. */
+    const val VIEW_ASPECT_MIN = 16f / 9f
+    /** Kept in from the picture's edge: the camera follows a little behind, shakes and kicks. */
+    const val VIEW_MARGIN_TILES = 1.5f
+    /** The exit strip and its name, as shares of the screen height: how far down from the top edge, and half as wide as it gets. */
+    const val STRIP_DEPTH_SHARE = 0.21f
+    const val STRIP_HALF_WIDTH_SHARE = 0.42f
 
     // The Lockkeeper.
     const val BOSS_HEALTH_MULT = 1.6f

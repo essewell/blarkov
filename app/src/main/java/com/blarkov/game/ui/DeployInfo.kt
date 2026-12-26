@@ -78,6 +78,9 @@ object DeployInfo {
         return if (l == StashOps.Load.FREE) "${kgText(kg)}, ${l.word}" else "${kgText(kg)}, ${l.word}"
     }
 
+    /** What of the kit at risk was found in a raid, so the player knows a death takes the reward too. Null when none of it is. */
+    fun findsLine(p: Profile): String? = StashOps.findsValue(p).takeIf { it > 0 }?.let { "${Words.marks(it)} of it is what you found. The stash keeps it safe." }
+
     fun lockboxLine(p: Profile): String =
         if (p.loadout.secure.isEmpty()) "Lockbox: nothing in it." else "In the lockbox ${Words.marks(p.loadout.secure.items.sumOf { it.stack.totalValue() })}. Comes home whatever happens."
 }

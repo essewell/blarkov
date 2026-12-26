@@ -105,6 +105,9 @@ class LootBox(val id: Int, val kind: ContainerKind, val x: Float, val y: Float) 
     var revealed = 0
     var searchProgress = 0f
     val fullySearched get() = revealed >= grid.items.size
+    /** The player has had it open. A box opened and then emptied has nothing more to search. */
+    var opened = false
+    val emptied get() = opened && grid.items.isEmpty()
 }
 
 /** [label] is what the results screen says. */
@@ -154,6 +157,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     var mood = Mood.LOW_TIDE
     /** Debug: the player cannot be hurt (hits still flinch and show). */
     var godMode = false
+    /** The player's screen, width over height; the raid view sets the real one (core/ViewBox.kt). */
+    var viewAspect = Tuning.VIEW_ASPECT_MIN
     /** Debug: plays the player (walks, fights, loots, extracts). Runs at the start of each update. */
     var autopilot: Autopilot? = null
 
@@ -171,6 +176,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
 
     /** Box or body the player has open in the loot screen, or null. */
     var openBox: LootBox? = null
+        set(v) { field = v; v?.opened = true }
     var openBody: Actor? = null
 
     var kills = ArrayList<String>()
@@ -183,6 +189,10 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     var firstRaid = false
     var runnersLeft = 0
     var runnersAt = 0f
+    /** The first raid's near Wader until the player has had him on screen; after [Tuning.FIRST_RAID_MEET_SEC] he is sent to have a look where the player is. */
+    var meetWader: Actor? = null
+    /** When the first raid's near Wader comes out (once nobody could see him do it); negative once he has. */
+    var nearWaderAt = -1f
     private var nextId = 1
     private var nextWaveAt = 240f
 
@@ -237,6 +247,10 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         updateSearch(dt)
         updateExtraction(dt)
         if (time >= nextWaveAt) { nextWaveAt += 300f; if (!firstRaid) Spawner.scavWave(this) }
+        if (nearWaderAt in 0f..time && !ViewBox.sees(player, viewAspect, Tuning.FIRST_RAID_NEAR_ROUTE[0].first, Tuning.FIRST_RAID_NEAR_ROUTE[0].second)) {
+            nearWaderAt = -1f; meetWader = Spawner.spawnScav(this, Tuning.FIRST_RAID_NEAR_ROUTE)
+        }
+        meetWader?.let { m -> meetTheWader(m) }
         if (runnersLeft > 0 && time >= runnersAt) { Spawner.spawnRunners(this, runnersLeft); runnersLeft = 0 }
         if (!player.alive) status = RaidStatus.KIA
         else {
@@ -244,6 +258,26 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
             if (timeLeft <= 0f && status == RaidStatus.IN_PROGRESS) status = RaidStatus.MIA
         }
         if (status != RaidStatus.IN_PROGRESS) log.carriedKg = player.equipment.totalWeight()
+    }
+
+    /** [a] meets a wall pushing along ([mx], [my]) with an open door close beside it: it slides toward the door's middle at a share of its speed. */
+    private fun leadToDoor(a: Actor, mx: Float, my: Float, sp: Float, dt: Float, blockedX: Boolean, blockedY: Boolean) {
+        val vertical = abs(my) >= abs(mx)
+        if (vertical && !blockedY || !vertical && !blockedX) return
+        val door = map.openDoorBeside(a.x, a.y, mx, my) ?: return
+        val step = sp * Tuning.DOOR_LEAD_SPEED_SHARE * dt
+        if (vertical) {
+            val to = (door.first - a.x).coerceIn(-step, step)
+            if (map.circleFree(a.x + to, a.y, a.radius)) a.x += to
+        } else {
+            val to = (door.second - a.y).coerceIn(-step, step)
+            if (map.circleFree(a.x, a.y + to, a.radius)) a.y += to
+        }
+    }
+
+    private fun meetTheWader(m: Actor) {
+        if (!m.alive || ViewBox.sees(player, viewAspect, m.x, m.y) && map.hasLos(player.x, player.y, m.x, m.y)) { meetWader = null; return }
+        if (time >= Tuning.FIRST_RAID_MEET_SEC) m.brain?.lookAt(this, m, player.x, player.y)
     }
 
     private fun updateActor(a: Actor, dt: Float) {
@@ -265,10 +299,13 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         if (map.circleFree(nx, a.y, a.radius)) a.x = nx
         val ny = a.y + my * sp * dt
         if (map.circleFree(a.x, ny, a.radius)) a.y = ny
+        val blockedX = a.x != nx; val blockedY = a.y != ny
         // A door jamb or a post stops both axes at once; the player slides round the corner instead (bots walk exact paths).
         if (a.isPlayer && (a.x != nx || a.y != ny)) map.pushedOut(nx, ny, a.radius)?.let { (px, py) ->
             if ((px - ox) * mx + (py - oy) * my > (a.x - ox) * mx + (a.y - oy) * my) { a.x = px; a.y = py }
         }
+        // Pushing straight at the wall beside an open door: the door is not hit by chance, the player is led along the wall to it.
+        if (a.isPlayer && len > MOVING && (blockedX || blockedY)) leadToDoor(a, mx, my, sp, dt, blockedX, blockedY)
         if (a.speedNow > Tuning.SPRINT_SPEED && !a.crouch) {
             a.footstepTimer -= dt
             if (a.footstepTimer <= 0f) { a.footstepTimer = Tuning.STEP_NOISE_INTERVAL_SEC; noisesMade += Noise(a.x, a.y, Tuning.STEP_NOISE_RADIUS, a, false) }
@@ -649,7 +686,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         var best: Interactable? = null; var bestD = r
         fun consider(d: Float, i: () -> Interactable) { if (d < bestD) { bestD = d; best = i() } }
         for (e in map.extracts) if (e.kind == ExtractKind.PAID && e.id !in extractPaid && e.contains(a.x, a.y)) return Interactable.PayI(e)
-        for (b in boxes) consider(dist(a.x, a.y, b.x, b.y)) { Interactable.BoxI(b) }
+        for (b in boxes) if (!b.emptied) consider(dist(a.x, a.y, b.x, b.y)) { Interactable.BoxI(b) }
         for (o in actors) if (!o.alive && o !== a) consider(dist(a.x, a.y, o.x, o.y)) { Interactable.BodyI(o) }
         // There is one wheel and it is a way out: somebody lying dead in front of it must not hide its key.
         val wheel = dist(a.x, a.y, map.powerSwitch.first, map.powerSwitch.second)

@@ -63,7 +63,8 @@ class Coach(var enabled: Boolean = true) {
         return when (h) {
             Hint.GOAL -> w.time >= GOAL_AFTER_SEC
             Hint.MOVE -> w.time >= MOVE_AFTER_SEC && moved < MOVED_ENOUGH_TILES
-            Hint.AIM -> w.actors.any { it.alive && p.hostileTo(it) && dist(p.x, p.y, it.x, it.y) < AIM_SEE_TILES && w.map.hasLos(p.x, p.y, it.x, it.y) }
+            // Only when a man is in the picture: "push past the ring to fire" at nobody he can see is a lesson in nothing.
+            Hint.AIM -> w.actors.any { it.alive && p.hostileTo(it) && ViewBox.sees(p, w.viewAspect, it.x, it.y) && w.map.hasLos(p.x, p.y, it.x, it.y) }
             Hint.SEARCH -> w.openBox == null && w.nearestInteractable() is Interactable.BoxI
             Hint.TAKE -> (w.openBox?.revealed ?: 0) >= 1
             Hint.HEAVY -> p.equipment.totalWeight() > Tuning.LOAD_FREE_KG
@@ -88,7 +89,6 @@ class Coach(var enabled: Boolean = true) {
         const val GOAL_AFTER_SEC = 0.5f
         const val MOVE_AFTER_SEC = 1.5f
         const val MOVED_ENOUGH_TILES = 4f
-        const val AIM_SEE_TILES = 26f
         const val HURT_FRACTION = 0.6f
         const val EXITS_AFTER_SEC = 150f
         const val EXITS_AFTER_TAKE_SEC = 20f

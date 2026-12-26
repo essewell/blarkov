@@ -292,6 +292,23 @@ class GameMap(val w: Int, val h: Int) {
     }
 
     /**
+     * The middle of the open door that a circle at ([x], [y]), pushing along ([dirX], [dirY]) at the wall in front of it, can be led to: the door is
+     * ahead of it, within [Tuning.DOOR_LEAD_AHEAD_TILES], and off to the side by no more than [Tuning.DOOR_LEAD_SIDE_TILES]. Null when there is none.
+     */
+    fun openDoorBeside(x: Float, y: Float, dirX: Float, dirY: Float): Pair<Float, Float>? {
+        val vertical = abs(dirY) >= abs(dirX)
+        var best: Pair<Float, Float>? = null; var bestSide = Float.MAX_VALUE
+        for (d in doors.values) {
+            if (!d.open) continue
+            val cx = d.x + 0.5f; val cy = d.y + 0.5f
+            val ahead = if (vertical) (cy - y) * Math.signum(dirY) else (cx - x) * Math.signum(dirX)
+            val side = if (vertical) abs(cx - x) else abs(cy - y)
+            if (ahead in 0f..Tuning.DOOR_LEAD_AHEAD_TILES && side <= Tuning.DOOR_LEAD_SIDE_TILES && side < bestSide) { best = cx to cy; bestSide = side }
+        }
+        return best
+    }
+
+    /**
      * A* over the tile grid, 8-way without corner cutting. Closed unlocked doors
      * count as passable when [openDoors] (AI opens them on the way).
      * Returns tile-centre waypoints excluding the start, or empty if unreachable.

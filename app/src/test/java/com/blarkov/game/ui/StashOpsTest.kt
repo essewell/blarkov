@@ -169,3 +169,59 @@ class SellTapTest {
         assertEquals(SellPlan.Tap.REFUSE, SellPlan.tap(p, Traders.MIRA, gun, emptyList(), emptyList()))
     }
 }
+
+class PutFindsAwayTest {
+    private fun fir(d: com.blarkov.game.core.ItemDef, n: Int = 1) = ItemStack(d, n).also { it.foundInRaid = true }
+
+    private fun carrying(vararg s: ItemStack) = Profile.fresh().also { p -> p.loadout.pockets.items.toList().forEach { p.loadout.pockets.remove(it.stack) }; s.forEach { check(p.loadout.pockets.tryAdd(it)) } }
+
+    /** Big things first, then smaller, so no cell is left: a one-by-two does not fit anywhere afterwards. */
+    private fun fillStash(p: Profile) {
+        for (d in listOf(Catalog.ROOK, Catalog.P9, Catalog.MEDKIT, Catalog.BANDAGE)) while (p.stash.tryAdd(ItemStack(d, 1))) { /* fill it */ }
+    }
+
+    @Test fun findsGoToTheStashAndBoughtThingsStayOnYou() {
+        val bought = ItemStack(Catalog.BANDAGE, 2)
+        val p = carrying(fir(Catalog.MEDKIT), bought, fir(Catalog.BANDAGE, 3))
+        val lock = fir(Catalog.BANDAGE, 5).also { assertTrue(p.loadout.secure.tryAdd(it)) }
+        val said = StashOps.putFindsAway(p)
+        assertEquals("Put 2 finds in the stash.", said)
+        assertTrue("the bought bandages stay", p.loadout.pockets.items.any { it.stack === bought })
+        assertEquals(0, StashOps.findsOnYou(p).size)
+        assertTrue("the lockbox is left alone", p.loadout.secure.items.any { it.stack === lock })
+        assertEquals(0, StashOps.findsValue(p))
+    }
+
+    @Test fun aFullStashIsSaidPlainlyAndNothingIsLost() {
+        val p = carrying(fir(Catalog.MEDKIT))
+        fillStash(p)
+        val before = p.loadout.pockets.items.size
+        assertEquals(StashOps.STASH_FULL, StashOps.putFindsAway(p))
+        assertEquals(before, p.loadout.pockets.items.size)
+        assertEquals(1, StashOps.findsOnYou(p).size)
+    }
+
+    @Test fun someFitAndSomeStay() {
+        val p = carrying(fir(Catalog.BANDAGE), fir(Catalog.MEDKIT))
+        fillStash(p)
+        // Room for one cell only: the bandage fits, the medkit (one by two) does not.
+        p.stash.remove(p.stash.items.last().stack)
+        val said = StashOps.putFindsAway(p)
+        assertTrue(said, said.startsWith(StashOps.STASH_FULL) && said.contains("stay"))
+        assertEquals(1, StashOps.findsOnYou(p).size)
+    }
+
+    @Test fun nothingFoundMeansNothingToDo() {
+        val p = carrying(ItemStack(Catalog.BANDAGE, 2))
+        assertEquals(StashOps.NOTHING_TO_PUT_AWAY, StashOps.putFindsAway(p))
+        assertNull(DeployInfo.findsLine(p))
+    }
+
+    @Test fun theDeployScreenSaysHowMuchOfTheRiskWasFound() {
+        val p = carrying(fir(Catalog.MEDKIT), ItemStack(Catalog.BANDAGE, 2))
+        val line = DeployInfo.findsLine(p)
+        assertNotNull(line)
+        assertTrue(line!!, line.contains("of it is what you found"))
+        assertEquals(Catalog.MEDKIT.price, StashOps.findsValue(p))
+    }
+}

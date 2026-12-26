@@ -22,7 +22,7 @@ class FirstRaidTest {
         val w = firstRaid(5)
         assertTrue(w.firstRaid)
         assertEquals(Mood.LOW_TIDE, w.mood)
-        assertEquals(Tuning.FIRST_RAID_WADERS + 1, w.actors.count { it.faction == Faction.SCAV })
+        assertEquals(Tuning.FIRST_RAID_WADERS, w.actors.count { it.faction == Faction.SCAV })
         assertEquals(0, w.actors.count { it.faction == Faction.PMC })
         assertTrue(w.map.extracts.filter { it.kind == ExtractKind.CHANCE }.all { w.extractOpen(it) })
         w.godMode = true

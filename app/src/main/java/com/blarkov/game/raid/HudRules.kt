@@ -21,6 +21,20 @@ object HudRules {
     /** Where a tile ends and the figure of the body begins: the middle 60% of the screen stays clear. */
     const val SIDE_FRACTION = 0.45f
 
+    /** Men further from the middle of the screen than this (in screen heights) are out of the picture and cover nothing. */
+    const val SPOT_MAX_U = 2f
+    const val SPOT_MAX_V = 0.7f
+    /** What a key or the strip drops to while a man stands under it, so he can be seen through it. */
+    const val UNDER_ALPHA = 0.3f
+
+    /** The men of [HudState.hostiles] as pixel points on a screen [w] by [h]: u and v are in screen heights from the middle. */
+    fun spotsOnScreen(hostiles: List<Pair<Float, Float>>, w: Float, h: Float): List<Pair<Float, Float>> =
+        hostiles.map { (u, v) -> w / 2f + u * h to h / 2f + v * h }
+
+    /** True when one of the [spots] lies within [pad] of the rectangle, a key or the strip. */
+    fun under(left: Float, top: Float, right: Float, bottom: Float, pad: Float, spots: List<Pair<Float, Float>>): Boolean =
+        spots.any { (x, y) -> x >= left - pad && x <= right + pad && y >= top - pad && y <= bottom + pad }
+
     fun keyDp(base: Int, scale: Float): Float = (base * scale).coerceAtLeast(MIN_KEY_DP)
 
     /** The HUD exists only while the raid can be played: the picture is up, and nobody has died or got out yet. */

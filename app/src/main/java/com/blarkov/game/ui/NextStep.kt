@@ -12,7 +12,7 @@ import com.blarkov.game.core.Traders
  * then something to build, then what the open task wants. Null when nothing needs saying, and always null with Hints off.
  */
 object NextStep {
-    fun line(p: Profile): String? = if (!p.hints) null else handIn(p) ?: noGun(p) ?: build(p) ?: task(p)
+    fun line(p: Profile): String? = if (!p.hints) null else handIn(p) ?: noGun(p) ?: finds(p) ?: build(p) ?: task(p)
 
     private fun traderName(id: String) = Traders.ALL.first { it.id == id }.name
 
@@ -26,6 +26,12 @@ object NextStep {
         val cheapest = Traders.GRAVIK.offers.filter { it.def.category == Category.WEAPON }.minOf { it.price }
         return if (p.roubles >= cheapest) "You have no gun. Gravik sells them." else null
     }
+
+    /** Finds worth putting away stay on the player until he does it, and the next death takes them; small change is not nagged about. */
+    private fun finds(p: Profile): String? =
+        if (StashOps.findsOnYou(p).sumOf { it.totalValue() } >= FINDS_NAG_VALUE) StashOps.FINDS_STILL_ON_YOU else null
+
+    private const val FINDS_NAG_VALUE = 3_000
 
     private fun build(p: Profile): String? =
         Station.values().firstOrNull { p.hideout.level(it) == 0 && Stations.canBuild(p, it) }?.let { "You can build the ${it.title.lowercase()} now." }

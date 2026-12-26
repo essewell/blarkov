@@ -138,6 +138,9 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
                         Text("What you bring", style = Type.Heading)
                         // The number that matters is said first and large, at the head of the cloth.
                         Text("${Words.marks(e.valueAtRisk())} at risk", style = Type.Number.copy(fontSize = Type.Number.fontSize * (if (narrow) 1.25f else 1.5f), lineHeight = Type.Number.lineHeight * (if (narrow) 1.25f else 1.5f)))
+                        DeployInfo.findsLine(p)?.let { Text(it, style = Type.Note.copy(color = Ink.PewterLight)) }
+                        // Up here with the other money, so a large text size pushes the weapon and the load down the scroll, not the lockbox's sentence off the end of it.
+                        Text(DeployInfo.lockboxLine(p), style = Type.Note.copy(color = Ink.PewterLight))
                         val main = e[Slot.PRIMARY]
                         com.blarkov.game.ui.theme.SteelWell(Modifier.size(284.dp, 72.dp)) {
                             if (main != null) ItemTile(main, itemSubtitle(main), Modifier.fillMaxSize())
@@ -153,7 +156,6 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
                             }
                         }
                         Text(DeployInfo.loadText(kg), style = Type.Body)
-                        Text(DeployInfo.lockboxLine(p), style = Type.Note.copy(color = Ink.PewterLight))
                     }
                 }
                 // ── The tide table ────────────────────────────────────────

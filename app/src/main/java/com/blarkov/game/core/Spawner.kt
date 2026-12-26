@@ -119,9 +119,8 @@ object Spawner {
         // Scavs: one per route (shuffled) up to START_SCAVS, starting away from the player.
         val routes = map.scavRoutes.shuffled(rng).filter { r -> dist(r[0].first, r[0].second, player.x, player.y) > 25f }
         for (i in 0 until minOf(if (first) Tuning.FIRST_RAID_WADERS else START_SCAVS, routes.size)) spawnScav(w, routes[i])
-        // The first raid has one more, on a short route in sight of the start, walking away: the player's first sight of a man is one he can take his time over.
-        if (first) map.scavRoutes.filter { r -> dist(r[0].first, r[0].second, player.x, player.y) in Tuning.FIRST_RAID_NEAR_MIN..Tuning.FIRST_RAID_NEAR_MAX }
-            .minByOrNull { r -> dist(r[0].first, r[0].second, player.x, player.y) }?.let { spawnScav(w, it) }
+        // The first raid has one more, on the forecourt of the first building: the player's first man is one he meets on the way there, and one who is sent to find him if he does not.
+        if (first) w.nearWaderAt = Tuning.FIRST_RAID_NEAR_SEC
         // Runners stand at spawns far from the player; in the first raid they arrive only after a few quiet minutes.
         if (first) { w.firstRaid = true; w.runnersLeft = Tuning.FIRST_RAID_RUNNERS; w.runnersAt = Tuning.FIRST_RAID_NO_RUNNERS_SEC }
         else spawnRunners(w, START_PMCS)

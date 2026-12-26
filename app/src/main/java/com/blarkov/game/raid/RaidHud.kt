@@ -1,6 +1,7 @@
 package com.blarkov.game.raid
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -25,7 +26,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -47,6 +50,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
@@ -101,6 +107,11 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
     val sc = settings.hudScale
     fun k(base: Int): Dp = HudRules.keyDp(base, sc).dp
     val keyAlpha = if (faded && !lootOpen) FADED_ALPHA else 1f
+    // A key or the strip fades while a man he can see stands under it: the raid is fought through the HUD, not behind it.
+    val rects = remember { mutableStateMapOf<String, Rect>() }
+    val window = LocalWindowInfo.current.containerSize
+    val spots = HudRules.spotsOnScreen(hud.hostiles, window.width.toFloat(), window.height.toFloat())
+    val under = Under(rects, spots, with(LocalDensity.current) { UNDER_PAD.toPx() })
 
     BoxWithConstraints(Modifier.fillMaxSize().padding(Edge)) {
         // ── Top left: the clock; the body below it only when something is wrong ──
@@ -117,7 +128,7 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
         // ── Top right: pause, chart, ammunition ──
         // The ammo plate runs to about 140 dp with a mode word, and the keys never go under 48 dp.
         val rightW = 140.dp + k(54).coerceAtLeast(48.dp) * 2 + 8.dp * 2
-        Column(Modifier.align(Alignment.TopEnd), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.align(Alignment.TopEnd).dimsUnder("top_right", under), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
                 AmmoPlate(hud)
                 IconKey("chart", "Chart", onChart, size = k(54).coerceAtLeast(48.dp))
@@ -128,7 +139,7 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
 
         // ── Top middle: exits, then the coach and the task ticks ──
         val stripW = (maxWidth - (rightW + 12.dp) * 2).coerceIn(120.dp, 300.dp)
-        Column(Modifier.align(Alignment.TopCenter).widthIn(max = stripW), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.align(Alignment.TopCenter).widthIn(max = stripW).dimsUnder("strip", under), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             CompassStrip(hud, stripW)
             if (!lootOpen) Coach(hud.coach)
             if (!lootOpen) for (t in hud.taskTicks) TaskTickTag(t)
@@ -141,11 +152,11 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
             // ── The side keys, mirrored for the left hand ──
             val fireSide = if (left) Alignment.CenterEnd else Alignment.CenterStart
             val weaponSide = if (left) Alignment.CenterStart else Alignment.CenterEnd
-            Column(Modifier.align(fireSide).alpha(keyAlpha), horizontalAlignment = if (left) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.align(fireSide).alpha(keyAlpha).dimsUnder("fire", under), horizontalAlignment = if (left) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 HoldKey("Fire", "fire", k(72), dimmed = hud.magSize <= 0) { session.input.buttonFire = it }
                 HudKey(if (hud.crouch) "Stand" else "Crouch", if (hud.crouch) "stand" else "crouch", k(56), deep = hud.crouch) { session.send(Cmd.Crouch) }
             }
-            Column(Modifier.align(weaponSide).alpha(keyAlpha), horizontalAlignment = if (left) Alignment.Start else Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.align(weaponSide).alpha(keyAlpha).dimsUnder("weapon", under), horizontalAlignment = if (left) Alignment.Start else Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (hud.hasModes || hud.canSwap) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (hud.hasModes) {
                         val single = hud.fireMode == "SEMI"
@@ -165,7 +176,7 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
             Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Happening(hud)
                 BreathLine(hud)
-                Row(Modifier.alpha(keyAlpha), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+                Row(Modifier.alpha(keyAlpha).dimsUnder("interact", under), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
                     val key = hud.interactKey
                     val label = hud.interactLabel
                     if (key != null && label != null) InteractKey(label, k(56)) { session.send(Cmd.Interact(key)) }
@@ -174,6 +185,22 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
         }
     }
 }
+
+/** Where the HUD's parts lie on the screen and where the men are, for [dimsUnder]. */
+private class Under(val rects: SnapshotStateMap<String, Rect>, val spots: List<Pair<Float, Float>>, val padPx: Float)
+
+private val UNDER_PAD = 10.dp
+
+/** Lets the part named [key] fade to [HudRules.UNDER_ALPHA] while one of the men stands under it (or within a hand's breadth of it). */
+@Composable
+private fun Modifier.dimsUnder(key: String, under: Under): Modifier {
+    val r = under.rects[key]
+    val covered = r != null && HudRules.under(r.left, r.top, r.right, r.bottom, under.padPx, under.spots)
+    val a by animateFloatAsState(if (covered) HudRules.UNDER_ALPHA else 1f, tween(UNDER_FADE_MS), label = "under")
+    return onGloballyPositioned { under.rects[key] = Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat())) }.alpha(a)
+}
+
+private const val UNDER_FADE_MS = 150
 
 /** What is happening, and what just happened. One message only beside a progress plate: more would reach up to the player. */
 @Composable
@@ -390,10 +417,6 @@ private fun CompassStrip(hud: HudState, width: Dp) {
                     val bmp = if (e.open) exit else shut
                     val tint = if (e.open) Ink.Signal else Ink.Pewter
                     if (bmp != null) drawImage(bmp, dstOffset = IntOffset((x - g / 2).roundToInt(), (4.dp.toPx()).roundToInt()), dstSize = IntSize(g.roundToInt(), g.roundToInt()), alpha = if (m.atEdge) 0.6f else 1f, colorFilter = ColorFilter.tint(tint))
-                    if (m.atEdge && m.count > 1) {
-                        val t = measurer.measure(m.count.toString(), small.copy(color = tint))
-                        drawText(t, topLeft = Offset(x - t.size.width / 2f, 4.dp.toPx() + g - t.size.height / 2f))
-                    }
                     if (e === nearest && !m.atEdge) drawLine(tint, Offset(x - g / 2, 4.dp.toPx() + g + 1.dp.toPx()), Offset(x + g / 2, 4.dp.toPx() + g + 1.dp.toPx()), 1.5.dp.toPx())
                 }
             }

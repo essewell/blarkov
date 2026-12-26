@@ -84,6 +84,10 @@ Traders give tasks; progress is counted in the raid and only kept if you get out
 
 Always Low Tide, spawn at the west road by the Chandlery, Storm Drain open, 4 Waders and no Runners for the first 6 minutes. A `Coach` in `core` watches the raid and shows one line at a time, each at the moment it is useful, each once: move, aim, search, take, heavy, hurt, exits, stay in the exit, lockbox. Never pauses the game, never blocks the view, can be turned off. Dying in the first raid gives the gear back once ("Gravik fished your things out. He won't again.").
 
+The first raid has one more Wader than the four: he walks the forecourt of the Chandlery (`Tuning.FIRST_RAID_NEAR_ROUTE`, from its east end), so a player who goes to the first building meets him. A player who has not had him on screen by 60 s (standing still, or gone the other way) is walked up to by him (`World.meetWader`, `Brain.lookAt`), so the aim lesson, which is shown only when a man is on the screen and in sight (`Coach`, `ViewBox`), is never left without one.
+
+**Nobody fires from where you cannot see him.** A bot that is not inside the picture the player has (`core/ViewBox.kt`: the camera's rectangle at rest and when aiming, less a margin, and not the area under the exit strip) does not shoot at him, nor pins him down with suppressing fire; he closes in or goes round until he is on the screen. The Lockkeeper is the exception. The aspect comes from the real view (`World.viewAspect`, set by `RaidView`). A key or the exit strip fades while a man the player can see stands under it (`HudRules.under`).
+
 **A raid the phone cut off.** Leaving the app pauses the raid. If Android closes the game while it is in the background, the player gets back exactly what he took in and nothing he found there, and the title slip says so. If the game stops while he is playing, he dies, the tide takes him or he leaves by the pause menu, it costs the gear as always; the lockbox stays (`RaidCheckpoint`).
 
 ## 7. Screens

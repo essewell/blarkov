@@ -131,3 +131,23 @@ class KeysAndStripTest {
         }
     }
 }
+
+class UnderTheHudTest {
+    @Test fun aManInTheMiddleOfTheScreenIsMidScreen() {
+        val spots = HudRules.spotsOnScreen(listOf(0f to 0f), 2000f, 1000f)
+        assertEquals(listOf(1000f to 500f), spots)
+    }
+
+    @Test fun aManUnderTheStripMakesItFadeAndOneBesideItDoesNot() {
+        val strip = floatArrayOf(700f, 0f, 1300f, 210f)
+        fun under(u: Float, v: Float) = HudRules.under(strip[0], strip[1], strip[2], strip[3], 20f, HudRules.spotsOnScreen(listOf(u to v), 2000f, 1000f))
+        assertTrue("on the strip", under(0f, -0.4f))
+        assertTrue("a hand's breadth under it", under(0.1f, -0.27f))
+        assertFalse("well below it", under(0f, 0f))
+        assertFalse("off to the side", under(0.5f, -0.4f))
+    }
+
+    @Test fun noMenMeansNothingFades() {
+        assertFalse(HudRules.under(0f, 0f, 2000f, 1000f, 0f, emptyList()))
+    }
+}

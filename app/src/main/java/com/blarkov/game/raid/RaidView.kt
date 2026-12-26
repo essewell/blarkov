@@ -13,6 +13,7 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import com.blarkov.game.audio.AudioEngine
+import com.blarkov.game.core.Tuning
 import com.blarkov.game.render.AssetSource
 import com.blarkov.game.render.Egl
 import com.blarkov.game.render.RaidScene
@@ -198,6 +199,7 @@ class RaidView(
             val ready = r.ready
             try {
                 session.loadFrac = r.loadFrac
+                if (drawnH > 0) w.viewAspect = (drawnW.toFloat() / drawnH).coerceIn(Tuning.VIEW_ASPECT_MIN * 0.75f, 3f)
                 // The raid starts when it can be seen.
                 if (ready) {
                     acc += if (w.time < (session.watch?.slowUntil ?: 0f)) dt else dt * speed
@@ -217,6 +219,7 @@ class RaidView(
                 val i = session.input
                 val aiming = i.aimX != 0f || i.aimY != 0f || w.player.triggerHeld
                 scene.frame(w, aiming, acc / STEP_SEC, dt)
+                session.camX = scene.camera.x; session.camY = scene.camera.y; session.camTiles = scene.camera.tiles
                 r.draw(w, aiming, dt)
                 drawn++
                 errors = 0

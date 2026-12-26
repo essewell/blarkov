@@ -113,6 +113,39 @@ object StashOps {
         return null
     }
 
+    // ── What you found ────────────────────────────────────────────────────
+
+    /** Things found in a raid that lie in the rig, pockets or pack: they go with you into the next raid, and the next death takes them. The lockbox keeps its own. */
+    fun findsOnYou(p: Profile): List<ItemStack> =
+        p.loadout.namedGrids().filter { it.first != "Secure" }.flatMap { (_, g) -> g.items.map { it.stack } }.filter { it.foundInRaid }
+
+    /** What of the kit at risk was found in a raid, worn pieces and their contents included. */
+    fun findsValue(p: Profile): Int {
+        fun found(s: ItemStack): Int = if (s.foundInRaid) s.totalValue() else s.grid?.items.orEmpty().sumOf { found(it.stack) }
+        return p.loadout.slots.values.sumOf { found(it) } + p.loadout.pockets.items.sumOf { found(it.stack) }
+    }
+
+    /** The word for the key and the line: what [findsOnYou] holds, said in marks. */
+    const val FINDS_STILL_ON_YOU = "You still carry what you found. Put it in the stash."
+    const val NOTHING_TO_PUT_AWAY = "Nothing you found is on you."
+
+    /** Puts every find from the rig, pockets and pack in the stash. What the stash has no room for stays; bought and brought things never move. Returns the words to show. */
+    fun putFindsAway(p: Profile): String {
+        val finds = findsOnYou(p)
+        if (finds.isEmpty()) return NOTHING_TO_PUT_AWAY
+        var moved = 0
+        // Big things first: a full stash then keeps the small ones out, not a rifle.
+        for (s in finds.sortedByDescending { it.def.w * it.def.h }) if (p.loadoutToStash(s)) moved++
+        val left = finds.size - moved
+        return when {
+            left == 0 -> "Put ${things(moved)} in the stash."
+            moved == 0 -> STASH_FULL
+            else -> "$STASH_FULL ${things(left)} stay${if (left == 1) "s" else ""} with you."
+        }
+    }
+
+    private fun things(n: Int) = if (n == 1) "1 find" else "$n finds"
+
     fun throwAway(p: Profile, s: ItemStack): Boolean = p.stash.remove(s) || p.loadout.removeAnywhere(s)
 
     // ── Sorting and filtering ─────────────────────────────────────────────

@@ -416,6 +416,14 @@ private fun OrderDocket(o: com.blarkov.game.core.StandingOrder?, onClick: () -> 
     }
 }
 
+/** What the trader says on a task's slip. A task that can be handed in says nothing: the waiting words (come back when it is done) would sit over the key that hands it in. */
+internal fun taskSlipLine(def: TaskDef, accepted: Boolean, isDone: Boolean, ready: Boolean): String? = when {
+    isDone -> def.done
+    ready -> null
+    accepted -> def.waiting
+    else -> def.offer
+}
+
 @Composable
 private fun TaskSlip(game: GameState, t: Trader, def: TaskDef, onClose: () -> Unit, say: (String) -> Unit) {
     val p = game.profile
@@ -427,7 +435,7 @@ private fun TaskSlip(game: GameState, t: Trader, def: TaskDef, onClose: () -> Un
     PaperSheet(onClose, width = 320.dp) {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(def.title, style = Paper.Title)
-            Text(if (isDone) def.done else if (st != null) def.waiting else def.offer, style = Paper.Body)
+            taskSlipLine(def, st != null, isDone, ready)?.let { Text(it, style = Paper.Body) }
             for (i in def.objectives.indices) {
                 val o = def.objectives[i]; val have = Tasks.progress(p, def, i)
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {

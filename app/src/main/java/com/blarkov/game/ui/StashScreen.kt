@@ -174,6 +174,8 @@ private fun TopBar(game: GameState, onBack: () -> Unit, onGo: (() -> Unit)?) {
                 style = Type.Label, maxLines = 1,
             )
         }
+        // Only while something found is on you: bought and brought kit is not touched by it.
+        if (StashOps.findsOnYou(p).isNotEmpty()) PlateKey("Put finds away", { notices.say(StashOps.putFindsAway(p)); game.changed() }, Modifier.width(176.dp), height = 48.dp, glyph = "shelves")
         PlateKey("Sort", {
             if (StashOps.sort(p)) game.changed() else notices.say(StashOps.NO_ROOM)
         }, Modifier.width(96.dp), height = 48.dp, glyph = "swap")

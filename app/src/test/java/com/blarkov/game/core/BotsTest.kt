@@ -1,6 +1,7 @@
 package com.blarkov.game.core
 
 import kotlin.math.abs
+import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
@@ -14,8 +15,9 @@ import org.junit.Test
 internal const val DT = 1f / 60f
 
 /** A flat arena with a hardy, unarmed-looking player who never moves unless a test moves him. */
-internal class Arena(val map: GameMap = GameMap(60, 30), seed: Int = 1) {
-    val w = World(map, Random(seed))
+/** [aspect] is the player's screen: wide by default, so the tests of what bots do keep their distances; the ones about the screen itself say their own. */
+internal class Arena(val map: GameMap = GameMap(60, 30), seed: Int = 1, aspect: Float = 3f) {
+    val w = World(map, Random(seed)).also { it.viewAspect = aspect }
     val player = Actor(0, "You", Faction.PLAYER, 40.5f, 15.5f).also {
         it.health = Health(60f)
         Spawner.starterKit().forEach { s -> it.equipment.pickUp(s) }
@@ -161,7 +163,8 @@ class BotCoverTest {
     /** A pillar at x=24, y 14..17 between a bot at (22.5, 19.5) and the player east (14.7 tiles, on the bot's screen): tiles at x=23 behind it are cover. */
     private fun arena(profile: BrainProfile = BrainProfile.PMC): Pair<Arena, Actor> {
         val a = Arena()
-        a.player.x = 37.2f   // on his screen: a bot off it holds its fire
+        a.player.x = 37.2f   // on his screen (a wide one): a bot off it holds its fire
+        a.player.aim = PI.toFloat()
         a.wall(24, 14, 24, 17)
         val b = a.bot(profile, 22.5f, 19.5f, gun = Catalog.KORD)
         b.equipment[Slot.PRIMARY]!!.magCount = 2

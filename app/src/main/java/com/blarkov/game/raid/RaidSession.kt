@@ -23,6 +23,7 @@ import com.blarkov.game.core.RaidLog
 import com.blarkov.game.core.TaskChange
 import com.blarkov.game.core.Tuning
 import com.blarkov.game.core.World
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -82,6 +83,8 @@ data class HudState(
     val brokenLimb: String? = null,
     /** Something hostile is seen, or has hit you or been shot at lately: the keys stay at full strength. */
     val threat: Boolean = false,
+    /** Hostile men in the player's sight, as ([HudRules.spotsOnScreen]): how far from the middle of the screen, in screen heights. The keys under one of them fade. */
+    val hostiles: List<Pair<Float, Float>> = emptyList(),
 )
 
 /** "Stock take, 4 of 6": [done] when the objective is met. */
@@ -239,6 +242,11 @@ class RaidSession(
     private val ripples = RippleTracker()
     /** The Coach's line shown on the HUD until cleared (null) or replaced. Set from the game thread only. */
     var coach: String? = null
+    /** Where the camera looks (centre and view height in tiles), written by the view's render thread after each frame and read by the game thread to say where men stand on the screen. */
+    @Volatile var camX = 0f
+    @Volatile var camY = 0f
+    /** The view's height in tiles; 0 until the first frame. */
+    @Volatile var camTiles = 0f
     /** How far the picture has got in loading, 0..1; written by the view's render thread, read by the loading card. */
     @Volatile var loadFrac = 0f
     private val startValue = player.equipment.totalValue()
@@ -251,6 +259,14 @@ class RaidSession(
         if (w.log.hitsOnPlayer.lastOrNull()?.let { w.time - it.time < recent } == true) return true
         if (w.log.engagements.lastOrNull()?.let { w.time - it.time < recent } == true) return true
         return w.actors.any { a -> a.alive && !a.surrendered && p.hostileTo(a) && hypot(a.x - p.x, a.y - p.y) < HudRules.THREAT_SIGHT_TILES && w.map.hasLos(p.x, p.y, a.x, a.y) }
+    }
+
+    private fun hostilesOnScreen(w: World, p: Actor): List<Pair<Float, Float>> {
+        val tiles = camTiles
+        if (tiles <= 0f) return emptyList()
+        return w.actors.filter { a -> a.alive && !a.surrendered && p.hostileTo(a) && w.map.hasLos(p.x, p.y, a.x, a.y) }
+            .map { a -> (a.x - camX) / tiles to (a.y - camY) / tiles }
+            .filter { (u, v) -> abs(u) <= HudRules.SPOT_MAX_U && abs(v) <= HudRules.SPOT_MAX_V }
     }
 
     fun send(c: Cmd) { cmds.add(c) }
@@ -368,6 +384,7 @@ class RaidSession(
             ripples = ripples.snapshot(),
             coach = coach,
             threat = underThreat(w, p),
+            hostiles = hostilesOnScreen(w, p),
             ready = stepped,
             hasModes = (spec?.modes?.size ?: 0) > 1,
             canSwap = p.equipment[if (p.activeSlot == Slot.PRIMARY) Slot.HOLSTER else Slot.PRIMARY] != null,
