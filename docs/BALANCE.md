@@ -144,3 +144,33 @@ Changes that touch the numbers: nobody fires at the player from where he cannot 
 Deaths by Runner 75% (starter), 75% (middle), 60% (best); median death range 4.4-4.6 tiles. Every survival figure is inside its band, so nothing was tuned. The starter is on the low edge of its band (it was 47%, the noise of 300 raids is about 3 points, the rule costs the Runners some ambushes from outside the picture). The starter hideout pace (40 raids for every build) is above 25-35 because of that and of the lost kits; the middle and best kits are inside. Left alone: the number follows the survival rate, and the survival rate is in its band.
 
 First raid by `FirstManOnScreenTest` (30 seeds, a man on the screen by 90 s): standing still median 31 s, none missing; looting the Chandlery median 32 s, none missing. Walking straight to the Toll Arch: raids end at about 34 s and nobody sees a man (not asserted).
+
+## After the first fight fixes (26 December)
+
+Changes that touch the numbers: a Wader without a round left gives up (before, he stood silent for the rest of the raid); a man who only had a glimpse of his target walks on instead of waiting at the corner again and again; a hurt man who has not been hit for 10 s stops hiding; nobody opens fire through a corner only he can see round.
+
+300 raids per kit as above, and 900 per kit (`-Pblarkov.balance.raids=900`), because 300 cannot tell these builds apart. "Before" is 3cb29ca8 with the same tools.
+
+| | 300 raids, before | 300 raids, now | 900 raids, before | 900 raids, now | target |
+|---|---|---|---|---|---|
+| starter survival (got out) | 54% | 53% (48%) | 49% (45%) | 52% (48%) | 40-55% |
+| middle survival (got out) | 58% | 54% (50%) | 56% (54%) | 57% (54%) | 50-65% |
+| best survival (got out) | 72% | 76% (74%) | 73% (70%) | 75% (73%) | 60-75% |
+| first raid survival (a third as many raids) | 88% | 86% | 85% | 82% | forgiving |
+| starter loot out, survived: mean / median | | 131k / 95k mk | 120k / 83k mk | 116k / 84k mk | |
+| starter raids for every build | 26.2 | 25.1 | 29.4 | 28.7 | 25-35 |
+| middle / best raids for every build | 15.6 / 11.4 | 19.1 / 11.5 | 16.9 / 11.7 | 16.9 / 11.4 | |
+| stuck raids | 0 | 0 | 0 | 0 | 0 |
+
+Nothing was tuned: every figure of the 900 is inside its band, and later raids moved by 1 to 3 points, within the noise. The 76% of the best kit over 300 raids is noise too (75% over 900). The starter's 42% and 40 raids of the section above were measured before the changes of 25 December's last round.
+
+**A beginner's first 110 seconds** (200 first raids, seeds 1 to 200, the phone's picture; "silent" and "hidden" are the raids in which the man he met did not fire for over 30 s in all, in open view or behind something inside the picture):
+
+| Player | died | silent | hidden | met nobody |
+|---|---|---|---|---|
+| stands still: d0fc9afb / 3cb29ca8 / now | 67 / 26 / 20 | 29 / 48 / 0 | 108 / 101 / 0 | 0 / 0 / 0 |
+| shoots back badly (14 degrees off, 2 to 3.5 s late) | 32 / 10 / 10 | 32 / 29 / 0 | 44 / 36 / 0 | 0 / 0 / 0 |
+| loots the Chandlery, never shoots | 0 / 0 / 41 | 0 / 0 / 0 | 0 / 0 / 0 | 200 / 200 / 0 |
+| loots the Chandlery, shoots back badly | 0 / 0 / 15 | 0 / 0 / 0 | 0 / 0 / 0 | 200 / 200 / 0 |
+
+The looter met nobody before, because the near Wader waited until his starting place was outside the picture, walls or not. `FirstFightFixesTest`, `HurtBehindACrateTest`, `OutOfRoundsTest` and `FirstManOnScreenTest` hold these.

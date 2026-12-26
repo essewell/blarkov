@@ -259,18 +259,18 @@ class MainActivity : ComponentActivity() {
     private fun onRaidEnd(result: RaidResult) {
         checkpoint?.close()
         checkpoint = null
-        // What came home is read before the profile takes it: applying the raid moves the stacks away.
+        // What came home, and how a course judges it, is read before the profile takes it: applying the raid moves the stacks away.
         val home = ResultText.home(result.survivor.equipment)
         val lost = ResultText.items(result.lost)
         val xpBefore = profile.xp
         run("KIT out: ${RunWatch.tally(result.survivor.equipment)}")
+        debugScene?.course?.let { c -> (screen as? Screen.Raid)?.session?.world?.let { w -> run("VERDICT ${c.verdict(w)?.let { "not as it should: $it" } ?: "ok"}") } }
         val changes = profile.applyRaid(result.survivor.equipment, result.status, result.xp, result.log)
         val returned = profile.gearReturned
         profile.gearReturned = false
         game.raidEnded(lost = result.status != RaidStatus.SURVIVED && result.status != RaidStatus.RUN_THROUGH, rescued = returned)
         game.changed()
         run("RESULT ${result.status} seconds=${result.seconds} exit=${result.exitName} xp=${result.xp} loot=${result.lootValue} lost=${result.lostValue} returned=$returned")
-        debugScene?.course?.let { c -> (screen as? Screen.Raid)?.session?.world?.let { w -> run("VERDICT ${c.verdict(w)?.let { "not as it should: $it" } ?: "ok"}") } }
         tellSave("after the raid")
         // Read after the raid is applied: what Gravik put back is in the loadout now, and the lockbox is not part of it.
         val rescued = if (returned) ResultText.home(profile.loadout).filterNot { it.lockbox } else emptyList()
