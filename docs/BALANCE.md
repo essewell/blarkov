@@ -123,3 +123,24 @@ Changes that touch the numbers: bots shoot a player only when he is on his scree
 | starter raids for the three level 3 builds / every build | 23 / 34 | |
 
 Deaths by Runner 68% in the starter and middle kits. The middle kit sits on the lower edge of its band and the best kit on the upper edge, both within the 3 points of noise, so nothing was tuned. First raid by autopilot (`FirstMinutesTest`, 50 seeds): median 7 s to the first open box, median 58 s to the first hostile man on screen.
+
+## After the view-rule fixes (25 December, second pass)
+
+Changes that touch the numbers: nobody fires at the player from where he cannot see him. "Seen" is the camera's real rectangle at rest and when aiming (`core/ViewBox.kt`, margin 1.5 tiles) minus the exit strip. A bot that is off the picture closes in or goes round (after 2.5 s out of the picture he also leaves cover); a pinned player who is hidden is not suppressed. The first raid has four Waders at the start and a fifth walking the Chandlery forecourt from 25 s.
+
+300 raids per kit, seeds from 1000, 3 threads (`-Pblarkov.balance=true -Pblarkov.balance.raids=300`):
+
+| | now | target |
+|---|---|---|
+| starter survival (got out) | 42% (39%) | 40-55% |
+| middle survival (got out) | 58% (56%) | 50-65% |
+| best survival (got out) | 72% (70%) | 60-75% |
+| first raid survival (100 raids), loot mean | 91%, 98k mk | forgiving |
+| starter loot out, survived: mean / median | 104k / 78k mk | median band held, mean above it as before |
+| starter raids for the three level 3 builds / every build | 26.9 / 40.3 | 25-35 for the last levels |
+| middle / best raids for every build | 16.6 / 11.9 | |
+| stuck raids | 0 | 0 |
+
+Deaths by Runner 75% (starter), 75% (middle), 60% (best); median death range 4.4-4.6 tiles. Every survival figure is inside its band, so nothing was tuned. The starter is on the low edge of its band (it was 47%, the noise of 300 raids is about 3 points, the rule costs the Runners some ambushes from outside the picture). The starter hideout pace (40 raids for every build) is above 25-35 because of that and of the lost kits; the middle and best kits are inside. Left alone: the number follows the survival rate, and the survival rate is in its band.
+
+First raid by `FirstManOnScreenTest` (30 seeds, a man on the screen by 90 s): standing still median 31 s, none missing; looting the Chandlery median 32 s, none missing. Walking straight to the Toll Arch: raids end at about 34 s and nobody sees a man (not asserted).
