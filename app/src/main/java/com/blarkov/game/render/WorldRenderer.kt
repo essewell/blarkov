@@ -78,6 +78,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     private var sightX = Float.NaN
     private var sightY = Float.NaN
     private var sightVersion = -1
+    private var sightReach = 0f
     /** Per lamp of the map: its rays, and the state of the doors they were cast under. They only change when a door does. */
     private val lampRays1 = Array(map.lights.size) { FloatArray(LAMP_RAYS * 2) }
     private val lampCastAt = IntArray(map.lights.size) { -1 }
@@ -324,13 +325,15 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
 
     private fun castSight(world: World) {
         val p = scene.actors.of(world.player)
-        // Standing still with the doors as they were: the same rays, already on the GPU.
-        if (!RenderConfig.baseline && abs(p.x - sightX) < SIGHT_STILL && abs(p.y - sightY) < SIGHT_STILL && sightVersion == scene.grid.version) return
-        sightX = p.x; sightY = p.y; sightVersion = scene.grid.version
+        // SIGHT_F shows nothing past sightRange + SIGHT_FADE; one tile more keeps the soft end of a stopped ray out of the picture.
+        val reach = min(RaidScene.sightRange(world.mood) + SIGHT_FADE + 1f, SIGHT_RANGE)
+        // Standing still with the doors and the weather as they were: the same rays, already on the GPU.
+        if (!RenderConfig.baseline && abs(p.x - sightX) < SIGHT_STILL && abs(p.y - sightY) < SIGHT_STILL && sightVersion == scene.grid.version && sightReach == reach) return
+        sightX = p.x; sightY = p.y; sightVersion = scene.grid.version; sightReach = reach
         for (i in 0 until SIGHT_RAYS) {
             val a = (i + 0.5f) * 2f * PI_F / SIGHT_RAYS
-            rays[i * 2] = scene.grid.cast(p.x, p.y, cos(a), sin(a), SIGHT_RANGE, WALL_SINK, false)
-            rays[i * 2 + 1] = min(scene.grid.thin, SIGHT_RANGE)
+            rays[i * 2] = scene.grid.cast(p.x, p.y, cos(a), sin(a), reach, WALL_SINK, false)
+            rays[i * 2 + 1] = min(scene.grid.thin, reach)
         }
         sightRays.position(0); sightRays.put(rays, 0, SIGHT_RAYS * 2).position(0)
         glBindTexture(GL_TEXTURE_2D, sightTexture)
@@ -516,28 +519,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         sprites.opacity = 1f
         sprites.flush()
         roofs()
-        doorsOverRoofs(world)
         coveredPeople(world)
-    }
-
-    /** From outside a roof hides its own doors. The ones near you are drawn again on top, glowing a little, so you can find the way in. */
-    private fun doorsOverRoofs(world: World) {
-        val p = world.player
-        var any = false
-        for (d in scene.doors) {
-            if (hypotF(d.hingeX - p.x, d.hingeY - p.y) > DOOR_NEAR) continue
-            val tx = d.door.x; val ty = d.door.y
-            // An outside door has roof on one side and none on the other.
-            val outside = map.indoors(tx - 0.5f, ty + 0.5f) != map.indoors(tx + 1.5f, ty + 0.5f) || map.indoors(tx + 0.5f, ty - 0.5f) != map.indoors(tx + 0.5f, ty + 1.5f)
-            if (!outside) continue
-            val covered = scene.roofShown.indices.any { scene.roofShown[it] > 0.3f && map.roofs[it].contains(tx, ty) }
-            if (!covered) continue
-            sprites.lift = DOOR_LIFT
-            sprites.draw(if (d.door.locked) doorLocked else if (d.door.lockId != null) doorSteel else doorWood, d.hingeX, d.hingeY, cos(d.angle), sin(d.angle))
-            any = true
-        }
-        sprites.lift = 0f
-        if (any) sprites.flush()
     }
 
     private fun mapSize(p: Program) = p.set("uMapSize", map.w.toFloat(), map.h.toFloat())
@@ -1177,8 +1159,6 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val EXIT_CLEAR_NEAR = 14f
         /** A closed exit is chalked at nearly full strength, with a bar across it. */
         const val CLOSED_MARK = 0.85f
-        const val DOOR_NEAR = 9f
-        const val DOOR_LIFT = 0.5f
         /** How much loot that is not within reach stands out from the ground. */
         const val BOX_LIFT = 0.2f
         /** A coat was the biggest thing on the floor; drawn at this share of its size it is still the biggest of the loose things. */

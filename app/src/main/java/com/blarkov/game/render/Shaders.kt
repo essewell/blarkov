@@ -152,7 +152,7 @@ void main() {
   }
   if (uRain > 0.0 && open > 0.1) {
     float take = uRain * open;
-    // Polished stone glints at pixel size and a puddle is wide: judge the gloss over a ring a quarter tile across, so only real puddles pool.
+    // Polished stone glints at pixel size: outside puddles the wet ground shines with the mean of a ring a quarter tile across, so no speckle.
     float basin = gloss;
     if (!roof && !fill) {
       basin = gloss;
@@ -162,8 +162,10 @@ void main() {
       }
       basin /= 9.0;
     }
-    float pool = smoothstep(0.35, 0.62, basin);
-    gloss = mix(gloss, basin, 0.7 * take);
+    // Measured over the baked map: mud 0.45 to 0.72, asphalt, gravel and slabs to 0.67, a pothole 0.8, the shore 0.86, a puddle 1. The
+    // ring cannot tell them apart (mud 0.6, a small puddle 0.7). Roof sheets have no puddles and shine all over, so they keep their own scale.
+    float pool = roof ? smoothstep(0.35, 0.62, gloss) : max(smoothstep(0.72, 0.86, gloss), smoothstep(0.18, 0.42, water));
+    gloss = mix(gloss, basin, 0.7 * take * (1.0 - pool));
     albedo *= 1.0 - 0.40 * take * (1.0 - pool);
     // Bare ground only gets damp: the shine goes to the puddles.
     gloss = max(gloss, min(mix(0.80, 0.96, pool), gloss + take * (0.04 + 0.45 * pool)));
@@ -521,21 +523,26 @@ void main() {
   vec3 n = vec3(nxy, sqrt(clamp(1.0 - dot(nxy, nxy), 0.02, 1.0)));
   float g = s.b, rough = max(1.0 - g, 0.12);
 
-  // Sun shadow: five taps around the point, compared with the height of what is there.
-  float ang = texture(uNoise, gl_FragCoord.xy / 256.0).b * 6.28;
-  vec2 j = vec2(cos(ang), sin(ang)) * uSoft;
   vec4 mask = texture(uMask, tuv);
-  highp vec2 tap = vec2(1.0, -1.0) / uFrame.zw * uDyn.x;
+  // Everything the sun does is multiplied by uKey, so a mood without one (the fret) reads none of this.
   float sun = 0.0;
-  for (int i = 0; i < 5; i++) {
-    vec2 off = i == 0 ? vec2(0.0) : (i == 1 ? j : i == 2 ? -j : i == 3 ? vec2(-j.y, j.x) : vec2(j.y, -j.x));
-    float top = texture(uMask, min(tuv + off * tap, uDyn.yz)).r * 8.0;
-    sun += 1.0 - smoothstep(height + 0.06, height + 0.30, top);
+  if (uKey.r + uKey.g + uKey.b > 0.0) {
+    // Sun shadow: five taps around the point, compared with the height of what is there.
+    float ang = texture(uNoise, gl_FragCoord.xy / 256.0).b * 6.28;
+    vec2 j = vec2(cos(ang), sin(ang)) * uSoft;
+    highp vec2 tap = vec2(1.0, -1.0) / uFrame.zw * uDyn.x;
+    for (int i = 0; i < 5; i++) {
+      vec2 off = i == 0 ? vec2(0.0) : (i == 1 ? j : i == 2 ? -j : i == 3 ? vec2(-j.y, j.x) : vec2(j.y, -j.x));
+      float top = texture(uMask, min(tuv + off * tap, uDyn.yz)).r * 8.0;
+      sun += 1.0 - smoothstep(height + 0.06, height + 0.30, top);
+    }
+    sun *= 0.2;
+    // Slow patches of cloud drift over the ground on days with a sun.
+    if (uCloud > 0.0) {
+      float drift = texture(uNoise, world * 0.011 + uWindDir * uTime * 0.0045).a * 0.65 + texture(uNoise, world * 0.027 - uWindDir * uTime * 0.007 + 0.4).a * 0.35;
+      sun *= 1.0 - uCloud * smoothstep(0.52, 0.76, drift);
+    }
   }
-  sun *= 0.2;
-  // Slow patches of cloud drift over the ground on days with a sun.
-  float drift = texture(uNoise, world * 0.011 + uWindDir * uTime * 0.0045).a * 0.65 + texture(uNoise, world * 0.027 - uWindDir * uTime * 0.007 + 0.4).a * 0.35;
-  sun *= 1.0 - uCloud * smoothstep(0.52, 0.76, drift);
 
   float under = field.g * (1.0 - smoothstep(2.9, 3.2, height));     // under a roof, unless this is the roof
   float corner = field.b * (1.0 - smoothstep(0.8, 2.2, height));
@@ -547,8 +554,10 @@ void main() {
   float wat = smoothstep(0.84, 0.94, g);
   float cloud = texture(uNoise, world * 0.021 + n.xy * (0.10 + 0.08 * wat) + uTime * vec2(0.0021, 0.0013)).a;
   vec3 spec = uSky * g * g * (0.05 + 0.07 * smoothstep(0.35, 0.75, cloud) * g * g + 0.5 * (1.0 - n.z)) * open * (1.0 - 0.6 * under);
-  float broad = texture(uNoise, world * 0.0125 + n.xy * 0.05 + uTime * vec2(0.0016, 0.0011) + 0.3).a;
-  spec += uSky * wat * (0.02 + 0.02 * smoothstep(0.35, 0.85, broad) + 0.10 * length(n.xy) * (0.6 + 0.8 * broad)) * open * (1.0 - 0.7 * under);
+  if (wat > 0.0) {
+    float broad = texture(uNoise, world * 0.0125 + n.xy * 0.05 + uTime * vec2(0.0016, 0.0011) + 0.3).a;
+    spec += uSky * wat * (0.02 + 0.02 * smoothstep(0.35, 0.85, broad) + 0.10 * length(n.xy) * (0.6 + 0.8 * broad)) * open * (1.0 - 0.7 * under);
+  }
 
   float ndl = max(dot(n, uToSun), 0.0);
   float power = min(2.0 / (rough * rough * rough * rough) - 2.0 + 0.001, 600.0);
@@ -751,7 +760,7 @@ void main() {
   else {
     // Rings only on the ground and on water: leaves, roofs and people are not wet pools.
     if (texture(uMisc, vS * uDyn).g * 8.0 > 0.3) discard;
-    float wet = smoothstep(0.35, 0.62, texture(uSurface, vS * uDyn).b);
+    float wet = smoothstep(0.80, 0.92, texture(uSurface, vS * uDyn).b);
     float r = length(vP); a = exp(-pow((r - 0.25 - 0.6 * vAge) * 7.0, 2.0)) * (1.0 - vAge) * 0.22 * mix(0.5, 1.0, wet);
   }
   a *= (1.0 - dry) * uAmount;
