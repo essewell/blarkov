@@ -26,7 +26,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | joined build | `people` | played and judged twice; the first review's 14 findings are fixed or partly fixed, leaving on foot, handing in and building were seen working | see "last round" |
 | last round | `people`, `building`, `core` | landed; final check done (ready to try on a real phone, five faults); the faults are fixed at 654d789a, the rail bridge partly | see "first fight" |
 | first fight | `people` | started 00:10 on 26 December | measure deaths and idle Waders in a beginner's first raid again after the fixes, the aim lesson, a balance run |
-| then | `render`, main checkout | README pictures are being taken again (light and land beyond the edge changed) | put them in `docs/progress/`; PR text |
+| then | main checkout | README pictures taken again on 26 December from 654d789a | PR text when the first fight has landed; then Emmett plays it on the Pixel |
 
 ## For integration
 
