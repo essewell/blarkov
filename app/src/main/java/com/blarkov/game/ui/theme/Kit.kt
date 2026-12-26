@@ -211,7 +211,8 @@ fun BrassTab(label: String, selected: Boolean, onClick: () -> Unit, modifier: Mo
             },
         )
         Row(Modifier.padding(horizontal = 14.dp).padding(top = if (selected) 0.dp else 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label, style = Type.Label.copy(color = Ink.Soot))
+            // Soot on the shaded brass of a tab that is not selected was 2.5:1; chalk on it is well over 4.5:1.
+            Text(label, style = Type.Label.copy(color = if (selected) Ink.Soot else Ink.Chalk))
             if (count > 0) Box(Modifier.size(22.dp).background(Ink.Soot, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) { Text("$count", style = Type.Tag.copy(color = Ink.Chalk)) }
         }
     }

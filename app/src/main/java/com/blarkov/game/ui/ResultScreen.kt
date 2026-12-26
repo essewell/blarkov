@@ -76,7 +76,7 @@ private const val PAPER_BEATS = 8
 /** The beat on which thing number [n] is laid out, and the last beat: every thing must have its turn before the counting stops. */
 internal fun thingBeat(n: Int) = PAPER_BEATS / 2 + minOf(n, MAX_ITEM_BEATS)
 internal fun lastBeat(d: ResultData, tasks: Int): Int {
-    val things = if (ResultText.lost(d.result)) d.home.count { it.lockbox } + minOf(d.lost.size, MAX_LOST_ROWS) else d.home.size
+    val things = if (ResultText.lost(d.result)) d.home.count { it.lockbox } + (if (d.result.gearReturned) minOf(d.rescued.size, MAX_LOST_ROWS) + minOf(d.stayed.size, MAX_LOST_ROWS) else minOf(d.lost.size, MAX_LOST_ROWS)) else d.home.size
     return PAPER_BEATS + tasks + minOf(things, MAX_ITEM_BEATS) + 2
 }
 private val FOOT_KEY_H = 64.dp
@@ -213,10 +213,11 @@ private fun SteelSide(d: ResultData, beat: Int, modifier: Modifier) {
         Column(Modifier.weight(1f).fillMaxHeight().edgeFade(scroll).verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (lost) {
                 Tray("The lockbox", "lockbox", lockbox, beat, 0, 1f, emptyWords = if (beat >= 2) ResultText.EMPTY_LOCKBOX else null) { slip = it }
-                if (d.lost.isNotEmpty() && beat >= 2) {
-                    // Gravik's kit is in your hands again: said at full strength. What the marsh kept is shown dimmed and named as such.
-                    if (r.gearReturned) Tray("Gravik brought back", "take", d.lost.take(MAX_LOST_ROWS), beat, lockbox.size, 1f, more = d.lost.size - MAX_LOST_ROWS) { slip = it }
-                    else Tray("Stayed in Brackwater", null, d.lost.take(MAX_LOST_ROWS), beat, lockbox.size, 0.5f, more = d.lost.size - MAX_LOST_ROWS) { slip = it }
+                if (beat >= 2) {
+                    // Gravik's kit is in your hands again: said at full strength, and only what he really brought. What the marsh kept is shown dimmed and named as such.
+                    val kept = if (r.gearReturned) d.stayed else d.lost
+                    if (r.gearReturned && d.rescued.isNotEmpty()) Tray("Gravik brought back", "take", d.rescued.take(MAX_LOST_ROWS), beat, lockbox.size, 1f, more = d.rescued.size - MAX_LOST_ROWS) { slip = it }
+                    if (kept.isNotEmpty()) Tray("Stayed in Brackwater", null, kept.take(MAX_LOST_ROWS), beat, lockbox.size + (if (r.gearReturned) minOf(d.rescued.size, MAX_LOST_ROWS) else 0), 0.5f, more = kept.size - MAX_LOST_ROWS) { slip = it }
                 }
             } else Tray("Came home", null, lockbox, beat, 0, 1f, minRows = HOME_ROWS, emptyWords = if (beat >= 2) "You came out with nothing." else null) { slip = it }
         }

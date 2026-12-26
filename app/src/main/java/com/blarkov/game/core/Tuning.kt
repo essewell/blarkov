@@ -127,6 +127,19 @@ object Tuning {
     // The first raid (docs/CONTENT.md section 6).
     const val FIRST_RAID_WADERS = 4
     const val FIRST_RAID_NO_RUNNERS_SEC = 360f
+    /** One Runner, not three, comes to the first raid. */
+    const val FIRST_RAID_RUNNERS = 1
+    /** Where the first raid starts: on the road south of the Chandlery, far enough from the map edge that the first picture is ground, water and a roof, not forest. */
+    val FIRST_RAID_START = 14.5f to 15.5f
+    /** The first building, whose boxes are all there in the first raid. */
+    const val FIRST_RAID_RICH_AREA = "Chandlery"
+    /** The Wader that walks in sight of the start starts his route this far from it. */
+    const val FIRST_RAID_NEAR_MIN = 12f
+    const val FIRST_RAID_NEAR_MAX = 24f
+
+    /** What the player's screen shows around him (render/Camera.kt at its widest, a little over): a bot he cannot see holds its fire and closes in instead. */
+    const val VIEW_HALF_H = 8.5f
+    const val VIEW_HALF_W = 15f
 
     // The Lockkeeper.
     const val BOSS_HEALTH_MULT = 1.6f

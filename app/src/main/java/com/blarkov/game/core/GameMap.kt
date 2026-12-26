@@ -87,6 +87,9 @@ data class Occluder(val x0: Float, val y0: Float, val x1: Float, val y1: Float, 
  */
 /** The longest run of bridge or fence tiles that is taken to stand over water. */
 private const val MAX_SPAN = 12
+/** How many times [GameMap.pushedOut] pushes a circle out of the walls it overlaps, and how far past the wall it leaves it, tiles. */
+private const val PUSH_ROUNDS = 4
+private const val PUSH_SLACK = 0.001f
 
 class GameMap(val w: Int, val h: Int) {
     val tiles = Array(w * h) { Tile.GRASS }
@@ -264,6 +267,28 @@ class GameMap(val w: Int, val h: Int) {
             if ((x - nx) * (x - nx) + (y - ny) * (y - ny) < r * r) return false
         }
         return true
+    }
+
+    /**
+     * Where a circle of radius [r] that was moved to ([x], [y]) and overlaps walls ends up once each wall pushes it out along
+     * its own normal: round a corner the circle slides, where trying one axis at a time stops dead. Null if it is inside a tile or cannot be freed.
+     */
+    fun pushedOut(x: Float, y: Float, r: Float): Pair<Float, Float>? {
+        var px = x; var py = y
+        repeat(PUSH_ROUNDS) {
+            var deepest = 0f; var wx = 0f; var wy = 0f
+            for (ty in floor(py - r).toInt()..floor(py + r).toInt()) for (tx in floor(px - r).toInt()..floor(px + r).toInt()) {
+                if (walkable(tx, ty)) continue
+                val nx = px.coerceIn(tx.toFloat(), tx + 1f); val ny = py.coerceIn(ty.toFloat(), ty + 1f)
+                val d = kotlin.math.hypot(px - nx, py - ny)
+                if (d >= r) continue
+                if (d < 1e-4f) return null
+                if (r - d > deepest) { deepest = r - d; wx = (px - nx) / d; wy = (py - ny) / d }
+            }
+            if (deepest == 0f) return px to py
+            px += wx * (deepest + PUSH_SLACK); py += wy * (deepest + PUSH_SLACK)
+        }
+        return if (circleFree(px, py, r)) px to py else null
     }
 
     /**

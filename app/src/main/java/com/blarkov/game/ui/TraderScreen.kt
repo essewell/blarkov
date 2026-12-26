@@ -102,7 +102,7 @@ fun TraderScreen(game: GameState, traderId: String, tab: TraderTab, setTab: (Tra
     val t = Traders.ALL.first { it.id == traderId }
     val levels = com.blarkov.game.core.Station.values().associateWith { p.hideout.level(it) }
     val room = rememberHideoutBake(levels, game.windowMood())
-    var speech by remember(traderId) { mutableStateOf(TraderLines.greeting(t, p.level, p.raids, game.lastRaidLost)) }
+    var speech by remember(traderId) { mutableStateOf(TraderLines.greeting(t, p.level, p.raids, game.lastRaidLost, game.lastRaidRescued)) }
 
     Box(Modifier.fillMaxSize()) {
         Backdrop(room?.scene)

@@ -35,8 +35,11 @@ object HudRules {
 
     fun clock(seconds: Int): String = "%02d:%02d".format(java.util.Locale.ROOT, seconds.coerceAtLeast(0) / 60, seconds.coerceAtLeast(0) % 60)
 
-    /** The exit nearest to the player, or null with none. */
-    fun nearestExit(exits: List<ExitMark>): ExitMark? = exits.minByOrNull { it.tiles }
+    /** A shut exit is named only when it is this close: it is not the one he is walking to. */
+    const val SHUT_NAMED_TILES = 12f
+
+    /** The one the strip names: the nearest open exit, or a shut one only if it is within [SHUT_NAMED_TILES]. Null with none. */
+    fun nearestExit(exits: List<ExitMark>): ExitMark? = exits.filter { it.open || it.tiles <= SHUT_NAMED_TILES }.minByOrNull { it.tiles }
 
     fun exitLine(e: ExitMark): String = "${e.name}, ${e.tiles.roundToInt()} m" + if (e.open) "" else ", ${e.note}"
 

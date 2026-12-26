@@ -18,16 +18,16 @@ class FirstRaidTest {
         return Spawner.newRaid(map, player, Random(seed), f)
     }
 
-    @Test fun theFirstRaidIsLowTideWithFourWadersAndNoRunnersAtFirst() {
+    @Test fun theFirstRaidIsLowTideWithItsWadersAndNoRunnersAtFirst() {
         val w = firstRaid(5)
         assertTrue(w.firstRaid)
         assertEquals(Mood.LOW_TIDE, w.mood)
-        assertEquals(Tuning.FIRST_RAID_WADERS, w.actors.count { it.faction == Faction.SCAV })
+        assertEquals(Tuning.FIRST_RAID_WADERS + 1, w.actors.count { it.faction == Faction.SCAV })
         assertEquals(0, w.actors.count { it.faction == Faction.PMC })
         assertTrue(w.map.extracts.filter { it.kind == ExtractKind.CHANCE }.all { w.extractOpen(it) })
         w.godMode = true
         repeat(((Tuning.FIRST_RAID_NO_RUNNERS_SEC + 5f) * 60).toInt()) { w.update(1f / 60f) }
-        assertTrue(w.actors.count { it.faction == Faction.PMC } in 1..Spawner.START_PMCS)
+        assertTrue(w.actors.count { it.faction == Faction.PMC } in 1..Tuning.FIRST_RAID_RUNNERS)
         assertTrue(w.actors.any { it.faction == Faction.PMC })
     }
 
@@ -80,7 +80,9 @@ class FirstRaidTest {
     @Test fun movesHintOnlyForAPlayerWhoStandsStill() {
         val w = firstRaid(2)
         val coach = Coach()
-        repeat(60 * 4) { w.update(1f / 60f); coach.update(w, 1f / 60f) }
+        repeat(60 * 2) { w.update(1f / 60f); coach.update(w, 1f / 60f) }
+        assertEquals("the goal comes first", Hint.GOAL.line, coach.line)
+        repeat(60 * 8) { w.update(1f / 60f); coach.update(w, 1f / 60f) }
         assertEquals(Hint.MOVE.line, coach.line)
         // the hint goes by itself, and is not repeated
         repeat(60 * 10) { w.update(1f / 60f); coach.update(w, 1f / 60f) }

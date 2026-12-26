@@ -102,10 +102,15 @@ class GameState(
     var lastRaidLost by mutableStateOf(persist && prefs.getBoolean(KEY_LAST_LOST, false))
         private set
 
-    fun raidEnded(lost: Boolean) {
+    /** The raid that was lost was the first, and Gravik brought the kit back: nobody says "you lost it all". */
+    var lastRaidRescued by mutableStateOf(persist && prefs.getBoolean(KEY_LAST_RESCUED, false))
+        private set
+
+    fun raidEnded(lost: Boolean, rescued: Boolean = false) {
         raidForecast = null
         lastRaidLost = lost
-        if (persist) prefs.edit().putBoolean(KEY_CUT_SHORT, false).putBoolean(KEY_LAST_LOST, lost).apply()
+        lastRaidRescued = lost && rescued
+        if (persist) prefs.edit().putBoolean(KEY_CUT_SHORT, false).putBoolean(KEY_LAST_LOST, lost).putBoolean(KEY_LAST_RESCUED, lastRaidRescued).apply()
     }
 
     fun cutShortSeen() {
@@ -121,7 +126,8 @@ class GameState(
         lastMood = Mood.LOW_TIDE
         cutShort = false
         lastRaidLost = false
-        if (persist) prefs.edit().putString(KEY_MOOD, Mood.LOW_TIDE.id).putBoolean(KEY_CUT_SHORT, false).putBoolean(KEY_LAST_LOST, false).apply()
+        lastRaidRescued = false
+        if (persist) prefs.edit().putString(KEY_MOOD, Mood.LOW_TIDE.id).putBoolean(KEY_CUT_SHORT, false).putBoolean(KEY_LAST_LOST, false).putBoolean(KEY_LAST_RESCUED, false).apply()
         changed()
     }
 
@@ -134,6 +140,7 @@ class GameState(
         private const val KEY_CUT_SHORT = "ui_cut_short"
         private const val KEY_CUT_RETURNED = "ui_cut_returned"
         private const val KEY_LAST_LOST = "ui_last_lost"
+        private const val KEY_LAST_RESCUED = "ui_last_rescued"
     }
 }
 

@@ -38,7 +38,8 @@ fun MenuHost(game: GameState, router: Router, onRaid: () -> Unit, onExit: () -> 
                             Dest.Stash -> StashScreen(game, onBack = { router.back() }, onGo = { router.push(Dest.Deploy) })
                             Dest.Deploy -> DeployScreen(
                                 game, if (router.before == Dest.Stash) "Back to the stash" else "Back to the cottage",
-                                onBack = { router.back() }, onStash = { if (router.before == Dest.Stash) router.back() else router.push(Dest.Stash) }, onGo = onRaid,
+                                onBack = { router.back() }, onStash = { if (router.before == Dest.Stash) router.back() else router.push(Dest.Stash) },
+                                onTraders = { router.push(Dest.Trader("gravik")) }, onGo = onRaid,
                             )
                             is Dest.Trader -> TraderScreen(
                                 game, d.id, d.tab, setTab = { router.replace(d.copy(tab = it)) },

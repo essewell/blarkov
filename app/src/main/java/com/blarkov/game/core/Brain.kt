@@ -1,6 +1,7 @@
 package com.blarkov.game.core
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
 
@@ -303,7 +304,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
             val want = atan2(t.y - me.y, t.x - me.x) + Math.toRadians(aimOffset.toDouble()).toFloat()
             turnToward(me, want, profile.turnRate * dt)
             if (wep.magCount == 0) reload(w, me)
-            else if (reaction <= 0f && s.clearShot && stance != Stance.HIDE && World.angleDiff(me.aim, want) < 0.25f && d < profile.vision * 1.1f) shoot(w, me, wep, dt)
+            else if (reaction <= 0f && s.clearShot && stance != Stance.HIDE && World.angleDiff(me.aim, want) < 0.25f && d < profile.vision * 1.1f && (boss != null || onHisScreen(me, t))) shoot(w, me, wep, dt)
         } else if (suppress) {
             val want = atan2(s.lastY - me.y, s.lastX - me.x)
             turnToward(me, want, profile.turnRate * dt)
@@ -311,6 +312,9 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
             else if (World.angleDiff(me.aim, want) < 0.25f && !s.friendOnLine(w, me, null, s.lastX, s.lastY)) shoot(w, me, wep, dt)
         }
     }
+
+    /** A man the player cannot see on his screen does not shoot him: the first shot comes after the player has had the chance to see the man. */
+    private fun onHisScreen(me: Actor, t: Actor) = !t.isPlayer || (abs(me.x - t.x) <= Tuning.VIEW_HALF_W && abs(me.y - t.y) <= Tuning.VIEW_HALF_H)
 
     private fun openFight(w: World, me: Actor, t: Actor, d: Float, dt: Float) {
         if (s.sees) {
@@ -329,7 +333,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
             fun open(dx: Float, dy: Float) = w.map.circleFree(me.x + dx * STRAFE_LOOK_TILES, me.y + dy * STRAFE_LOOK_TILES, me.radius)
             if (!open(-ay * strafeDir, ax * strafeDir)) strafeDir = if (open(ay * strafeDir, -ax * strafeDir)) -strafeDir else 0f
             var mx = -ay * strafeDir * 0.6f; var my = ax * strafeDir * 0.6f
-            if (d > range + 3f) { mx += ax * 0.7f; my += ay * 0.7f } else if (d < maxOf(range * 0.5f, TOO_CLOSE_TILES) && open(-ax, -ay)) { mx -= ax * 0.6f; my -= ay * 0.6f }
+            if (d > range + 3f || (boss == null && !onHisScreen(me, t))) { mx += ax * 0.7f; my += ay * 0.7f } else if (d < maxOf(range * 0.5f, TOO_CLOSE_TILES) && open(-ax, -ay)) { mx -= ax * 0.6f; my -= ay * 0.6f }
             val k = if (me.reloading || me.healing) 0.6f else profile.run / RUN_BASE
             me.moveX = mx * k; me.moveY = my * k
             path = emptyList()

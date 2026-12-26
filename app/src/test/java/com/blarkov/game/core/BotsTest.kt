@@ -158,9 +158,10 @@ internal fun visibleSpot(w: World, from: Actor, dist: Float): Pair<Float, Float>
 }
 
 class BotCoverTest {
-    /** A pillar at x=24, y 14..17 between a bot at (22.5, 19.5) and the player far east: tiles at x=23 behind it are cover. */
+    /** A pillar at x=24, y 14..17 between a bot at (22.5, 19.5) and the player east (14.7 tiles, on the bot's screen): tiles at x=23 behind it are cover. */
     private fun arena(profile: BrainProfile = BrainProfile.PMC): Pair<Arena, Actor> {
         val a = Arena()
+        a.player.x = 37.2f   // on his screen: a bot off it holds its fire
         a.wall(24, 14, 24, 17)
         val b = a.bot(profile, 22.5f, 19.5f, gun = Catalog.KORD)
         b.equipment[Slot.PRIMARY]!!.magCount = 2

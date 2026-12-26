@@ -31,6 +31,15 @@ class FriendlyFireTest {
         assertTrue(enemy.alive)
     }
 
+    @Test fun aFriendNearTheLineHoldsAnAutomaticGunBecauseItsBulletsSpread() {
+        val a = Arena()
+        val rear = a.bot(BrainProfile.SCAV, 28.5f, 15.5f, gun = Catalog.KORD)
+        a.bot(BrainProfile.SCAV, 31.5f, 16.1f)
+        val s = Senses(BrainProfile.SCAV)
+        s.look(a.w, rear, false)
+        assertTrue("0.6 tiles off the line at 3 tiles is in the way of a burst", s.friendInLine)
+    }
+
     @Test fun botsOfOneSideKeepAFigureApartButNotFromThePlayer() {
         val a = Arena()
         val x = Actor(300, "A", Faction.SCAV, 20f, 10f); val y = Actor(301, "B", Faction.SCAV, 20.8f, 10f)

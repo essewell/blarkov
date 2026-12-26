@@ -46,7 +46,9 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -128,7 +130,7 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
         val stripW = (maxWidth - (rightW + 12.dp) * 2).coerceIn(120.dp, 300.dp)
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = stripW), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             CompassStrip(hud, stripW)
-            Coach(hud.coach)
+            if (!lootOpen) Coach(hud.coach)
             if (!lootOpen) for (t in hud.taskTicks) TaskTickTag(t)
         }
 
@@ -140,7 +142,7 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
             val fireSide = if (left) Alignment.CenterEnd else Alignment.CenterStart
             val weaponSide = if (left) Alignment.CenterStart else Alignment.CenterEnd
             Column(Modifier.align(fireSide).alpha(keyAlpha), horizontalAlignment = if (left) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HoldKey("Fire", "fire", k(72)) { session.input.buttonFire = it }
+                HoldKey("Fire", "fire", k(72), dimmed = hud.magSize <= 0) { session.input.buttonFire = it }
                 HudKey(if (hud.crouch) "Stand" else "Crouch", if (hud.crouch) "stand" else "crouch", k(56), deep = hud.crouch) { session.send(Cmd.Crouch) }
             }
             Column(Modifier.align(weaponSide).alpha(keyAlpha), horizontalAlignment = if (left) Alignment.Start else Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -151,7 +153,9 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
                     }
                     if (hud.canSwap) HudKey("Swap", "swap", k(56)) { session.send(Cmd.Swap) }
                 }
+                // The bag has its own place: at the foot it sat beside the interact key and slid sideways whenever that came and went.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HudKey("Bag", "bag", k(56)) { session.send(Cmd.OpenInventory) }
                     HudKey("Heal", "heal", k(56), dimmed = !hud.canHeal) { session.send(Cmd.Heal) }
                     HudKey("Reload", "reload", k(56), dimmed = !hud.canReload, pulse = HudRules.lowMagazine(hud)) { session.send(Cmd.Reload) }
                 }
@@ -162,7 +166,6 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
                 Happening(hud)
                 BreathLine(hud)
                 Row(Modifier.alpha(keyAlpha), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
-                    HudKey("Bag", "bag", k(56)) { session.send(Cmd.OpenInventory) }
                     val key = hud.interactKey
                     val label = hud.interactLabel
                     if (key != null && label != null) InteractKey(label, k(56)) { session.send(Cmd.Interact(key)) }
@@ -276,10 +279,16 @@ private fun ProgressPlate(label: String, frac: Float) {
 }
 
 @Composable
-private fun Coach(line: String?) {
+internal fun coachLine(line: String?): String? {
     var gone by remember(line) { mutableStateOf(false) }
     LaunchedEffect(line) { if (line != null) { delay(HudRules.COACH_MS); gone = true } }
-    if (line != null && !gone) Plate(Modifier.alpha(PLATE_ALPHA), fixings = false, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
+    return line.takeIf { !gone }
+}
+
+@Composable
+private fun Coach(line: String?) {
+    val line = coachLine(line)
+    if (line != null) Plate(Modifier.alpha(PLATE_ALPHA), fixings = false, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
         Text(line, style = Type.Body, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -345,7 +354,14 @@ private fun CompassStrip(hud: HudState, width: Dp) {
     val exit = rememberGlyphBitmap("exit")
     val shut = rememberGlyphBitmap("shut")
     val nearest = HudRules.nearestExit(hud.exits)
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    // The same marks the strip draws: the name stands under its own mark, with an arrow when that mark is at the edge, behind you.
+    val px = with(LocalDensity.current) { width.toPx() }
+    val labelMark = nearest?.let { n ->
+        val half = px / 2f
+        HudRules.stripMarks(hud.exits, hud.aim, HALF_VIEW, half, half - with(LocalDensity.current) { 16.dp.toPx() }, px, with(LocalDensity.current) { 22.dp.toPx() }, with(LocalDensity.current) { 1.dp.toPx() })
+            .firstOrNull { it.exit === n }
+    }
+    Box(Modifier.width(width)) {
         Plate(Modifier.size(width, 40.dp).alpha(PLATE_ALPHA).semantics { contentDescription = nearest?.let { "Nearest exit: " + HudRules.exitLine(it) } ?: "No exits" }, fixings = false, deep = true, contentPadding = PaddingValues(0.dp)) {
             Canvas(Modifier.fillMaxSize()) {
                 val half = HALF_VIEW
@@ -382,8 +398,21 @@ private fun CompassStrip(hud: HudState, width: Dp) {
                 }
             }
         }
-        if (nearest != null) Plate(Modifier.alpha(PLATE_ALPHA), fixings = false, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
-            Text(HudRules.exitLine(nearest), style = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (nearest != null) {
+            val x = labelMark?.x ?: (px / 2f)
+            val arrow = when { labelMark?.atEdge != true -> ""; x < px / 2f -> "\u2190 "; else -> " \u2192" }
+            Box(
+                Modifier.padding(top = 43.dp).layout { m, c ->
+                    val p = m.measure(c.copy(minWidth = 0, minHeight = 0))
+                    val left = (x - p.width / 2f).coerceIn(0f, (c.maxWidth - p.width).coerceAtLeast(0).toFloat())
+                    layout(c.maxWidth, p.height) { p.placeRelative(left.roundToInt(), 0) }
+                },
+            ) {
+                Plate(Modifier.alpha(PLATE_ALPHA), fixings = false, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                    val line = HudRules.exitLine(nearest)
+                    Text(if (arrow.endsWith(" ")) arrow + line else line + arrow, style = Type.Small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }
@@ -512,12 +541,12 @@ private fun HudKey(label: String, glyph: String, size: Dp, deep: Boolean = false
 
 /** Fire: held, Oxide, because it is the one key that hurts. */
 @Composable
-private fun HoldKey(label: String, glyph: String, size: Dp, onChange: (Boolean) -> Unit) {
+private fun HoldKey(label: String, glyph: String, size: Dp, dimmed: Boolean = false, onChange: (Boolean) -> Unit) {
     val fb = LocalFeedback.current
     val change by rememberUpdatedState(onChange)
     var down by remember { mutableStateOf(false) }
     Plate(
-        Modifier.defaultMinSize(minWidth = size, minHeight = size).offset(y = if (down) 2.dp else 0.dp).alpha(PLATE_ALPHA)
+        Modifier.defaultMinSize(minWidth = size, minHeight = size).offset(y = if (down) 2.dp else 0.dp).alpha(if (dimmed) PLATE_ALPHA * 0.5f else PLATE_ALPHA)
             .semantics { role = Role.Button; contentDescription = "$label, hold" }
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); down = true; fb.tick(); change(true); waitForUpOrCancellation(); down = false; change(false) } },
         texture = Tex.Oxide, fixings = false, pressed = down, contentPadding = PaddingValues(2.dp),
@@ -552,6 +581,8 @@ private fun InteractKey(label: String, height: Dp, onTap: () -> Unit) {
 internal fun interactGlyph(label: String): String {
     val w = label.substringBefore(' ').lowercase()
     return when {
+        // A door is a door whether it is being opened or closed; the crate lid is for the things that open to be searched.
+        label.contains("door", ignoreCase = true) -> "door"
         w.startsWith("search") || w.startsWith("open") || w.startsWith("loot") -> "open"
         w.startsWith("leave") || w.startsWith("extract") -> "exit"
         w.startsWith("pay") -> "marks"

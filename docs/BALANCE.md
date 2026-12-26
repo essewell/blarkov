@@ -106,3 +106,20 @@ What changed:
 - Task supply, starter kit, raids per hand-in: Ledger x2 5.4 (was 3.7), Eel skins x2 1.6 (1.1), Barometer 12.5 (13.3), 6 Waders 3.2 (3.3), 3 Runners 5.7 (5.4), 6 boxes in the Chandlery 6.4 (6.8).
 
 Left over the band: the starter mean is 97k without the Tide book, 107k with it, the median 76k is inside. The three things that keep the mean up are the chart recorder, the relay board and the Barometer, which the guard test and the task need. I stopped here rather than thin the boxes further, because every cut from now on empties the places where the hideout materials lie. The hideout pace went from 29.5 to 35.9 raids for every build, back near the 38 the doc held before the materials were made common. Do not tune on less than 400 raids: the starter mean moves by 7k between runs of the same code.
+
+## After the people fixes (25 December)
+
+Changes that touch the numbers: bots shoot a player only when he is on his screen (8.5 by 15 tiles) and close in otherwise; the first raid starts on the road south of the Chandlery with one Runner at most, rich Chandlery boxes and one more Wader walking toward the start; friend-in-line margin grows with weapon spread; the player slides along door and wall corners.
+
+300 raids per kit, seeds from 1000 (`-Pblarkov.balance.raids=300`), after the loot values:
+
+| | now | target |
+|---|---|---|
+| starter survival (got out) | 47% (44%) | 40-55% |
+| middle survival (got out) | 50% (48%) | 50-65% |
+| best survival (got out) | 75% (73%) | 60-75% |
+| first raid survival (100 raids), loot mean | 86%, 91k mk | forgiving |
+| starter loot out, survived: mean / median | 107k / 84k mk | median band held, mean above it as before |
+| starter raids for the three level 3 builds / every build | 23 / 34 | |
+
+Deaths by Runner 68% in the starter and middle kits. The middle kit sits on the lower edge of its band and the best kit on the upper edge, both within the 3 points of noise, so nothing was tuned. First raid by autopilot (`FirstMinutesTest`, 50 seeds): median 7 s to the first open box, median 58 s to the first hostile man on screen.

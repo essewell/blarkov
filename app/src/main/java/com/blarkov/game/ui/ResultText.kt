@@ -22,9 +22,13 @@ class ResultData(
     val lost: List<HomeItem>,
     val xpBefore: Int,
     val xpAfter: Int,
+    /** What Gravik put back in the loadout after a lost first raid: the kit taken in, not what was carried at the end. */
+    val rescued: List<HomeItem> = emptyList(),
 ) {
     val broughtOut get() = home.sumOf { it.value }
     val found get() = home.filter { it.found }.sumOf { it.value }
+    /** What the marsh kept of a lost first raid: the things found in it, which Gravik could not know about. */
+    val stayed get() = lost.filter { it.found }
 }
 
 /** Where the experience bar stood, as fractions of the level it is in. */
@@ -70,8 +74,11 @@ object ResultText {
     /** The label and figure pairs under the stamp. */
     fun rows(d: ResultData): List<Pair<String, String>> = buildList {
         if (lost(d.result)) {
-            // Gravik fishes the gear out the first time, so "Lost" alone would contradict the slip under it.
-            add((if (d.result.gearReturned) "Lost, and brought back" else "Lost") to Words.marks(d.result.lostValue))
+            // Gravik fishes the kit out the first time: what he brought back and what the marsh kept are told apart.
+            if (d.result.gearReturned) {
+                add("Brought back" to Words.marks(d.rescued.sumOf { it.value }))
+                add("Stayed in Brackwater" to Words.marks(d.stayed.sumOf { it.value }))
+            } else add("Lost" to Words.marks(d.result.lostValue))
             add("Came home in the lockbox" to Words.marks(d.result.lockboxValue))
         } else {
             add("Brought out" to Words.marks(d.broughtOut))

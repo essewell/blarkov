@@ -265,6 +265,10 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         if (map.circleFree(nx, a.y, a.radius)) a.x = nx
         val ny = a.y + my * sp * dt
         if (map.circleFree(a.x, ny, a.radius)) a.y = ny
+        // A door jamb or a post stops both axes at once; the player slides round the corner instead (bots walk exact paths).
+        if (a.isPlayer && (a.x != nx || a.y != ny)) map.pushedOut(nx, ny, a.radius)?.let { (px, py) ->
+            if ((px - ox) * mx + (py - oy) * my > (a.x - ox) * mx + (a.y - oy) * my) { a.x = px; a.y = py }
+        }
         if (a.speedNow > Tuning.SPRINT_SPEED && !a.crouch) {
             a.footstepTimer -= dt
             if (a.footstepTimer <= 0f) { a.footstepTimer = Tuning.STEP_NOISE_INTERVAL_SEC; noisesMade += Noise(a.x, a.y, Tuning.STEP_NOISE_RADIUS, a, false) }
@@ -444,7 +448,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         val w = a.weapon ?: return
         val modes = w.def.weapon?.modes ?: return
         w.modeIndex = (w.modeIndex + 1) % modes.size
-        if (a.isPlayer) fx += Fx.Message(w.fireMode.name)
+        if (a.isPlayer) fx += Fx.Message(if (w.fireMode == FireMode.AUTO) "Auto" else "Single")
     }
 
     private fun updateBullets(dt: Float) {

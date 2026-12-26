@@ -72,7 +72,7 @@ private const val INTRO_MS = 3200L
  * intro and the loading of a raid share. [gauge] is how far the loading has got (null for none).
  */
 @Composable
-fun ScenicCard(mood: Mood, title: String, line: String, hint: String, modifier: Modifier = Modifier, gauge: Float? = null) {
+fun ScenicCard(mood: Mood, title: String, line: String, hint: String, modifier: Modifier = Modifier, gauge: Float? = null, from: String? = null) {
     val far = rememberUiBitmap("ui/title_far.webp")
     val mist = rememberUiBitmap("ui/mist.webp")
     Box(modifier.fillMaxSize().background(Color.Black)) {
@@ -85,6 +85,7 @@ fun ScenicCard(mood: Mood, title: String, line: String, hint: String, modifier: 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(title, style = Type.Heading.copy(color = Ink.Soot))
                         Text(line, style = Paper.Body)
+                        if (from != null) Text(from, style = Paper.Label, modifier = Modifier.align(Alignment.End))
                         if (gauge != null) TideGauge(gauge, Modifier.fillMaxWidth().height(8.dp), still = true)
                     }
                 }
@@ -105,7 +106,7 @@ fun IntroScreen(onGo: () -> Unit) {
         onGo()
     }
     Box(Modifier.fillMaxSize().background(Color.Black).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onGo() }) {
-        ScenicCard(Mood.LOW_TIDE, "Go in, come out.", "That is all I want to see.", "Tap to go on.", Modifier.graphicsLayer { alpha = a.value })
+        ScenicCard(Mood.LOW_TIDE, "Go in, come out.", "That is all I want to see.", "Tap to go on.", Modifier.graphicsLayer { alpha = a.value }, from = "Gravik")
     }
 }
 

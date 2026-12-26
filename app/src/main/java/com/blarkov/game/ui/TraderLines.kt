@@ -10,10 +10,18 @@ object TraderLines {
     private fun pick(salt: Int, vararg l: String) = l[Math.floorMod(salt, l.size)]
 
     /** [salt] only decides which of the lines is said, so the same screen says the same thing twice. */
-    fun greeting(t: Trader, level: Int, raids: Int, lostLast: Boolean = false): String = if (lostLast && raids > 0) afterLoss(t, level + raids) else when (t.id) {
+    fun greeting(t: Trader, level: Int, raids: Int, lostLast: Boolean = false, rescued: Boolean = false): String =
+      if (lostLast && rescued && raids > 0) afterRescue(t) else if (lostLast && raids > 0) afterLoss(t, level + raids) else when (t.id) {
         "gravik" -> if (raids == 0) "Steel and powder. You pay, I do not ask." else pick(level + raids, "Still in one piece. Good for the books.", "Powder is dry. Prices are not.", "Something for the work, or something for the trade.")
         "mira" -> if (raids == 0) "If it is bleeding, I have something for it." else pick(level + raids, "Sit down a moment. Then buy something.", "You are walking straight. That is a start.", "Linen, steel, cloth. Take what you need.")
         else -> if (raids == 0) "I buy. I sell. I forget." else pick(level + raids, "Everything is for sale, including this conversation.", "Bring me what you cannot carry home.", "Keys, mostly. Somebody is always locked out.")
+    }
+
+    /** The first raid was lost and Gravik went in for the kit: the kit is back, and each says what they think of that. */
+    private fun afterRescue(t: Trader): String = when (t.id) {
+        "gravik" -> "I went in for it once. Once."
+        "mira" -> "Gravik fetched your kit. Do not make him do it twice."
+        else -> "Your gear came back without you. Remarkable."
     }
 
     /** The raid before was lost: nobody pretends otherwise, and nobody gloats. */

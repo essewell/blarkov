@@ -82,7 +82,7 @@ fun TideRowView(r: TideRow, dark: Boolean = false) {
 
 /** What you bring, what is at risk, what the radio says. Nothing here blocks: warnings are one strip over the primary. */
 @Composable
-fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash: () -> Unit, onGo: () -> Unit) {
+fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash: () -> Unit, onTraders: () -> Unit, onGo: () -> Unit) {
     game.rev
     val p = game.profile
     val e = p.loadout
@@ -182,7 +182,9 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { if (narrow) meal() }
                 val noGun = warnings.firstOrNull() == DeployInfo.NO_WEAPON
                 // No weapon is the one warning that is a key: it is what to do next, so it takes the primary and "Go in" steps back.
-                if (noGun) EnamelButton("No weapon. Open the stash", { if (!going) onStash() }, Modifier.heightIn(min = 56.dp).widthIn(min = 208.dp), glyph = "warning", primary = true)
+                // The stash has one to take, or it does not and Gravik sells them: the key says which and goes there.
+                val stashHasGun = p.stash.items.any { it.stack.def.weapon != null }
+                if (noGun) EnamelButton(if (stashHasGun) "No weapon. Open the stash" else "No weapon. See Gravik", { if (!going) (if (stashHasGun) onStash() else onTraders()) }, Modifier.heightIn(min = 56.dp).widthIn(min = 208.dp), glyph = "warning", primary = true)
                 else warnings.firstOrNull()?.let { w ->
                     Plate(Modifier.widthIn(max = 230.dp).arrives(), texture = Tex.Oxide, fixings = false, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

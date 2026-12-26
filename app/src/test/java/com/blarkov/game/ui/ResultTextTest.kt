@@ -2,6 +2,9 @@ package com.blarkov.game.ui
 
 import com.blarkov.game.core.Actor
 import com.blarkov.game.core.Catalog
+import com.blarkov.game.core.Equipment
+import com.blarkov.game.core.Profile
+import com.blarkov.game.core.RaidLog
 import com.blarkov.game.core.Faction
 import com.blarkov.game.core.ItemStack
 import com.blarkov.game.core.Part
@@ -54,6 +57,22 @@ class ResultTextTest {
         assertTrue(ResultText.lost(result(RaidStatus.KIA)))
         assertTrue(ResultText.lost(result(RaidStatus.MIA)))
         assertFalse(ResultText.lost(result(RaidStatus.RUN_THROUGH)))
+    }
+
+    @Test fun theFirstLossListsWhatGravikBroughtBackAndNotWhatWasFoundOrCarried() {
+        val p = Profile.fresh()
+        val carried = Equipment().also { it.moveAllFrom(p.loadout) }
+        val taken = ResultText.items(carried.allStacks()).map { it.id }.sorted()
+        p.rememberCarried(carried)
+        // he found a watch, and dies with it on him
+        val dead = Equipment().also { e -> e.pickUp(ItemStack(Catalog.WATCH).also { it.foundInRaid = true }) }
+        val lost = ResultText.items(dead.allStacks())
+        p.applyRaid(Equipment(), RaidStatus.KIA, 0, RaidLog())
+        val rescued = ResultText.home(p.loadout).filterNot { it.lockbox }
+        assertEquals(taken, rescued.map { it.id }.sorted())
+        val d = ResultData(result(RaidStatus.KIA).copy(gearReturned = true), emptyList(), lost, 0, 0, rescued)
+        assertEquals(listOf(Catalog.WATCH.id), d.stayed.map { it.id })
+        assertEquals(listOf("Brought back", "Stayed in Brackwater", "Came home in the lockbox"), ResultText.rows(d).map { it.first })
     }
 
     @Test fun aPackAndWhatIsInItAreNotCountedTwice() {

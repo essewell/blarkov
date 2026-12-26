@@ -119,7 +119,7 @@ object Courses {
         ),
         // The Lockkeeper to the end: bell, retreat, sluice and dark, then his key and the strongroom.
         Course(
-            "keeper", 8, OUT, exit = "railgate", start = 88f to 57f, forecast = forecast(8, keeper = true),
+            "keeper", 10, OUT, exit = "railgate", start = 88f to 57f, forecast = forecast(10, keeper = true),
             stage = { w ->
                 w.actors.removeAll { !it.isPlayer && it.faction != Faction.KEEPER }
                 give(w, ItemStack(Catalog.A545_AP, 60), ItemStack(Catalog.A545_AP, 60), ItemStack(Catalog.A545_AP, 60))

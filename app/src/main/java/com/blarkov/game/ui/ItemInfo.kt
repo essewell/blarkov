@@ -1,5 +1,6 @@
 package com.blarkov.game.ui
 
+import com.blarkov.game.core.Catalog
 import com.blarkov.game.core.Category
 import com.blarkov.game.core.FireMode
 import com.blarkov.game.core.Hideout
@@ -37,12 +38,15 @@ fun itemEffects(s: ItemStack): List<String> {
         if (s.magAmmo != null) out += "Loaded: ${s.magCount} x ${s.magAmmo?.name}."
     }
     d.ammo?.let { a ->
-        out += "${a.caliber.label} round. ${a.damage.toInt()} damage."
+        // A shell is its pellets: what the gun that fires it throws, not one hit of 28.
+        val pellets = Catalog.all.mapNotNull { it.weapon }.filter { it.caliber == a.caliber }.maxOfOrNull { it.pellets } ?: 1
+        out += if (pellets > 1) "${a.caliber.label} round. $pellets pellets, ${a.damage.toInt()} damage each." else "${a.caliber.label} round. ${a.damage.toInt()} damage."
         out += "Goes through armor up to class ${(a.penetration / 10f).toInt()} while the armor is fresh."
     }
     d.armor?.let { a ->
         val slow = (a.speedPenalty * 100).toInt()
         out += "Armor class ${a.armorClass}." + if (slow > 0) " Slows you by $slow%." else ""
+        out += if (d.category == Category.HELMET) "Covers the head." else "Covers chest and stomach."
         out += "Condition ${s.durability.toInt()} of ${a.maxDurability.toInt()}. It wears with every hit."
     }
     d.grid?.let { g -> out += "Holds ${g.w} by ${g.h} cells of kit." }
