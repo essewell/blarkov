@@ -676,29 +676,21 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         for (n in tiles) crown(n % map.w + 0.5f, n / map.w + 0.5f, scatter(n), art, height, parallax, clear, 1f, faintest)
     }
 
-    /** Woodland beyond the edge: a crown on about every second tile, except where the edge opens for an exit. */
+    /** Woodland beyond the edge: a crown on every tile whose folded-back tile inside the map is a tree, so the trunks of the folded ground are never bare. */
     private fun outsideCrowns() {
         val r = OUTSIDE
         for (ty in max(floor(top).toInt(), -r)..min(floor(top + viewH).toInt(), map.h + r - 1)) for (tx in max(floor(left).toInt(), -r)..min(floor(left + viewW).toInt(), map.w + r - 1)) {
             if (tx in 0 until map.w && ty in 0 until map.h) continue
             val seed = scatter(tx * 7919 + ty * 104729 + 17)
-            if (seed < 0.5f) continue
-            val ex = tx.coerceIn(0, map.w - 1); val ey = ty.coerceIn(0, map.h - 1)
-            if (!edgeIsWoods(ex, ey)) continue
+            if (map[foldTile(tx, map.w), foldTile(ty, map.h)] != Tile.TREE) continue
             val dist = hypotF(max(max(-tx - 0.5f, tx + 0.5f - map.w), 0f), max(max(-ty - 0.5f, ty + 0.5f - map.h), 0f))
             val dark = 1f - 0.9f * smooth(dist / r)
             crown(tx + 0.5f, ty + 0.5f, seed, treeCrowns, CROWN_HEIGHT, CROWN_PARALLAX, TREE_CLEAR, dark, TREE_FAINTEST)
         }
     }
 
-    /** True when the edge tile and its neighbours along the edge are all trees: where it is not, there is an exit and the ground stays open. */
-    private fun edgeIsWoods(ex: Int, ey: Int): Boolean {
-        for (d in -2..2) {
-            val tile = if (ex == 0 || ex == map.w - 1) map[ex, ey + d] else map[ex + d, ey]
-            if (tile != Tile.TREE) return false
-        }
-        return true
-    }
+    /** The tile inside the map that tile [t] beyond an edge folds back onto (see [MapChunks.foldSegments]). */
+    private fun foldTile(t: Int, size: Int) = if (t < 0) -t - 1 else if (t >= size) 2 * size - 1 - t else t
 
     /** Crowns on the last two tiles of the map are smaller, so they do not hang three tiles inward over the road and its lorries. */
     private fun edgeScale(x: Float, y: Float): Float {
@@ -1153,8 +1145,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val OUTSIDE = 16
         /** Where a hall's rooflights stand, as fractions of the roof: x, y for each. */
         private val ROOFLIGHTS = mapOf("cannery" to floatArrayOf(0.22f, 0.55f, 0.5f, 0.3f, 0.78f, 0.62f), "cold store" to floatArrayOf(0.3f, 0.35f, 0.62f, 0.7f, 0.82f, 0.4f))
-        private const val ROOFLIGHT_HALF = 1.1f
-        private const val ROOFLIGHT_HEIGHT = 4f
+        private const val ROOFLIGHT_HALF = 1.5f
+        private const val ROOFLIGHT_HEIGHT = 1.6f
         const val BORDER_TILES = 2f
         const val BORDER_CROWN = 0.75f
         const val LAMP_FADE_SEC = 0.5f
