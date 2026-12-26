@@ -174,6 +174,10 @@ class Mixer(
     /** Debug only: what is sounding now, read from another thread, so it can be a frame out of date. */
     fun voiceNames() = voices.filter { it.active }.joinToString(",") { it.sample?.name ?: "?" }
     fun hasVoice(id: Int) = voices.any { it.active && it.id == id }
+    /** The newest start command the audio thread has dealt with, whether or not it found a voice. */
+    @Volatile private var playedUpTo = 0
+    /** Sounding, or asked for and not yet picked up by the audio thread: a caller that polls faster than that must not start it twice (a looped bed would then never stop). */
+    fun isAlive(id: Int) = id > playedUpTo || hasVoice(id)
     fun reverbName() = reverb.currentName
 
     // ───────────────────────────── rendering ─────────────────────────────
@@ -202,7 +206,7 @@ class Mixer(
             val c = ring[(t % RING).toInt()]
             if (c.seq != t + 1) break
             when (c.op) {
-                OP_PLAY -> startVoice(c)
+                OP_PLAY -> { startVoice(c); playedUpTo = c.id }
                 OP_SET -> findVoice(c.id)?.let { applySet(it, c) }
                 OP_STOP -> findVoice(c.id)?.let { fadeOut(it, c.a) }
                 OP_STOP_ALL -> for (v in voices) if (v.active) fadeOut(v, c.a)

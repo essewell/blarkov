@@ -122,7 +122,7 @@ class AudioEngine private constructor(context: Context) : AudioOut {
 
     override fun set(id: Int, gain: Float, pan: Float, lowpassHz: Float, send: Float, pitch: Float, rampSec: Float) = mixer.set(id, gain, pan, lowpassHz, send, pitch, rampSec)
     override fun stop(id: Int, fadeSec: Float) = mixer.stop(id, fadeSec)
-    override fun alive(id: Int) = id != 0 && mixer.hasVoice(id)
+    override fun alive(id: Int) = id != 0 && mixer.isAlive(id)
     override fun duck(busMask: Int, gain: Float, attackSec: Float, holdSec: Float, releaseSec: Float) = mixer.duck(busMask, gain, attackSec, holdSec, releaseSec)
     override fun muffle(cutoffHz: Float, holdSec: Float, releaseSec: Float) = mixer.muffle(cutoffHz, holdSec, releaseSec)
     override fun ring(level: Float, decaySec: Float) = mixer.ring(level, decaySec)
