@@ -27,14 +27,14 @@ object Stations {
 
     fun canBuild(p: Profile, s: Station): Boolean = p.hideout.nextCost(s) != null && costRows(p, s).none { it.short }
 
-    /** The words on the build key when it cannot be pressed: "Needs 2 more Bolts" or "Needs 1,200 mk more". */
+    /** The words on the build key when it cannot be pressed: "Needs 1 more Fuel canister", "Needs 3 more: Box of bolts" or "Needs 1,200 mk more". */
     fun missing(p: Profile, s: Station): String? {
         if (p.hideout.nextCost(s) == null) return null
         val rows = costRows(p, s).filter { it.short }
         if (rows.isEmpty()) return null
         val first = rows.first()
         return if (first.marks) "Needs ${marksText(first.need - first.have)} more"
-        else "Needs ${first.need - first.have} more ${first.label}"
+        else (first.need - first.have).let { n -> if (n == 1L) "Needs 1 more ${first.label}" else "Needs $n more: ${first.label}" }
     }
 
     fun buildLabel(p: Profile, s: Station): String = "Build, ${Words.marks(p.hideout.nextCost(s)?.marks ?: 0)}"

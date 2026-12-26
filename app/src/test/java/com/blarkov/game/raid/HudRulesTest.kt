@@ -31,10 +31,19 @@ class HudRulesTest {
     @Test fun nearestExitAndItsLine() {
         val far = ExitMark("Toll Arch", true, "open", 0f, 120f)
         val near = ExitMark("Eelman's Punt", false, "7,000 mk", 1f, 41.6f)
-        assertEquals(near, HudRules.nearestExit(listOf(far, near)))
+        assertEquals("a shut exit far off is not the one named", far, HudRules.nearestExit(listOf(far, near)))
+        val shutClose = ExitMark("Gantry Stair", false, "shut", 2f, 9f)
+        assertEquals("a shut one close by is", shutClose, HudRules.nearestExit(listOf(far, near, shutClose)))
+        assertNull(HudRules.nearestExit(listOf(near)))
         assertNull(HudRules.nearestExit(emptyList()))
         assertEquals("Eelman's Punt, 42 m, 7,000 mk", HudRules.exitLine(near))
         assertEquals("Toll Arch, 120 m", HudRules.exitLine(far))
+    }
+
+    @Test fun aDoorHasTheDoorGlyphWhetherItOpensOrCloses() {
+        assertEquals("door", interactGlyph("Open door"))
+        assertEquals("door", interactGlyph("Close door"))
+        assertEquals("open", interactGlyph("Search crate"))
     }
 
     @Test fun progressNamesWhatIsHappening() {

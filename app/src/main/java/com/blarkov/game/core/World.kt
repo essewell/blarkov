@@ -448,7 +448,7 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         val w = a.weapon ?: return
         val modes = w.def.weapon?.modes ?: return
         w.modeIndex = (w.modeIndex + 1) % modes.size
-        if (a.isPlayer) fx += Fx.Message(w.fireMode.name)
+        if (a.isPlayer) fx += Fx.Message(if (w.fireMode == FireMode.AUTO) "Auto" else "Single")
     }
 
     private fun updateBullets(dt: Float) {

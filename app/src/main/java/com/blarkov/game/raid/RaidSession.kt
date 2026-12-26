@@ -401,7 +401,7 @@ class RaidSession(
     private fun exitState(w: World, e: com.blarkov.game.core.ExtractDef) = when {
         e.kind == ExtractKind.CHANCE && !exitsKnown && e.id !in seenExits -> "not known"
         w.extractActive[e.id] != true -> "closed"
-        e.kind == ExtractKind.POWER && !w.powerOn -> "needs power"
+        e.kind == ExtractKind.POWER && !w.powerOn -> "turn the wheel"
         e.kind == ExtractKind.PAID && e.id !in w.extractPaid -> Words.marks(e.cost)
         else -> "open"
     }

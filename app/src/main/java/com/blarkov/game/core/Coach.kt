@@ -7,8 +7,8 @@ package com.blarkov.game.core
  */
 enum class Hint(val line: String, val urgent: Boolean = false) {
     MOVE("Left thumb walks. Push it to the rim and you run."),
-    AIM("Right thumb aims. Hold it to fire."),
-    SEARCH("Stand close and tap a box to search it."),
+    AIM("Right thumb aims. Push past the ring to fire."),
+    SEARCH("Stand close and tap Search."),
     TAKE("Tap what you want. It lands in your bags."),
     HEAVY("Heavy bags slow and tire you. Drop what you can spare."),
     HURT("Bleeding wears you down. Use a bandage.", urgent = true),

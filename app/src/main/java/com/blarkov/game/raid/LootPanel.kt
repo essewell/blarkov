@@ -143,7 +143,7 @@ fun LootPanel(loot: LootState, session: RaidSession, hud: HudState) {
             Modifier.align(Alignment.BottomStart).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp).height(trayH),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            BoxTray(loot, host, inventoryOnly, isBody, session, fb, { sheet = it }, setTried, Modifier.width(if (compact) BOX_W_COMPACT else BOX_W).fillMaxHeight())
+            BoxTray(loot, host, inventoryOnly, isBody, session, fb, { sheet = it }, setTried, coachLine(hud.coach), Modifier.width(if (compact) BOX_W_COMPACT else BOX_W).fillMaxHeight())
             YoursTray(loot, hud, host, inventoryOnly, isBody, session, fb, { sheet = it }, setTried, close, compact, note?.first, Modifier.weight(1f).fillMaxHeight())
         }
 
@@ -161,7 +161,7 @@ private fun Modifier.absorbs() = pointerInput(Unit) { detectTapGestures { } }
 @Composable
 private fun BoxTray(
     loot: LootState, host: TrayHost, inventoryOnly: Boolean, isBody: Boolean, session: RaidSession, fb: com.blarkov.game.ui.theme.Feedback,
-    openSlip: (Pair<ItemStack, Src>) -> Unit, tried: (String) -> Unit, modifier: Modifier,
+    openSlip: (Pair<ItemStack, Src>) -> Unit, tried: (String) -> Unit, coach: String?, modifier: Modifier,
 ) {
     val takeables: List<ItemStack> = when {
         isBody -> loot.bodySlots.map { it.second } + loot.bodyGrids.flatMap { g -> g.items.map { it.stack } }
@@ -177,10 +177,15 @@ private fun BoxTray(
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (isBody) NameTag(loot.title, Modifier.weight(1f))
-                else Text(
-                    when { inventoryOnly || loot.title == "Ground" -> "On the ground"; else -> loot.title },
-                    style = Type.Title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
-                )
+                else Column(Modifier.weight(1f)) {
+                    // The Coach's line is hidden by the open bags up in the middle, so it is said here.
+                    val said = coach.takeIf { !inventoryOnly }
+                    Text(
+                        when { inventoryOnly || loot.title == "Ground" -> "On the ground"; else -> loot.title },
+                        style = Type.Title, maxLines = if (said == null) 2 else 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (said != null) Text(said, style = Type.Note, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
                 if (!inventoryOnly) EnamelButton("Take all", { tried(takeables.singleOrNull()?.def?.name ?: "rest"); takeables.forEach { session.send(Cmd.Take(it)) } }, Modifier.height(48.dp), enabled = takeables.isNotEmpty(), texture = Tex.Steel, glyph = "take")
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
