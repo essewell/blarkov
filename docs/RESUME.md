@@ -62,6 +62,12 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 - Keys: "Take 7,000 mk for the Punt" shows only when the bag cannot pay, and after it the money counts as at risk; paying at the Punt takes the 7,000 and lets the boat leave (course `exit_boat`). "Load" on rounds in the bag fills the magazine from them (12 to 30 rounds), or moves them to the pockets when the magazine is full.
 - Release build (R8, `.corer` suffix): first raid played with taps, pause, leave: the result "Left behind" shows, no R8 errors in logcat. Not done: a whole raid to the exit by hand, and split screen.
 
+## Final check, second review (26 December)
+
+- Fixed, each with a test where it is logic: the first Wader of a first raid carries the Tern pistol (`Spawner.spawnScav(gun = ...)`, a still beginner died in 67 of 200 raids before, 7 of 76 against the pistol); a Wader whose peeks twice end without a shot walks up instead of going back to the same cover (`Brain.peek`, `EMPTY_PEEKS_MAX`); a gun a Wader gives up or swaps out is found in the raid for whoever takes it (`World.dropOnGround`); "Take 7,000 mk for the Punt" sits under the open tasks, not at the end of the scrolling tide table, its row says the money is carried in the bag, and the exit strip does not name an exit he cannot pay for (`ExitMark.payable`).
+- The girder of the rail bridge is now a wide band along the whole shut row (`rail_girder` in `art/map/areas/water.py`); only chunks 6_8 and 7_8 were baked again and exported. Every other chunk's `.key` in a full bake folder is now stale against `water.py`: bake the lot again before the next full `webp.py` export.
+- Debug launch: `--es profile fresh` shows a new player (money at home, nothing in the bag).
+
 ## Closed from the last pause
 
 - Tests: all pass, on CI and locally.
