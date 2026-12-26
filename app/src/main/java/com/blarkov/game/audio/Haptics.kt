@@ -27,7 +27,8 @@ class Haptics(context: Context, private val settings: AudioSettings) : HapticOut
     private val debug = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     /** Debug builds say what every pattern did, so a drill can show each one is reachable and obeys the setting. */
-    private fun note(name: String, ms: Long, amp: Int, outcome: String) { if (debug) Log.i(TRACE_TAG, "vibe $name ${ms}ms amp=$amp setting=${"%.2f".format(settings.vibration)} $outcome") }
+    @Volatile var tracing = false
+    private fun note(name: String, ms: Long, amp: Int, outcome: String) { if (debug && tracing) Log.i(TRACE_TAG, "vibe $name ${ms}ms amp=$amp setting=${"%.2f".format(settings.vibration)} $outcome") }
 
     private fun pulse(name: String, ms: Long, amp: Int) {
         val v = vibrator ?: return note(name, ms, amp, "no vibrator service")

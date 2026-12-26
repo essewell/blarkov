@@ -8,7 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The pure parts of the second look at the place: still water, the folded border, decks, tree stands. */
+/** The pure parts of the second look at the place: still water, what runs on past an exit, decks, tree stands. */
 class PlaceTest {
     private val map = Brackwater.build()
 
@@ -34,32 +34,13 @@ class PlaceTest {
         assertTrue(moving[2 * 70 + 30]); assertFalse(moving[2 * 70 + 65])
     }
 
-    @Test fun foldedBorderCutsAtEdgesAndChunkBorders() {
-        val out = FloatArray(MapChunks.FOLD_SEGS * 4)
-        val n = MapChunks.foldSegments(-3f, 12f, 110f, out)
-        assertEquals(3, n)
-        // West of the map: 3 tiles of the first chunk, drawn the other way round.
-        assertEquals(-3f, out[0], 0f); assertEquals(0f, out[1], 0f); assertEquals(3f, out[2], 0f); assertEquals(0f, out[3], 0f)
-        assertEquals(0f, out[4], 0f); assertEquals(8f, out[5], 0f); assertEquals(8f, out[8], 0f); assertEquals(12f, out[9], 0f)
-        // East of it: the last chunk is only 6 tiles wide, and the fold goes round the real edge, not the chunk's.
-        val e = MapChunks.foldSegments(106f, 114f, 110f, out)
-        assertEquals(2, e)
-        assertEquals(110f, out[1], 0f); assertEquals(106f, out[2], 0f); assertEquals(110f, out[3], 0f)
-        assertEquals(110f, out[4], 0f); assertEquals(114f, out[5], 0f); assertEquals(110f, out[6], 0f); assertEquals(106f, out[7], 0f)
-    }
-
-    @Test fun foldedPiecesNeverStraddleAChunkOfThePictureTheyShow() {
-        val out = FloatArray(MapChunks.FOLD_SEGS * 4)
-        for (lo in listOf(-16f, -13.5f, 70f)) {
-            val n = MapChunks.foldSegments(lo, lo + 40f, 80f, out)
-            var at = lo
-            for (i in 0 until n) {
-                assertEquals("pieces run on without gaps", at, out[i * 4], 1e-4f); at = out[i * 4 + 1]
-                val a = out[i * 4 + 2]; val b = out[i * 4 + 3]
-                assertEquals("one chunk of the source", Math.floor(((a + b) / 2f / 8f).toDouble()), Math.floor((minOf(a, b) / 8f + 1e-4f).toDouble()), 0.0)
-                assertTrue("never wider than a chunk", Math.abs(b - a) <= 8f + 1e-4f)
-            }
-            assertEquals(lo + 40f, at, 1e-4f)
+    @Test fun aPathThatRunsOnStartsAtTheBorderBesideAnExit() {
+        for (p in EdgePath.ALL) {
+            val w = map.w.toFloat(); val h = map.h.toFloat()
+            assertTrue("outside, touching the border", p.x1 == 0f || p.x0 == w || p.y1 == 0f || p.y0 == h)
+            assertEquals(p.x1 == 0f || p.x0 == w, p.alongX)
+            assertTrue("beside an exit", map.extracts.any { e -> p.x0 < e.x + e.w + 3 && p.x1 > e.x - 3 && p.y0 < e.y + e.h + 3 && p.y1 > e.y - 3 })
+            assertTrue("inside the picture", p.row + p.y1 - p.y0 <= EdgePath.ROWS)
         }
     }
 

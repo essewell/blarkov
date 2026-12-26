@@ -293,7 +293,33 @@ class CuesTest {
         val beds = m.byIndex.filter { it.group.name.startsWith("bed") }
         for (c in m.byIndex.filter { it.group.name != "ir" }) { bank.load(c); repeat(700) { bank.tick() } }
         val bedBytes = beds.filter { bank.isLoaded(it) }.sumOf { c -> c.samples.sum() * c.channels * 2L }
-        assertTrue("beds still loaded: $bedBytes", bedBytes <= beds.maxOf { c -> c.samples.sum() * c.channels * 2L })
+        // the bed just loaded is never the one dropped, so the most that can stay is the budget or one big bed
+        assertTrue("beds still loaded: $bedBytes", bedBytes <= maxOf(8L shl 20, beds.maxOf { c -> c.samples.sum() * c.channels * 2L }))
         assertTrue("a one-shot must stay", bank.isLoaded(bell))
+    }
+
+    @Test fun theBudgetIsAnEighthOfTheHeapAndNeverMoreThan48MB() {
+        assertEquals(24L shl 20, SampleBank.budgetFor(192L shl 20))
+        assertEquals(32L shl 20, SampleBank.budgetFor(256L shl 20))
+        assertEquals(48L shl 20, SampleBank.budgetFor(576L shl 20))
+        assertEquals(48L shl 20, SampleBank.budgetFor(4096L shl 20))
+    }
+
+    @Test fun whenARaidEndsTheBedsGoAndTheOneShotsStay() {
+        val m = manifest()
+        val bank = SampleBank(m, { _, frames, ch -> ShortArray(frames * ch) })
+        val bell = m.cues.getValue("bell.hand")
+        val bed = m.byIndex.first { it.group.name.startsWith("bed") }
+        bank.load(bell); bank.load(bed)
+        val withBed = bank.loadedBytes
+        assertTrue(bank.isLoaded(bed))
+        bank.releaseBeds()
+        assertFalse(bank.isLoaded(bed))
+        assertTrue("a one-shot must stay", bank.isLoaded(bell))
+        assertEquals(withBed - bed.samples.sum() * bed.channels * 2L, bank.loadedBytes)
+        assertEquals(bed.variations, bank.evicted)
+        // and a bed given back comes again when it is asked for
+        assertEquals(null, bank.pick(bed)); assertEquals(1, bank.missed)
+        bank.load(bed); assertTrue(bank.pick(bed) != null)
     }
 }

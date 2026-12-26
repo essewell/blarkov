@@ -39,6 +39,11 @@ class AudioEngine private constructor(context: Context) : AudioOut {
     private val music = MusicStreamer(app, mixer) { Log.w(TAG, it) }
     /** Debug builds write one line per sound started to logcat (tag BlarkovAudio): cue, gain, pan, filter, voices. Release builds never do. */
     val debug = app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
+    /**
+     * Per-sound lines (`play`, `begin`, `event`, `vibe`) are written only while a drill runs or a debug launch asks (`--ez audiotrace true`):
+     * a raid makes thousands of them. Rare lines (focus, headphones, music, skips, state) are written in every debug build.
+     */
+    @Volatile private var tracing = false
 
     private val audioManager = app.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val lock = ReentrantLock()
@@ -80,9 +85,11 @@ class AudioEngine private constructor(context: Context) : AudioOut {
     }
 
     /** What a raid needs. Call [RaidAudio.close] when the raid view goes away. */
-    /** [drill] is the debug launch extra `--es sounddrill all` (see [SoundDrill]); release builds ignore it. */
-    fun raid(world: World, drill: String? = null): RaidAudio {
-        val r = RaidAudio(this, cues, haptics, world, trace = if (debug) { line -> Log.i(TRACE_TAG, line) } else null)
+    /** [drill] is the debug launch extra `--es sounddrill all` (see [SoundDrill]), [traceAll] is `--ez audiotrace true`; release builds ignore both. */
+    fun raid(world: World, drill: String? = null, traceAll: Boolean = false): RaidAudio {
+        tracing = debug && (drill != null || traceAll)
+        haptics.tracing = tracing
+        val r = RaidAudio(this, cues, haptics, world, trace = if (tracing) { line -> Log.i(TRACE_TAG, line) } else null)
         if (debug && drill != null) SoundDrill.byName(drill)?.let { r.drill = it; Log.i(TRACE_TAG, "drill $drill armed") }
         return r
     }
@@ -99,7 +106,7 @@ class AudioEngine private constructor(context: Context) : AudioOut {
         val bus = if (cue.group.name == "bell") Bus.UI else cue.group.bus
         val id = mixer.play(s, cue.group, gain, pan, lowpassHz, send, pitch, delaySec, startSec, fadeInSec, loop, bus)
         if (debug) synchronized(skipped) { skipped.removeAll { it.startsWith(cue.name) } }
-        if (debug) trace("play ${cue.name} gain=${"%.3f".format(gain)} pan=${"%.2f".format(pan)} lp=${lowpassHz.toInt()} send=${"%.2f".format(send)} delay=${"%.2f".format(delaySec)}${if (loop) " loop" else ""} bus=${bus.name.lowercase()} voices=${mixer.voiceCount()} stolen=${mixer.stolen} id=$id")
+        if (tracing) trace("play ${cue.name} gain=${"%.3f".format(gain)} pan=${"%.2f".format(pan)} lp=${lowpassHz.toInt()} send=${"%.2f".format(send)} delay=${"%.2f".format(delaySec)}${if (loop) " loop" else ""} bus=${bus.name.lowercase()} voices=${mixer.voiceCount()} stolen=${mixer.stolen} id=$id")
         return id
     }
 
@@ -110,10 +117,12 @@ class AudioEngine private constructor(context: Context) : AudioOut {
     private fun skip(cue: CueDef, why: String) { if (synchronized(skipped) { skipped.add(cue.name + why) }) trace("skip ${cue.name} $why") }
     override fun voices() = mixer.voiceCount()
     override fun ready() = bank.idle()
+    override fun prepare(cue: CueDef) = bank.prepare(cue)
+    override fun releaseBeds() = bank.releaseBeds()
 
     override fun set(id: Int, gain: Float, pan: Float, lowpassHz: Float, send: Float, pitch: Float, rampSec: Float) = mixer.set(id, gain, pan, lowpassHz, send, pitch, rampSec)
     override fun stop(id: Int, fadeSec: Float) = mixer.stop(id, fadeSec)
-    override fun alive(id: Int) = id != 0 && mixer.hasVoice(id)
+    override fun alive(id: Int) = id != 0 && mixer.isAlive(id)
     override fun duck(busMask: Int, gain: Float, attackSec: Float, holdSec: Float, releaseSec: Float) = mixer.duck(busMask, gain, attackSec, holdSec, releaseSec)
     override fun muffle(cutoffHz: Float, holdSec: Float, releaseSec: Float) = mixer.muffle(cutoffHz, holdSec, releaseSec)
     override fun ring(level: Float, decaySec: Float) = mixer.ring(level, decaySec)
@@ -185,9 +194,10 @@ class AudioEngine private constructor(context: Context) : AudioOut {
                 DEBUG_FOCUS_LOSS -> onFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
                 DEBUG_FOCUS_GAIN -> onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
                 DEBUG_NOISY -> onNoisy()
-                DEBUG_STATE -> trace("state foreground=$foreground focus=$focusOk voices=${mixer.voiceCount()} effects=${settings.effects} music=${settings.music} vibration=${settings.vibration} musicNow=${resumeMusic?.name}")
+                // `--ez gc true` cleans up first, so heapUsed is what is really held
+                DEBUG_STATE -> { if (i.getBooleanExtra("gc", false)) { Runtime.getRuntime().gc(); System.runFinalization(); Runtime.getRuntime().gc() }; trace("state foreground=$foreground focus=$focusOk voices=${mixer.voiceCount()}[${mixer.voiceNames()}] effects=${settings.effects} music=${settings.music} vibration=${settings.vibration} musicNow=${resumeMusic?.name} ${bank.stats()} heapUsed=${Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) shr 20 }}MB heapMax=${Runtime.getRuntime().maxMemory() shr 20}MB") }
                 DEBUG_UI -> debugUi()
-                DEBUG_VIBRATION -> { settings.vibration = i.getFloatExtra("level", 1f); haptics.thunk(); haptics.hurt(30f) }
+                DEBUG_VIBRATION -> { haptics.tracing = true; settings.vibration = i.getFloatExtra("level", 1f); haptics.thunk(); haptics.hurt(30f) }
             }
         }
     }
@@ -201,6 +211,7 @@ class AudioEngine private constructor(context: Context) : AudioOut {
 
     /** Debug only: every menu sound and every item class, half a second apart, for the screens a drill cannot tap through (trader, loot panel, result). */
     private fun debugUi() {
+        tracing = true
         val ui = UiSounds(this, cues, haptics)
         val calls = ArrayList<Pair<String, () -> Unit>>()
         calls += "tick" to ui::tick; calls += "thunk" to ui::thunk; calls += "rustle" to ui::rustle; calls += "latch.on" to { ui.latch(true) }; calls += "latch.off" to { ui.latch(false) }

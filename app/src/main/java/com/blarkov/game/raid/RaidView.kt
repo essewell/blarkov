@@ -36,7 +36,7 @@ class RaidView(
 ) : SurfaceView(context), SurfaceHolder.Callback {
     private val source = AssetSource(context)
     private val engine = AudioEngine.get(context)
-    private val sound = engine.raid(session.world, (context as? Activity)?.intent?.getStringExtra("sounddrill"))
+    private val sound = engine.raid(session.world, (context as? Activity)?.intent?.getStringExtra("sounddrill"), (context as? Activity)?.intent?.getBooleanExtra("audiotrace", false) == true)
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
 

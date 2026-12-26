@@ -48,11 +48,13 @@ vec2 drops(vec2 p, float t) {
 }
 """
 
-    /** a0.xy top left, a0.zw size, a1 uv rect, a2.x opacity, a2.y height to add, a2.z 1 for roofs, a3.x parallax. */
+    /** a0.xy top left, a0.zw size, a1 uv rect, a2.x opacity, a2.y height to add, a2.z 1 for roofs, a3.x parallax. Beyond the map a2.w is 1 for
+     *  marsh, 2 and 3 for a path along x or y, and a2.y how far that path runs. */
     const val CHUNK_V = QUAD + """
 uniform vec2 uCam;
-out vec2 vUv; out vec2 vWorld; flat out vec4 vP;
+out vec2 vUv; out vec2 vWorld; out vec2 vCorner; flat out vec4 vP;
 void main() {
+  vCorner = corner;
   vWorld = a0.xy + a0.zw * corner;
   vUv = mix(a1.xy, a1.zw, corner);
   vP = a2;
@@ -61,7 +63,7 @@ void main() {
 """
 
     const val CHUNK_F = """
-in vec2 vUv; in vec2 vWorld; flat in vec4 vP;
+in vec2 vUv; in vec2 vWorld; in vec2 vCorner; flat in vec4 vP;
 uniform sampler2D uAlbedo, uSurface, uMap, uNoise, uWater, uSway;
 uniform vec2 uMapSize;
 uniform vec4 uWind;      // strength, direction x, direction y, gust of this moment
@@ -78,7 +80,8 @@ void main() {
   vec2 over = max(max(-vWorld, vWorld - uMapSize), 0.0);
   float beyond = length(over);
   if (beyond > 0.0) field = vec4(0.0);
-  float height = vP.y + (vP.z > 0.5 ? 0.0 : field.r * 8.0);
+  bool rim = vP.w > 0.5;      // the ground outside: marsh, or a path that runs on
+  float height = vP.z > 0.5 ? vP.y : field.r * 8.0;
   bool fill = uMissing > 1.5;
   if (uMissing > 0.5 && !fill) {
     float c = mod(floor(vWorld.x) + floor(vWorld.y), 2.0);
@@ -92,6 +95,7 @@ void main() {
     float sway = texture(uSway, vWorld / uMapSize).r;
     float edge = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
     sway *= smoothstep(0.0, 0.025, edge) * uWind.x;
+    if (rim) sway = vP.w < 1.5 ? 0.35 * uWind.x : 0.0;
     if (sway > 0.004) {
       float run = texture(uNoise, vWorld * 0.045 - uWind.yz * uTime * 0.55).a - 0.5;
       float flutter = sin(dot(vWorld, vec2(2.3, 1.7)) * 2.1 + uTime * 3.1 + run * 9.0);
@@ -100,7 +104,14 @@ void main() {
   }
   vec4 al = fill ? vec4(mix(vec3(0.13, 0.12, 0.10), vec3(0.10, 0.12, 0.08), texture(uNoise, vWorld * 0.06).a), 1.0) : texture(uAlbedo, uv);
   vec4 s = fill ? vec4(0.5, 0.5, 0.22, 1.0) : texture(uSurface, uv);
-  vec3 albedo = al.rgb * (1.0 - 0.9 * smoothstep(0.0, 16.0, beyond));
+  if (rim && vP.w < 1.5) {
+    // Two places of the same picture, in turns, so that it never shows that it repeats.
+    float turn = smoothstep(0.44, 0.56, texture(uNoise, vWorld * 0.037 + 0.2).a);
+    vec2 other = uv + vec2(0.37, 0.61);
+    al = mix(al, texture(uAlbedo, other), turn); s = mix(s, texture(uSurface, other), turn);
+    if (turn > 0.5) uv = other;
+  }
+  vec3 albedo = al.rgb * (1.0 - 0.6 * smoothstep(0.0, 14.0, beyond));
   vec2 n = (s.rg * 255.0 - 128.0) / 127.0;
   float gloss = s.b;
   float open = roof ? 1.0 : 1.0 - field.g;
@@ -166,7 +177,7 @@ void main() {
     // ring cannot tell them apart (mud 0.6, a small puddle 0.7). Roof sheets have no puddles and shine all over, so they keep their own scale.
     float pool = roof ? smoothstep(0.35, 0.62, gloss) : max(smoothstep(0.72, 0.86, gloss), smoothstep(0.18, 0.42, water));
     gloss = mix(gloss, basin, 0.7 * take * (1.0 - pool));
-    albedo *= 1.0 - 0.40 * take * (1.0 - pool);
+    albedo *= 1.0 - 0.32 * take * (1.0 - pool);
     // Bare ground only gets damp: the shine goes to the puddles.
     gloss = max(gloss, min(mix(0.80, 0.96, pool), gloss + take * (0.04 + 0.45 * pool)));
     n *= 1.0 - 0.55 * pool * take;
@@ -176,6 +187,19 @@ void main() {
   if (roof) {
     float near = smoothstep(uHole.z * 0.3, uHole.z, distance(vWorld, uHole.xy));
     see *= al.a * mix(1.0, mix(0.0, 0.08, near), uHole.w);
+  }
+  if (rim) {
+    float torn = texture(uNoise, vWorld * 0.31).a;
+    if (vP.w < 1.5) {
+      // Inside the border it creeps in between the trees, but not over water or anything that stands there.
+      vec2 room = min(vWorld, uMapSize - vWorld);
+      float inside = max(min(room.x, room.y), 0.0);
+      see *= 1.0 - smoothstep(0.0, 0.55, inside * (0.75 + 0.9 * torn));
+      if (inside > 0.0) see *= (1.0 - smoothstep(0.3, 0.6, height)) * (1.0 - smoothstep(0.02, 0.2, water));
+    } else {
+      float side = (vP.w < 2.5 ? min(vCorner.y, 1.0 - vCorner.y) : min(vCorner.x, 1.0 - vCorner.x));
+      see *= smoothstep(0.02, 0.10, side + (torn - 0.5) * 0.16) * (1.0 - smoothstep(vP.y * 0.35, vP.y, beyond + (torn - 0.5) * 3.0));
+    }
   }
   surface(albedo, n, gloss, 0.0, height, 0.0, see);
 }
@@ -579,7 +603,7 @@ void main() {
   lit *= 1.0 - 0.35 * mask.b * (1.0 - smoothstep(0.3, 0.9, height));
   spec += uSky * 0.07 * pow(1.0 - n.z, 2.0) * step(0.001, misc.b) * open;   // sky rim: people stay readable against the ground
   // In the dark a lift that multiplies nothing does nothing: whom you can see (and the dead you have found) is also lit a little from within.
-  float dark = 1.0 - smoothstep(0.05, 0.20, dot(uSky, vec3(0.30, 0.55, 0.15)));
+  float dark = 1.0 - smoothstep(0.12, 0.46, dot(uSky, vec3(0.30, 0.55, 0.15)));
   lit += vec3(NIGHT_LIFT * dark * misc.b / 0.33);
   vec3 lh = normalize(to + vec3(0.0, 0.0, 1.0));
   // Where light is faint its direction is a guess (straight down), and a flat wet thing would catch all of it: no glint then.

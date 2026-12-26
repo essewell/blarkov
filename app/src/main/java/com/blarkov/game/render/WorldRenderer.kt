@@ -305,11 +305,11 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     /** How much of the sun the passing clouds take away, on days that have one. */
     private fun cloudShade(m: Mood) = when (m.weather) { Weather.HAZE -> 0.4f; Weather.DUSK -> 0.25f; else -> 0f }
 
-    /** Sun and moon glitter on water: the faint moon needs help to show at all. */
-    private fun glint(m: Mood) = when (m.weather) { Weather.NIGHT -> 2.0f; Weather.DUSK -> 1.5f; else -> 1f }
+    /** Sun and moon glitter on water, held back where the key light is strong for the ground's sake: more of it draws swirls. */
+    private fun glint(m: Mood) = when (m.weather) { Weather.NIGHT -> 0.8f; Weather.DUSK -> 0.75f; else -> 1f }
 
-    /** Night and the last light are too dark to play in at the bible's values: lift the sky, leave the moods alone. */
-    private fun skyBoost(m: Mood) = when (m) { Mood.DEAD_WATER -> 2.1f; Mood.LAST_LIGHT -> 1.3f; Mood.LOW_TIDE -> 1.2f; else -> 1f }
+    /** At the art bible's values rain, dusk and night are too dark to read the ground on a phone: lift the sky, leave the moods alone. */
+    private fun skyBoost(m: Mood) = when (m) { Mood.DEAD_WATER -> 3.26f; Mood.LAST_LIGHT -> 1.87f; Mood.EBB_RAIN -> 1.34f; Mood.LOW_TIDE -> 1.2f; else -> 1f }
 
     private fun linear(c: Int, gain: Float, out: FloatArray) { for (i in 0..2) out[i] = channel(c, 16 - 8 * i) * gain }
     private fun channel(c: Int, shift: Int) = srgbToLinear((c shr shift and 255) / 255f)
@@ -364,7 +364,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         scene.effects.flashes.each { i -> if (d[i] > 0f) addLight(d[i + 1], d[i + 2], 0.7f, 6.5f, 1f, 0.52f, 0.2f, 1.5f * d[i + 4] * d[i] / Effects.FLASH_SEC) }
         if (world.mood.weather == Weather.NIGHT && world.player.alive) {
             val v = scene.actors.of(world.player)
-            addLight(v.x + cos(v.aim) * 0.35f, v.y + sin(v.aim) * 0.35f, 0.9f, 11f, 0.80f, 0.90f, 1f, 1.5f, cos(v.aim), sin(v.aim), TORCH_COS)
+            addLight(v.x + cos(v.aim) * 0.35f, v.y + sin(v.aim) * 0.35f, 0.9f, 11f, 0.80f, 0.90f, 1f, 1.9f, cos(v.aim), sin(v.aim), TORCH_COS)
         }
         // The Lockkeeper walks with a lantern, drawn where his torso picture says (`lamp`): a warm, swaying light that is on at any hour, so you see him come before you see him.
         for (i in 0 until world.actors.size) {
@@ -509,8 +509,9 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             sprites.opacity = v.seen; sprites.lift = if (a.hostileTo(p)) HOSTILE_LIFT * v.seen else 0f
             people.draw(v, sprites)
         }
-        sprites.opacity = 1f; sprites.lift = 0f
+        sprites.opacity = 1f; sprites.lift = OWN_LIFT
         if (p.alive) people.draw(scene.actors.of(p), sprites)
+        sprites.lift = 0f
         gatherFocus(world)
         crowns(bushes, bushCrowns, BUSH_HEIGHT, 0f, 0.9f)
         crowns(reedTiles, reedCrowns, BUSH_HEIGHT, 0f, 0.9f)
@@ -534,33 +535,38 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     }
 
     /**
-     * Past the edge of the map the ground goes on as the nearest ground folded back across the border (roads, rails and banks run
-     * on), and the chunk shader darkens it to black by [OUTSIDE] tiles. Plain dark ground shows only where a picture is not up yet.
+     * Past the edge of the map lies plain marsh (art/edge.py) with nothing in it anybody could recognise. It creeps a little way in
+     * over the border, so no straight line shows, and gets darker the further out it is. Where people leave by a road, the rails or a
+     * yard, that runs on for a few tiles and is lost in the grass.
      */
     private fun outsideGround() {
-        val w = map.w.toFloat(); val h = map.h.toFloat(); val r = OUTSIDE.toFloat()
-        val nx = MapChunks.foldSegments(max(left, -r), min(left + viewW, w + r), w, segX)
-        val ny = MapChunks.foldSegments(max(top, -r), min(top + viewH, h + r), h, segY)
-        val t = MapChunks.TILES.toFloat()
-        for (j in 0 until ny) for (i in 0 until nx) {
-            val x0 = segX[i * 4]; val x1 = segX[i * 4 + 1]; val y0 = segY[j * 4]; val y1 = segY[j * 4 + 1]
-            if (x0 >= 0f && x1 <= w && y0 >= 0f && y1 <= h) continue
-            val mx0 = segX[i * 4 + 2]; val mx1 = segX[i * 4 + 3]; val my0 = segY[j * 4 + 2]; val my1 = segY[j * 4 + 3]
-            val c = chunks.ground(floor((mx0 + mx1) / 2f / t).toInt(), floor((my0 + my1) / 2f / t).toInt())
-            if (c == null || c.state != MapChunks.State.READY) { fillRect(x0, y0, x1, y1); continue }
-            val ox = c.cx * t; val oy = c.cy * t
-            chunkShader.set("uMissing", 0f)
-            chunkShader.texture("uAlbedo", 0, c.albedo); chunkShader.texture("uSurface", 1, c.surface)
-            one.add(
-                x0, y0, x1 - x0, y1 - y0, (mx0 - ox) / t, (my0 - oy) / t, (mx1 - ox) / t, (my1 - oy) / t,
-                min(1f, c.age * 4f), 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f,
-            )
-            one.draw()
+        val w = map.w.toFloat(); val h = map.h.toFloat(); val i = MARSH_IN
+        if (left >= i && top >= i && left + viewW <= w - i && top + viewH <= h - i) return
+        chunkShader.set("uMissing", 0f)
+        edgeTexture(MapChunks.MARSH)
+        marsh(left, top, left + viewW, i); marsh(left, h - i, left + viewW, top + viewH)
+        marsh(left, i, i, h - i); marsh(w - i, i, left + viewW, h - i)
+        edgeTexture(MapChunks.PATHS)
+        for (p in EdgePath.ALL) {
+            if (p.x1 < left || p.x0 > left + viewW || p.y1 < top || p.y0 > top + viewH) continue
+            val t = MapChunks.TILES.toFloat(); val v = p.row / EdgePath.ROWS
+            edgeQuad(p.x0, p.y0, p.x1, p.y1, (p.x0 - w) / t, v, (p.x1 - w) / t, v + (p.y1 - p.y0) / EdgePath.ROWS, p.run, if (p.alongX) 2f else 3f)
         }
     }
 
-    private val segX = FloatArray(MapChunks.FOLD_SEGS * 4)
-    private val segY = FloatArray(MapChunks.FOLD_SEGS * 4)
+    private fun edgeTexture(i: Int) { chunkShader.texture("uAlbedo", 0, chunks.edgeAlbedo[i]); chunkShader.texture("uSurface", 1, chunks.edgeSurface[i]) }
+
+    private fun marsh(x0: Float, y0: Float, x1: Float, y1: Float) {
+        val ax = max(x0, left); val ay = max(y0, top); val bx = min(x1, left + viewW); val by = min(y1, top + viewH)
+        if (bx <= ax || by <= ay) return
+        val t = MapChunks.TILES.toFloat()
+        edgeQuad(ax, ay, bx, by, ax / t, ay / t, bx / t, by / t, 0f, 1f)
+    }
+
+    private fun edgeQuad(x0: Float, y0: Float, x1: Float, y1: Float, u0: Float, v0: Float, u1: Float, v1: Float, run: Float, kind: Float) {
+        one.add(x0, y0, x1 - x0, y1 - y0, u0, v0, u1, v1, 1f, run, 0f, kind, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+        one.draw()
+    }
 
     private fun piece(c: MapChunks.Chunk, x0: Float, y0: Float, x1: Float, y1: Float, opacity: Float, isRoof: Boolean) {
         // A picture that has not come yet, or is still fading in, shows plain ground instead of the black of an empty target.
@@ -664,21 +670,22 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         for (n in tiles) crown(n % map.w + 0.5f, n / map.w + 0.5f, scatter(n), art, height, parallax, clear, 1f, faintest)
     }
 
-    /** Woodland beyond the edge: a crown on every tile whose folded-back tile inside the map is a tree, so the trunks of the folded ground are never bare. */
+    /** What grows beyond the edge: reeds, bushes and trees by chance, thicker further out, and none on a road that runs on. */
     private fun outsideCrowns() {
-        val r = OUTSIDE
-        for (ty in max(floor(top).toInt(), -r)..min(floor(top + viewH).toInt(), map.h + r - 1)) for (tx in max(floor(left).toInt(), -r)..min(floor(left + viewW).toInt(), map.w + r - 1)) {
+        for (trees in 0..1) for (ty in floor(top).toInt() - 1..floor(top + viewH).toInt() + 1) for (tx in floor(left).toInt() - 1..floor(left + viewW).toInt() + 1) {
             if (tx in 0 until map.w && ty in 0 until map.h) continue
-            val seed = scatter(tx * 7919 + ty * 104729 + 17)
-            if (map[foldTile(tx, map.w), foldTile(ty, map.h)] != Tile.TREE) continue
+            val seed = scatter(tx * 7919 + ty * 104729 + 17); val pick = scatter(tx * 15731 + ty * 789221 + 5)
+            if ((pick < 0.5f) != (trees == 1)) continue
             val dist = hypotF(max(max(-tx - 0.5f, tx + 0.5f - map.w), 0f), max(max(-ty - 0.5f, ty + 0.5f - map.h), 0f))
-            val dark = 1f - 0.9f * smooth(dist / r)
-            crown(tx + 0.5f, ty + 0.5f, seed, treeCrowns, CROWN_HEIGHT, CROWN_PARALLAX, TREE_CLEAR, dark, TREE_FAINTEST)
+            if (seed > 0.22f + 0.33f * smooth(dist / 7f)) continue
+            val r = scatter(tx * 3571 + ty * 27644437 + 11)
+            val x = tx + 0.2f + 0.6f * r; val y = ty + 0.2f + 0.6f * ((r * 13f) % 1f)
+            if (EdgePath.ALL.any { x > it.x0 - 1.2f && x < it.x1 + 1.2f && y > it.y0 - 1.2f && y < it.y1 + 1.2f }) continue
+            val dark = 1f - OUTSIDE_DARK * smooth(dist / OUTSIDE)
+            if (trees == 1) crown(x, y, r, treeCrowns, CROWN_HEIGHT, CROWN_PARALLAX, TREE_CLEAR, dark, TREE_FAINTEST)
+            else crown(x, y, r, if (pick < 0.7f) bushCrowns else reedCrowns, BUSH_HEIGHT, 0f, 0.9f, dark, SCRUB_FAINTEST)
         }
     }
-
-    /** The tile inside the map that tile [t] beyond an edge folds back onto (see [MapChunks.foldSegments]). */
-    private fun foldTile(t: Int, size: Int) = if (t < 0) -t - 1 else if (t >= size) 2 * size - 1 - t else t
 
     /** Crowns on the last two tiles of the map are smaller, so they do not hang three tiles inward over the road and its lorries. */
     private fun edgeScale(x: Float, y: Float): Float {
@@ -1144,6 +1151,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val LAMP_HEIGHT = 1.9f
         const val TORCH_COS = 0.90f
         const val HOSTILE_LIFT = 0.33f
+        /** The player himself stands out from the ground a little, in every mood. */
+        const val OWN_LIFT = 0.15f
         const val BODY_LIFT_NIGHT = 0.15f
         const val CROWN_HEIGHT = 4.2f
         const val BUSH_HEIGHT = 0.8f
@@ -1163,8 +1172,11 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val BOX_LIFT = 0.2f
         /** A coat was the biggest thing on the floor; drawn at this share of its size it is still the biggest of the loose things. */
         const val JACKET_SCALE = 0.75f
-        /** Tiles of ground and woodland drawn beyond each edge of the map. */
-        const val OUTSIDE = 16
+        /** Beyond the edge of the map it gets darker by this much over this many tiles. The chunk shader has the same two numbers. */
+        const val OUTSIDE_DARK = 0.6f
+        const val OUTSIDE = 14f
+        /** How far the marsh outside creeps in over the border. */
+        const val MARSH_IN = 0.6f
         /** Where a hall's rooflights stand, as fractions of the roof: x, y for each. */
         private val ROOFLIGHTS = mapOf("cannery" to floatArrayOf(0.22f, 0.55f, 0.5f, 0.3f, 0.78f, 0.62f), "cold store" to floatArrayOf(0.3f, 0.35f, 0.62f, 0.7f, 0.82f, 0.4f))
         private const val ROOFLIGHT_HALF = 1.5f

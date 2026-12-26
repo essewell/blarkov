@@ -273,4 +273,14 @@ class ReverbTest {
         assertTrue(tail(ReverbPreset.TIN) > tail(ReverbPreset.TIMBER))
         assertTrue(tail(ReverbPreset.STAIRWELL) > tail(ReverbPreset.BRICK))
     }
+
+    @Test fun aSoundAskedForCountsAsAliveBeforeTheAudioThreadPicksItUp() {
+        val m = mixer()
+        val id = m.play(sine(440f, 1f), group(0), 0.5f, loop = true)
+        assertTrue("asked for, not started yet", m.isAlive(id) && !m.hasVoice(id))
+        render(m, 0.05f)
+        assertTrue(m.hasVoice(id) && m.isAlive(id))
+        m.stop(id, 0.01f); render(m, 0.1f)
+        assertTrue("stopped for good", !m.isAlive(id))
+    }
 }
