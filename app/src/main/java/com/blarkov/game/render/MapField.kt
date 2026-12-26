@@ -4,6 +4,7 @@ import com.blarkov.game.core.GameMap
 import com.blarkov.game.core.Heights
 import com.blarkov.game.core.Mood
 import com.blarkov.game.core.Tile
+import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
@@ -74,7 +75,7 @@ class MapField(val map: GameMap) {
         }
         indoorFrom = out.size / 5
         edges = out.array() + inside.array()
-        texture = buildTexture()
+        texture = cached(map) ?: buildTexture().also { last = WeakReference(map) to it }
     }
 
     /** Runs of wall tiles become one strip each way; a strip reaches a neighbouring door or window so there is no gap. */
@@ -107,7 +108,7 @@ class MapField(val map: GameMap) {
                 height[py * texW + px] = max(height[py * texW + px], b.height)
         }
         walls.forEach(::raise)
-        val near = height.copyOf()
+        val tall = BooleanArray(height.size) { height[it] > 1.5f }
         for (p in map.props) {
             if (!p.solid) continue
             val c = cos(p.rot); val s = sin(p.rot); val r = max(p.w, p.h)
@@ -116,10 +117,10 @@ class MapField(val map: GameMap) {
                 if (underProp(p.kind, p.w, p.h, dx * c + dy * s, -dx * s + dy * c)) height[py * texW + px] = max(height[py * texW + px], p.height)
             }
         }
-        for (i in near.indices) near[i] = if (near[i] > 1.5f) 1f else 0f
-        val occ = blur(near, AO_RADIUS)
+        // Worked out one after the other, so that no more than three of these 9 MB arrays are alive at once: a second raid on a phone ran out of memory here.
         val water = waterMask()
         clearHulls(water)
+        val occ = blur(FloatArray(tall.size) { if (tall[it]) 1f else 0f }, AO_RADIUS)
         val out = ByteArray(texW * texH * 4)
         for (i in 0 until texW * texH) {
             val x = i % texW; val y = i / texW
@@ -149,7 +150,7 @@ class MapField(val map: GameMap) {
         for (i in a.indices) a[i] = max(cut(a[i], 0.3f, 0.7f), cut(b[i], 0.38f, 0.62f))
         val settled = blur(a, WATER_SETTLE)
         // The river runs on under a bridge, but the deck is not water: it is cut off along the edge of the deck, a straight line.
-        val deck = FloatArray(texW * texH)
+        val deck = b.also { it.fill(0f) }
         for (i in deck.indices) { val tx = i % texW / PX; val ty = i / texW / PX; val t = map[tx, ty]; if (t == Tile.BRIDGE || (t == Tile.FENCE && map.overWater(tx, ty))) deck[i] = 1f }
         val edge = blur(deck, DECK_FEATHER)
         for (i in settled.indices) settled[i] *= 1f - edge[i]
@@ -212,6 +213,11 @@ class MapField(val map: GameMap) {
     }
 
     companion object {
+        /** The texture of the map built last: it depends on nothing but the map, and building it is the biggest allocation of a raid. */
+        @Volatile private var last: Pair<WeakReference<GameMap>, ByteArray>? = null
+
+        private fun cached(map: GameMap): ByteArray? = last?.takeIf { it.first.get() === map }?.second
+
         /** Texels per tile of [texture]. */
         const val PX = 16
         const val HEIGHT_SCALE = 32f
