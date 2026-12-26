@@ -184,7 +184,7 @@ class MainActivity : ComponentActivity() {
         val home = ResultText.home(player.equipment)
         val lost = if (status == RaidStatus.KIA || status == RaidStatus.MIA) ResultText.items(lostStacks) else emptyList()
         val shown = if (lost.isEmpty()) result else result.copy(lostValue = lost.sumOf { it.value }, lockboxValue = home.filter { it.lockbox }.sumOf { it.value })
-        return ResultData(shown, home, lost, before, before + xp)
+        return ResultData(shown, home, lost, before, before + xp, rescued = if (result.gearReturned) lost.filterNot { it.found } else emptyList())
     }
 
     private fun loadProfile(): Profile {
@@ -265,11 +265,13 @@ class MainActivity : ComponentActivity() {
         val changes = profile.applyRaid(result.survivor.equipment, result.status, result.xp, result.log)
         val returned = profile.gearReturned
         profile.gearReturned = false
-        game.raidEnded(lost = result.status != RaidStatus.SURVIVED && result.status != RaidStatus.RUN_THROUGH)
+        game.raidEnded(lost = result.status != RaidStatus.SURVIVED && result.status != RaidStatus.RUN_THROUGH, rescued = returned)
         game.changed()
         run("RESULT ${result.status} seconds=${result.seconds} exit=${result.exitName} xp=${result.xp} loot=${result.lootValue} lost=${result.lostValue} returned=$returned")
         debugScene?.course?.let { c -> (screen as? Screen.Raid)?.session?.world?.let { w -> run("VERDICT ${c.verdict(w)?.let { "not as it should: $it" } ?: "ok"}") } }
         tellSave("after the raid")
-        screen = Screen.PostRaid(ResultData(result.copy(taskChanges = changes, gearReturned = returned), home, lost, xpBefore, profile.xp), firstLoss = returned)
+        // Read after the raid is applied: what Gravik put back is in the loadout now, and the lockbox is not part of it.
+        val rescued = if (returned) ResultText.home(profile.loadout).filterNot { it.lockbox } else emptyList()
+        screen = Screen.PostRaid(ResultData(result.copy(taskChanges = changes, gearReturned = returned), home, lost, xpBefore, profile.xp, rescued), firstLoss = returned)
     }
 }
