@@ -39,7 +39,7 @@ object DeployInfo {
                     e.id in radio.openChanceExits -> TideRow("exit", "${e.name}: open")
                     else -> TideRow("shut", "${e.name}: shut")
                 }
-                ExtractKind.PAID -> TideRow("marks", "${e.name}: ${Words.marks(e.cost)}")
+                ExtractKind.PAID -> TideRow("marks", "${e.name}: ${Words.marks(e.cost)}, carried in your bag")
                 ExtractKind.POWER -> TideRow("wheel", "${e.name}: turn the wheel first")
             }
         }

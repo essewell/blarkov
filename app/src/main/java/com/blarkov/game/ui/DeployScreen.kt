@@ -121,6 +121,12 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
             if (active.isEmpty()) Text("None.", style = Paper.Small, modifier = Modifier.padding(top = 6.dp))
             for (t in active) TaskLine(game, t)
         }
+        // Money from the balance has to be in the bag to pay with it out there. What is not spent goes back.
+        val punt: @Composable () -> Unit = {
+            game.map.extracts.firstOrNull { it.kind == ExtractKind.PAID && p.roubles >= it.cost && e.carryGrids(true).sumOf { g -> g.count(Catalog.MONEY) } < it.cost }?.let { x ->
+                EnamelButton("Take ${Words.marks(x.cost)} for the Punt", { if (p.takeCash(x.cost)) game.changed() else notices.say(StashOps.NO_ROOM_ON_YOU) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), glyph = "marks")
+            }
+        }
         val meal: @Composable () -> Unit = {
             if (p.hideout.level(Station.STOVE) > 0 && p.meal == 0) {
                 EnamelButton("Eat first, +${p.hideout.mealStamina} stamina", {
@@ -165,17 +171,15 @@ fun DeployScreen(game: GameState, backLabel: String, onBack: () -> Unit, onStash
                     Column(Modifier.fillMaxSize().edgeFade(paperScroll).verticalScroll(paperScroll)) {
                         Text("Tide table", style = Paper.Title)
                         for (r in DeployInfo.tideRows(p, game.map, forecast)) TideRowView(r)
-                        // Money from the balance has to be in the bag to pay with it out there. What is not spent goes back.
-                        game.map.extracts.firstOrNull { it.kind == ExtractKind.PAID && p.roubles >= it.cost && e.carryGrids(true).sumOf { g -> g.count(Catalog.MONEY) } < it.cost }?.let { x ->
-                            EnamelButton("Take ${Words.marks(x.cost)} for the Punt", { if (p.takeCash(x.cost)) game.changed() else notices.say(StashOps.NO_ROOM_ON_YOU) }, Modifier.fillMaxWidth().heightIn(min = 48.dp), glyph = "marks")
-                        }
-                        if (narrow) tasks()
+                        if (narrow) { punt(); tasks() }
                     }
                 }
                 if (!narrow) Column(Modifier.weight(1f).fillMaxHeight().arrives(2), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     meal()
                     // A second slip on the free timber, so neither has to scroll for the other.
                     PaperPlate(Modifier.fillMaxWidth().weight(1f, fill = false), turn = -0.4f, contentPadding = PaddingValues(14.dp)) { Column(Modifier.verticalScroll(rememberScrollState())) { tasks() } }
+                    // Under the tasks, outside their scroll: a key that is only reached by scrolling is not found by the man who needs it at the pier.
+                    punt()
                 }
             }
             // The foot, one row: back, the meal, the warning, and the way in. The warning sits left of "Go in", where it cannot lie on the table.

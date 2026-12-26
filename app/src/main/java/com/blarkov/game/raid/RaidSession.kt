@@ -1,6 +1,7 @@
 package com.blarkov.game.raid
 
 import com.blarkov.game.core.Actor
+import com.blarkov.game.core.Catalog
 import com.blarkov.game.core.ContainerKind
 import com.blarkov.game.core.Coach
 import com.blarkov.game.core.ExtractKind
@@ -94,7 +95,7 @@ data class TaskTick(val title: String, val have: Int, val target: Int) {
 }
 
 /** One exit for the compass strip: bearing from the player (radians, +y south), distance in tiles. */
-data class ExitMark(val name: String, val open: Boolean, val note: String, val bearing: Float, val tiles: Float)
+data class ExitMark(val name: String, val open: Boolean, val note: String, val bearing: Float, val tiles: Float, val payable: Boolean = true)
 
 /** Loot/inventory view. Holds live ItemStack references: the UI only reads them and sends commands back. */
 data class LootState(
@@ -356,7 +357,9 @@ class RaidSession(
             aim = p.aim,
             exits = w.map.extracts.map { e ->
                 val state = exitState(w, e)
-                ExitMark(e.name, state == "open", state, kotlin.math.atan2(e.cy - p.y, e.cx - p.x), kotlin.math.hypot(e.cx - p.x, e.cy - p.y))
+                // An exit that wants money the bag does not hold is no use to him, and the strip must not lead him to it.
+                val payable = e.kind != ExtractKind.PAID || e.id in w.extractPaid || p.equipment.carryGrids(true).sumOf { it.count(Catalog.MONEY) } >= e.cost
+                ExitMark(e.name, state == "open", state, kotlin.math.atan2(e.cy - p.y, e.cx - p.x), kotlin.math.hypot(e.cx - p.x, e.cy - p.y), payable)
             },
             area = w.map.areaAt(p.x, p.y) ?: "Brackwater",
             hp = Part.values().map { p.health[it] / p.health.max[it.ordinal] },

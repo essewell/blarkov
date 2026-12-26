@@ -25,7 +25,7 @@ class DeployInfoTest {
         val rows = DeployInfo.tideRows(p, map, Forecast(1, Mood.FRET, emptySet(), false, 0))
         assertEquals("Weather: no radio", rows.first().text)
         assertFalse(rows.first().known)
-        assertTrue(rows.any { it.text == "Eelman's Punt: 7,000 mk" })
+        assertTrue(rows.any { it.text == "Eelman's Punt: 7,000 mk, carried in your bag" })
         assertTrue(rows.any { it.text.startsWith("Sluice Gate") })
     }
 

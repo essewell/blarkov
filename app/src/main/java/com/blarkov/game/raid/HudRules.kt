@@ -52,8 +52,8 @@ object HudRules {
     /** A shut exit is named only when it is this close: it is not the one he is walking to. */
     const val SHUT_NAMED_TILES = 12f
 
-    /** The one the strip names: the nearest open exit, or a shut one only if it is within [SHUT_NAMED_TILES]. Null with none. */
-    fun nearestExit(exits: List<ExitMark>): ExitMark? = exits.filter { it.open || it.tiles <= SHUT_NAMED_TILES }.minByOrNull { it.tiles }
+    /** The one the strip names: the nearest open exit, or a shut one only if it is within [SHUT_NAMED_TILES]; never one that wants money the bag does not hold. Null with none. */
+    fun nearestExit(exits: List<ExitMark>): ExitMark? = exits.filter { it.payable && (it.open || it.tiles <= SHUT_NAMED_TILES) }.minByOrNull { it.tiles }
 
     fun exitLine(e: ExitMark): String = "${e.name}, ${e.tiles.roundToInt()} m" + if (e.open) "" else ", ${e.note}"
 
