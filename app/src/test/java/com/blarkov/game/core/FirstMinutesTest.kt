@@ -26,7 +26,7 @@ class FirstMinutesTest {
 
 /** The first raid has a man on the player's screen soon enough for the aim lesson, whatever the player does with his first minute. */
 class FirstManOnScreenTest {
-    private enum class Way { STILL, LOOTS_THE_CHANDLERY, WALKS_TO_THE_TOLL_ARCH }
+    private enum class Way { STILL, STANDS_WHERE_HE_WOULD_COME_OUT, LOOTS_THE_CHANDLERY, WALKS_TO_THE_TOLL_ARCH }
 
     /** When the first hostile man in clear sight was on the screen, or [LIMIT_SEC] + 1 if he never was before the raid ended. */
     private fun firstMan(map: GameMap, seed: Int, way: Way): Float {
@@ -37,6 +37,7 @@ class FirstManOnScreenTest {
         w.godMode = true
         w.autopilot = when (way) {
             Way.STILL -> null
+            Way.STANDS_WHERE_HE_WOULD_COME_OUT -> { player.x = Tuning.FIRST_RAID_NEAR_ROUTE[0].first - 1.9f; player.y = Tuning.FIRST_RAID_NEAR_ROUTE[0].second; null }
             Way.LOOTS_THE_CHANDLERY -> Autopilot(rng = kotlin.random.Random(seed))
             Way.WALKS_TO_THE_TOLL_ARCH -> Autopilot(rng = kotlin.random.Random(seed), orders = listOf(
                 Order("leave by checkpoint", at = { world -> world.map.extracts.first { it.id == "checkpoint" }.let { it.cx to it.cy } }, maxSec = 200f) { _, _ -> false },

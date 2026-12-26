@@ -83,6 +83,16 @@ class FirstFightFixesTest {
         assertTrue("in the picture but hidden for over 30 s: $hidden", hidden.size <= 10)
     }
 
+    /** The first man is a danger, not a sentence: of the beginners who only stand there about one in ten dies. */
+    @Test fun aBeginnerWhoOnlyStandsThereMostlyLives() {
+        val dead = (1..200).count { seed ->
+            val w = firstRaid(seed); w.godMode = false
+            while (w.status == RaidStatus.IN_PROGRESS && w.time < 110f) { w.update(DT); w.fx.clear() }
+            !w.player.alive
+        }
+        assertTrue("$dead of 200 died", dead in 12..32)
+    }
+
     private companion object { const val SILENT_LIMIT_SEC = 15f }
 }
 
@@ -100,6 +110,25 @@ class OutOfRoundsTest {
         a.w.godMode = true; him.weapon!!.magCount = 1
         a.run(12f)
         assertFalse(him.surrendered)
+    }
+}
+
+class HurtBehindACrateTest {
+    /** He sees the player over the crate and the player sees him, but no bullet passes: he may get his breath back there, not stay. */
+    @Test fun aHurtManDoesNotCrouchInViewForTheRestOfTheRaid() {
+        val stayed = (1..20).filter { seed ->
+            val a = Arena(seed = seed); a.w.godMode = true
+            a.wall(24, 13, 24, 18, Tile.CRATE)
+            a.player.x = 14.5f
+            val him = a.bot(BrainProfile.SCAV, 26.5f, 15.5f)
+            a.run(1.5f)
+            for (i in him.health.hp.indices) him.health.hp[i] = him.health.max[i] * 0.45f
+            him.lastDamageTime = a.w.time
+            a.run(15f); a.w.fx.clear()
+            a.run(25f)
+            him.alive && !him.surrendered && a.shotsBy(him).isEmpty()
+        }
+        assertEquals("seeds where he never fired again: $stayed", 0, stayed.size)
     }
 }
 
