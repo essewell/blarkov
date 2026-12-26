@@ -18,6 +18,13 @@ class ItemInfoTest {
     }
 
     @Test
+    fun aShellSaysPelletsAndAVestSaysWhatItCovers() {
+        says(Catalog.A12_BUCK, "8 pellets, 28 damage each")
+        says(Catalog.VEST_SOFT, "Covers chest and stomach")
+        says(Catalog.HELM_CAP, "Covers the head")
+    }
+
+    @Test
     fun bandageNeverPromisesZeroHealth() {
         val lines = itemEffects(ItemStack(Catalog.BANDAGE))
         assertFalse(lines.any { it.contains("0 health") })

@@ -142,7 +142,7 @@ fun RaidHud(hud: HudState, session: RaidSession, settings: Settings, faded: Bool
             val fireSide = if (left) Alignment.CenterEnd else Alignment.CenterStart
             val weaponSide = if (left) Alignment.CenterStart else Alignment.CenterEnd
             Column(Modifier.align(fireSide).alpha(keyAlpha), horizontalAlignment = if (left) Alignment.End else Alignment.Start, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HoldKey("Fire", "fire", k(72)) { session.input.buttonFire = it }
+                HoldKey("Fire", "fire", k(72), dimmed = hud.magSize <= 0) { session.input.buttonFire = it }
                 HudKey(if (hud.crouch) "Stand" else "Crouch", if (hud.crouch) "stand" else "crouch", k(56), deep = hud.crouch) { session.send(Cmd.Crouch) }
             }
             Column(Modifier.align(weaponSide).alpha(keyAlpha), horizontalAlignment = if (left) Alignment.Start else Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -541,12 +541,12 @@ private fun HudKey(label: String, glyph: String, size: Dp, deep: Boolean = false
 
 /** Fire: held, Oxide, because it is the one key that hurts. */
 @Composable
-private fun HoldKey(label: String, glyph: String, size: Dp, onChange: (Boolean) -> Unit) {
+private fun HoldKey(label: String, glyph: String, size: Dp, dimmed: Boolean = false, onChange: (Boolean) -> Unit) {
     val fb = LocalFeedback.current
     val change by rememberUpdatedState(onChange)
     var down by remember { mutableStateOf(false) }
     Plate(
-        Modifier.defaultMinSize(minWidth = size, minHeight = size).offset(y = if (down) 2.dp else 0.dp).alpha(PLATE_ALPHA)
+        Modifier.defaultMinSize(minWidth = size, minHeight = size).offset(y = if (down) 2.dp else 0.dp).alpha(if (dimmed) PLATE_ALPHA * 0.5f else PLATE_ALPHA)
             .semantics { role = Role.Button; contentDescription = "$label, hold" }
             .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); down = true; fb.tick(); change(true); waitForUpOrCancellation(); down = false; change(false) } },
         texture = Tex.Oxide, fixings = false, pressed = down, contentPadding = PaddingValues(2.dp),

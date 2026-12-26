@@ -80,7 +80,9 @@ class FirstRaidTest {
     @Test fun movesHintOnlyForAPlayerWhoStandsStill() {
         val w = firstRaid(2)
         val coach = Coach()
-        repeat(60 * 4) { w.update(1f / 60f); coach.update(w, 1f / 60f) }
+        repeat(60 * 2) { w.update(1f / 60f); coach.update(w, 1f / 60f) }
+        assertEquals("the goal comes first", Hint.GOAL.line, coach.line)
+        repeat(60 * 8) { w.update(1f / 60f); coach.update(w, 1f / 60f) }
         assertEquals(Hint.MOVE.line, coach.line)
         // the hint goes by itself, and is not repeated
         repeat(60 * 10) { w.update(1f / 60f); coach.update(w, 1f / 60f) }

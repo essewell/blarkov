@@ -6,6 +6,7 @@ package com.blarkov.game.core
  * Words follow the art bible, section 11: plain, dry, twelve words at most.
  */
 enum class Hint(val line: String, val urgent: Boolean = false) {
+    GOAL("Leave by the Toll Arch. Bring something out."),
     MOVE("Left thumb walks. Push it to the rim and you run."),
     AIM("Right thumb aims. Push past the ring to fire."),
     SEARCH("Stand close and tap Search."),
@@ -60,6 +61,7 @@ class Coach(var enabled: Boolean = true) {
     private fun due(h: Hint, w: World): Boolean {
         val p = w.player
         return when (h) {
+            Hint.GOAL -> w.time >= GOAL_AFTER_SEC
             Hint.MOVE -> w.time >= MOVE_AFTER_SEC && moved < MOVED_ENOUGH_TILES
             Hint.AIM -> w.actors.any { it.alive && p.hostileTo(it) && dist(p.x, p.y, it.x, it.y) < AIM_SEE_TILES && w.map.hasLos(p.x, p.y, it.x, it.y) }
             Hint.SEARCH -> w.openBox == null && w.nearestInteractable() is Interactable.BoxI
@@ -83,6 +85,7 @@ class Coach(var enabled: Boolean = true) {
     companion object {
         const val SHOW_SEC = 6f
         const val GAP_SEC = 2.5f
+        const val GOAL_AFTER_SEC = 0.5f
         const val MOVE_AFTER_SEC = 1.5f
         const val MOVED_ENOUGH_TILES = 4f
         const val AIM_SEE_TILES = 26f
