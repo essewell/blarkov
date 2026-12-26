@@ -1310,8 +1310,10 @@ def rail_girder(rng, seed, w):
     panel = w / 8
     HT = 1.12
     z0, z1 = 0.16, HT
-    parts.append(beam((-w / 2, 0, z0 - 0.04), (w / 2, 0, z0 - 0.04), 0.28, 0.08, paint, 0.01))                  # the lower chord's channel
-    parts.append(beam((-w / 2, 0, z1), (w / 2, 0, z1), 0.2, 0.035, rus, 0.006))                                  # the top flange, the wide band you see
+    # The whole row it stands in is shut to people, so it must read as a raised wall edge to edge: a deck-edge plate nearly a tile
+    # wide under the girder, and a broad top flange.
+    parts.append(beam((-w / 2, 0, z0 - 0.04), (w / 2, 0, z0 - 0.04), 0.9, 0.08, paint, 0.01))                    # the deck-edge plate and lower chord
+    parts.append(beam((-w / 2, 0, z1), (w / 2, 0, z1), 0.5, 0.035, rus, 0.006))                                  # the top flange, the wide band you see
     parts.append(beam((-w / 2, 0, z1 - 0.2), (w / 2, 0, z1 - 0.01), 0.025, 0.2, paint, 0.003) if False else beam((-w / 2, 0, z1 - 0.18), (w / 2, 0, z1 - 0.18), 0.025, 0.18, paint, 0.003))
     parts.append(beam((-w / 2, 0, z0 + 0.12), (w / 2, 0, z0 + 0.12), 0.025, 0.14, paint, 0.003))
     bent = int(rng.integers(2, 6))
