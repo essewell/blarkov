@@ -248,7 +248,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         updateExtraction(dt)
         if (time >= nextWaveAt) { nextWaveAt += 300f; if (!firstRaid) Spawner.scavWave(this) }
         if (nearWaderAt in 0f..time && !ViewBox.sees(player, viewAspect, Tuning.FIRST_RAID_NEAR_ROUTE[0].first, Tuning.FIRST_RAID_NEAR_ROUTE[0].second)) {
-            nearWaderAt = -1f; meetWader = Spawner.spawnScav(this, Tuning.FIRST_RAID_NEAR_ROUTE)
+            nearWaderAt = -1f; // The pistol: the first man a beginner meets must not be one who can kill him before he has learned to shoot.
+            meetWader = Spawner.spawnScav(this, Tuning.FIRST_RAID_NEAR_ROUTE, Catalog.P9)
         }
         meetWader?.let { m -> meetTheWader(m) }
         if (runnersLeft > 0 && time >= runnersAt) { Spawner.spawnRunners(this, runnersLeft); runnersLeft = 0 }
@@ -836,6 +837,8 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
     }
 
     fun dropOnGround(x: Float, y: Float, stack: ItemStack, byId: Int = -1) {
+        // A gun a Wader gave up or swapped out is a find for whoever lifts it; what the player drops himself stays what it was.
+        if (byId >= 0 && byId != player.id) stack.foundInRaid = true
         fx += Fx.ItemDropped(byId, stack.def.id, stack.count, x, y)
         val near = boxes.firstOrNull { it.kind == ContainerKind.GROUND && dist(it.x, it.y, x, y) < 1.2f }
         val box = near ?: LootBox(newId(), ContainerKind.GROUND, x, y).also { boxes += it }

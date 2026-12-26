@@ -1,0 +1,91 @@
+package com.blarkov.game.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+/** Faults the second review of the joined game found in the first minutes of a new player's first raid. */
+class FirstFightFixesTest {
+    private val map = Brackwater.build()
+
+    private fun firstRaid(seed: Int): World {
+        val player = Actor(0, "You", Faction.PLAYER, 0f, 0f)
+        player.equipment.moveAllFrom(starterEquipment())
+        player.activeSlot = Slot.PRIMARY
+        return Spawner.newRaid(map, player, Random(seed), Forecast.roll(Random(seed), map, 0, false)).also { it.godMode = true }
+    }
+
+    @Test fun theWaderAFirstRaidSendsToMeetYouCarriesThePistol() {
+        var met = 0
+        for (seed in 1..200) {
+            val w = firstRaid(seed)
+            var t = 0f
+            while (w.meetWader == null && t < Tuning.FIRST_RAID_NEAR_SEC + 10f) { w.update(1f / 30f); t += 1f / 30f }
+            val m = w.meetWader ?: continue
+            met++
+            assertEquals("seed $seed", Catalog.P9, m.weapon?.def)
+        }
+        assertTrue("he came in most raids ($met of 200)", met > 150)
+    }
+
+    @Test fun otherWadersStillRollAnyGun() {
+        val guns = (1..200).map { Spawner.spawnScav(firstRaid(it), listOf(30f to 10.5f)).weapon!!.def }.toSet()
+        assertTrue("more than the pistol: $guns", guns.size > 2)
+    }
+
+    @Test fun aManWhoSeesYouInThePictureDoesNotStaySilentBehindHisCover() {
+        var fighting = 0; var silent = 0; var firstBad = -1
+        for (seed in 1..200) {
+            val w = firstRaid(seed)
+            val dt = 1f / 30f
+            val quiet = HashMap<Int, Float>()
+            var bad = false
+            repeat((110f / dt).toInt()) {
+                w.update(dt)
+                for (a in w.actors) {
+                    if (a.isPlayer || !a.alive || a.faction != Faction.SCAV || a.surrendered) continue
+                    val inView = ViewBox.sees(w.player, w.viewAspect, a.x, a.y) && w.map.hasLos(w.player.x, w.player.y, a.x, a.y)
+                    val fights = a.brain?.debugState()?.contains("target=You sees=true") == true
+                    if (inView && fights) {
+                        fighting++
+                        val q = if (a.sinceShot < dt) 0f else (quiet[a.id] ?: 0f) + dt
+                        quiet[a.id] = q
+                        if (q > SILENT_LIMIT_SEC) bad = true
+                    } else quiet.remove(a.id)
+                }
+            }
+            if (bad) { silent++; if (firstBad < 0) firstBad = seed }
+        }
+        assertTrue("somebody fought in view (non-empty check, $fighting ticks)", fighting > 0)
+        assertEquals("raids with a man in plain view who never fired for $SILENT_LIMIT_SEC s, first seed $firstBad", 0, silent)
+    }
+
+    private companion object { const val SILENT_LIMIT_SEC = 15f }
+}
+
+class SurrenderedGunIsAFindTest {
+    @Test fun aGunAWaderGivesUpIsFoundInRaidWhenYouTakeIt() {
+        val (a, _) = (1..30).map { seed ->
+            val ar = Arena(seed = seed); val bo = ar.bot(BrainProfile.SCAV, 25.5f, 15.5f)
+            ar.player.x = 17.5f; ar.run(1.5f)
+            for (i in bo.health.hp.indices) bo.health.hp[i] = bo.health.max[i] * 0.2f
+            bo.lastDamageTime = ar.w.time; ar.run(2f)
+            ar to bo
+        }.first { it.second.surrendered }
+        val box = a.w.boxes.first { it.kind == ContainerKind.GROUND && it.grid.items.any { s -> s.stack.def.weapon != null } }
+        val gun = box.grid.items.first { it.stack.def.weapon != null }.stack
+        assertTrue(gun.foundInRaid)
+        a.w.openBox = box
+        assertTrue(a.w.takeFromOpen(gun))
+        assertTrue(a.player.equipment.allStacks().any { it === gun && it.foundInRaid })
+    }
+
+    @Test fun whatThePlayerDropsHimselfStaysWhatItWas() {
+        val a = Arena()
+        val mine = ItemStack(Catalog.BANDAGE)
+        a.w.dropOnGround(1f, 1f, mine, a.player.id)
+        assertFalse(mine.foundInRaid)
+    }
+}

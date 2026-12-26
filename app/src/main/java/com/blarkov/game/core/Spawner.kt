@@ -131,13 +131,12 @@ object Spawner {
     private val scavNames = listOf("Grisha", "Tolik", "Vovan", "Lyokha", "Sanya", "Zhenka", "Pashka", "Kolyan", "Dima", "Stas", "Borya", "Fedya", "Yura", "Misha")
     private val pmcNames = listOf("Viper", "Kodiak", "Ghost", "Hound", "Wraith", "Talon", "Rook", "Saber", "Nomad", "Havoc")
 
-    fun spawnScav(w: World, route: List<Pair<Float, Float>>): Actor {
+    fun spawnScav(w: World, route: List<Pair<Float, Float>>, gun: ItemDef? = null): Actor {
         val rng = w.rng
         val a = Actor(w.newId(), scavNames[rng.nextInt(scavNames.size)] + " (${Faction.SCAV.label})", Faction.SCAV, route[0].first, route[0].second)
         a.health = Health(0.85f)
         val e = a.equipment
-        val gun = listOf(Catalog.P9 to 3.5f, Catalog.ROOK to 3f, Catalog.KORD to 1.2f, Catalog.VK74 to 0.8f, Catalog.BOAR to 0.3f).let { weighted(rng, it) }
-        val wep = ItemStack.loadedWeapon(gun)
+        val wep = ItemStack.loadedWeapon(gun ?: listOf(Catalog.P9 to 3.5f, Catalog.ROOK to 3f, Catalog.KORD to 1.2f, Catalog.VK74 to 0.8f, Catalog.BOAR to 0.3f).let { weighted(rng, it) })
         e.equip(wep)
         if (rng.nextFloat() < 0.5f) e.equip(ItemStack(Catalog.RIG_CHEST))
         if (rng.nextFloat() < 0.35f) e.equip(ItemStack(Catalog.VEST_SOFT).also { it.durability *= 0.6f + rng.nextFloat() * 0.4f })

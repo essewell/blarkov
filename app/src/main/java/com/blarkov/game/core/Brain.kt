@@ -84,6 +84,8 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
     private var useCover = false
     private var coverCooldown = 0f
     private var coverSince = 0f
+    /** Peeks in a row that ended without a shot: behind the same cover he would go on like this for ever. */
+    private var emptyPeeks = 0
     private var hideUntil = 0f
     private var peekUntil = 0f
     private var peekStart = 0f
@@ -377,7 +379,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         if (!need && !(useCover && s.sees && exposure > COVER_AFTER_SEC)) return
         if (!seek.busy && seek.pick == null) seek.begin(tx, ty, if (fleeing) Tuning.COVER_FLEE_MIN_THREAT_TILES else Tuning.COVER_MIN_THREAT_TILES)
         if (seek.busy && seek.step(w, me)) {
-            if (seek.pick != null) { stance = Stance.TO_COVER; coverSince = w.time } else coverCooldown = w.time + NO_COVER_RETRY_SEC
+            if (seek.pick != null) { stance = Stance.TO_COVER; coverSince = w.time; emptyPeeks = 0 } else coverCooldown = w.time + NO_COVER_RETRY_SEC
         }
     }
 
@@ -424,6 +426,9 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         // Back behind it when the time is up, when he is hit, or when there is nothing to shoot at out there.
         val nothing = !s.sees && w.time - peekStart > PEEK_NOTHING_SEC
         if (w.time >= peekUntil || me.lastDamageTime >= peekStart || nothing) {
+            // A second empty peek means this cover gives him no shot: he walks up instead of going back to it.
+            emptyPeeks = if (me.sinceShot < w.time - peekStart) 0 else emptyPeeks + 1
+            if (emptyPeeks >= EMPTY_PEEKS_MAX) { emptyPeeks = 0; dropCover(w, me, OFF_SCREEN_NO_COVER_SEC); return }
             stance = Stance.TO_COVER; coverSince = w.time
             return
         }
@@ -679,6 +684,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         const val PEEK_MIN_SEC = 1.0f
         const val PEEK_VAR_SEC = 0.9f
         const val PEEK_NOTHING_SEC = 1.2f
+        const val EMPTY_PEEKS_MAX = 2
         const val FLANK_MIN_HP = 0.5f
         const val FLANK_COOLDOWN_SEC = 10f
         const val GIVE_UP_WALK_TILES = 25f
