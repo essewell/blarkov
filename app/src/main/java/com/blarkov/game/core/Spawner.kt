@@ -102,23 +102,28 @@ object Spawner {
         // A forecast decides the random numbers too, so the raid is the one the radio described.
         val rng = if (forecast != null) Random(forecast.seed) else rng
         val w = World(map, rng)
-        val spawn = map.playerSpawns[(forecast?.spawnIndex ?: rng.nextInt(map.playerSpawns.size)) % map.playerSpawns.size]
+        val first = forecast?.first == true
+        val spawn = if (first) Tuning.FIRST_RAID_START else map.playerSpawns[(forecast?.spawnIndex ?: rng.nextInt(map.playerSpawns.size)) % map.playerSpawns.size]
         player.x = spawn.first; player.y = spawn.second
         w.player = player
         w.addActor(player)
         if (forecast != null) w.applyForecast(forecast) else w.rollExtracts()
         for (spot in map.containers) {
-            if (rng.nextFloat() > spot.spawnChance * Tuning.LOOT_BOX_SHARE) continue
+            // The first building is always worth the walk: its boxes are all there in the first raid.
+            val share = if (first && map.areaAt(spot.x, spot.y) == Tuning.FIRST_RAID_RICH_AREA) 1f else Tuning.LOOT_BOX_SHARE
+            if (rng.nextFloat() > spot.spawnChance * share) continue
             val b = LootBox(w.newId(), spot.kind, spot.x, spot.y)
             fillBox(rng, b, spot.rich, map.areaAt(spot.x, spot.y))
             w.boxes += b
         }
         // Scavs: one per route (shuffled) up to START_SCAVS, starting away from the player.
         val routes = map.scavRoutes.shuffled(rng).filter { r -> dist(r[0].first, r[0].second, player.x, player.y) > 25f }
-        val first = forecast?.first == true
         for (i in 0 until minOf(if (first) Tuning.FIRST_RAID_WADERS else START_SCAVS, routes.size)) spawnScav(w, routes[i])
+        // The first raid has one more, on a short route in sight of the start, walking away: the player's first sight of a man is one he can take his time over.
+        if (first) map.scavRoutes.filter { r -> dist(r[0].first, r[0].second, player.x, player.y) in Tuning.FIRST_RAID_NEAR_MIN..Tuning.FIRST_RAID_NEAR_MAX }
+            .minByOrNull { r -> dist(r[0].first, r[0].second, player.x, player.y) }?.let { spawnScav(w, it) }
         // Runners stand at spawns far from the player; in the first raid they arrive only after a few quiet minutes.
-        if (first) { w.firstRaid = true; w.runnersLeft = START_PMCS; w.runnersAt = Tuning.FIRST_RAID_NO_RUNNERS_SEC }
+        if (first) { w.firstRaid = true; w.runnersLeft = Tuning.FIRST_RAID_RUNNERS; w.runnersAt = Tuning.FIRST_RAID_NO_RUNNERS_SEC }
         else spawnRunners(w, START_PMCS)
         if (w.keeperOut) Lockkeeper.spawn(w)
         return w

@@ -18,16 +18,16 @@ class FirstRaidTest {
         return Spawner.newRaid(map, player, Random(seed), f)
     }
 
-    @Test fun theFirstRaidIsLowTideWithFourWadersAndNoRunnersAtFirst() {
+    @Test fun theFirstRaidIsLowTideWithItsWadersAndNoRunnersAtFirst() {
         val w = firstRaid(5)
         assertTrue(w.firstRaid)
         assertEquals(Mood.LOW_TIDE, w.mood)
-        assertEquals(Tuning.FIRST_RAID_WADERS, w.actors.count { it.faction == Faction.SCAV })
+        assertEquals(Tuning.FIRST_RAID_WADERS + 1, w.actors.count { it.faction == Faction.SCAV })
         assertEquals(0, w.actors.count { it.faction == Faction.PMC })
         assertTrue(w.map.extracts.filter { it.kind == ExtractKind.CHANCE }.all { w.extractOpen(it) })
         w.godMode = true
         repeat(((Tuning.FIRST_RAID_NO_RUNNERS_SEC + 5f) * 60).toInt()) { w.update(1f / 60f) }
-        assertTrue(w.actors.count { it.faction == Faction.PMC } in 1..Spawner.START_PMCS)
+        assertTrue(w.actors.count { it.faction == Faction.PMC } in 1..Tuning.FIRST_RAID_RUNNERS)
         assertTrue(w.actors.any { it.faction == Faction.PMC })
     }
 
