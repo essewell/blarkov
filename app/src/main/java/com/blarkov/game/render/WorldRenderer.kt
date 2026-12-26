@@ -305,11 +305,11 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
     /** How much of the sun the passing clouds take away, on days that have one. */
     private fun cloudShade(m: Mood) = when (m.weather) { Weather.HAZE -> 0.4f; Weather.DUSK -> 0.25f; else -> 0f }
 
-    /** Sun and moon glitter on water: the faint moon needs help to show at all. */
-    private fun glint(m: Mood) = when (m.weather) { Weather.NIGHT -> 2.0f; Weather.DUSK -> 1.5f; else -> 1f }
+    /** Sun and moon glitter on water, held back where the key light is strong for the ground's sake: more of it draws swirls. */
+    private fun glint(m: Mood) = when (m.weather) { Weather.NIGHT -> 0.8f; Weather.DUSK -> 0.75f; else -> 1f }
 
-    /** Night and the last light are too dark to play in at the bible's values: lift the sky, leave the moods alone. */
-    private fun skyBoost(m: Mood) = when (m) { Mood.DEAD_WATER -> 2.1f; Mood.LAST_LIGHT -> 1.3f; Mood.LOW_TIDE -> 1.2f; else -> 1f }
+    /** At the art bible's values rain, dusk and night are too dark to read the ground on a phone: lift the sky, leave the moods alone. */
+    private fun skyBoost(m: Mood) = when (m) { Mood.DEAD_WATER -> 3.26f; Mood.LAST_LIGHT -> 1.87f; Mood.EBB_RAIN -> 1.34f; Mood.LOW_TIDE -> 1.2f; else -> 1f }
 
     private fun linear(c: Int, gain: Float, out: FloatArray) { for (i in 0..2) out[i] = channel(c, 16 - 8 * i) * gain }
     private fun channel(c: Int, shift: Int) = srgbToLinear((c shr shift and 255) / 255f)
@@ -364,7 +364,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         scene.effects.flashes.each { i -> if (d[i] > 0f) addLight(d[i + 1], d[i + 2], 0.7f, 6.5f, 1f, 0.52f, 0.2f, 1.5f * d[i + 4] * d[i] / Effects.FLASH_SEC) }
         if (world.mood.weather == Weather.NIGHT && world.player.alive) {
             val v = scene.actors.of(world.player)
-            addLight(v.x + cos(v.aim) * 0.35f, v.y + sin(v.aim) * 0.35f, 0.9f, 11f, 0.80f, 0.90f, 1f, 1.5f, cos(v.aim), sin(v.aim), TORCH_COS)
+            addLight(v.x + cos(v.aim) * 0.35f, v.y + sin(v.aim) * 0.35f, 0.9f, 11f, 0.80f, 0.90f, 1f, 1.9f, cos(v.aim), sin(v.aim), TORCH_COS)
         }
         // The Lockkeeper walks with a lantern, drawn where his torso picture says (`lamp`): a warm, swaying light that is on at any hour, so you see him come before you see him.
         for (i in 0 until world.actors.size) {
@@ -509,8 +509,9 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
             sprites.opacity = v.seen; sprites.lift = if (a.hostileTo(p)) HOSTILE_LIFT * v.seen else 0f
             people.draw(v, sprites)
         }
-        sprites.opacity = 1f; sprites.lift = 0f
+        sprites.opacity = 1f; sprites.lift = OWN_LIFT
         if (p.alive) people.draw(scene.actors.of(p), sprites)
+        sprites.lift = 0f
         gatherFocus(world)
         crowns(bushes, bushCrowns, BUSH_HEIGHT, 0f, 0.9f)
         crowns(reedTiles, reedCrowns, BUSH_HEIGHT, 0f, 0.9f)
@@ -1150,6 +1151,8 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         const val LAMP_HEIGHT = 1.9f
         const val TORCH_COS = 0.90f
         const val HOSTILE_LIFT = 0.33f
+        /** The player himself stands out from the ground a little, in every mood. */
+        const val OWN_LIFT = 0.15f
         const val BODY_LIFT_NIGHT = 0.15f
         const val CROWN_HEIGHT = 4.2f
         const val BUSH_HEIGHT = 0.8f

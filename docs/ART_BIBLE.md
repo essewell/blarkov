@@ -74,10 +74,10 @@ Each raid rolls one of these. Direction is where light comes from.
 | Mood | Sky ambient | Key | Direction | Weather |
 |---|---|---|---|---|
 | Low Tide (default, first raid) | `#7C8A92` at 0.62 | `#FFE3BC` at 0.75 | south-east, long shadows | haze, wind |
-| Ebb Rain | `#6E7F88` at 0.58 | `#B9C6CC` at 0.25 | north | rain, puddles, high gloss |
+| Ebb Rain | `#6E7F88` at 0.70 | `#B9C6CC` at 0.30 | north | rain, puddles, high gloss |
 | Fret | `#98A3A4` at 0.72 | none | none | sea mist, sight limited |
-| Last Light | `#4A5A70` at 0.42 | `#FF9E5E` at 0.6 | west, very long shadows | lamps come on |
-| Dead Water (rare) | `#2C3A4E` at 0.34 | `#8FA6C8` at 0.18 | north-west | night, lamps, torches |
+| Last Light | `#4A5A70` at 0.54 | `#FF9E5E` at 1.2 | west, very long shadows | lamps come on |
+| Dead Water (rare) | `#2C3A4E` at 0.46 | `#8FA6C8` at 0.45 | north-west | night, lamps, torches |
 
 Lamps, fires, screens and muzzle flashes are point lights that cast real shadows. Interiors are 25% darker than outside with light falling in at windows and open doors.
 

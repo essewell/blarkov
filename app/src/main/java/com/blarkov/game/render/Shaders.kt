@@ -177,7 +177,7 @@ void main() {
     // ring cannot tell them apart (mud 0.6, a small puddle 0.7). Roof sheets have no puddles and shine all over, so they keep their own scale.
     float pool = roof ? smoothstep(0.35, 0.62, gloss) : max(smoothstep(0.72, 0.86, gloss), smoothstep(0.18, 0.42, water));
     gloss = mix(gloss, basin, 0.7 * take * (1.0 - pool));
-    albedo *= 1.0 - 0.40 * take * (1.0 - pool);
+    albedo *= 1.0 - 0.32 * take * (1.0 - pool);
     // Bare ground only gets damp: the shine goes to the puddles.
     gloss = max(gloss, min(mix(0.80, 0.96, pool), gloss + take * (0.04 + 0.45 * pool)));
     n *= 1.0 - 0.55 * pool * take;
@@ -603,7 +603,7 @@ void main() {
   lit *= 1.0 - 0.35 * mask.b * (1.0 - smoothstep(0.3, 0.9, height));
   spec += uSky * 0.07 * pow(1.0 - n.z, 2.0) * step(0.001, misc.b) * open;   // sky rim: people stay readable against the ground
   // In the dark a lift that multiplies nothing does nothing: whom you can see (and the dead you have found) is also lit a little from within.
-  float dark = 1.0 - smoothstep(0.05, 0.20, dot(uSky, vec3(0.30, 0.55, 0.15)));
+  float dark = 1.0 - smoothstep(0.12, 0.46, dot(uSky, vec3(0.30, 0.55, 0.15)));
   lit += vec3(NIGHT_LIFT * dark * misc.b / 0.33);
   vec3 lh = normalize(to + vec3(0.0, 0.0, 1.0));
   // Where light is faint its direction is a guess (straight down), and a flat wet thing would catch all of it: no glint then.
