@@ -26,6 +26,7 @@ from lib import foliage, mats, model, render  # noqa: E402
 import areas  # noqa: E402
 import buildings  # noqa: E402
 import decor  # noqa: E402
+import doors  # noqa: E402
 import mapdata as md  # noqa: E402
 import terrain  # noqa: E402
 
@@ -55,6 +56,8 @@ def chunk_key(m, cx, cy, samples):
     x0, y0, x1, y1 = terrain.window_for(area, 8)
     inside = decor.props_in(m, terrain.window_for(area))
     files = {f for d in (HERE, HERE.parent / 'lib') for f in d.glob('*.py') if f.stem not in ('plan', 'show', 'view', 'webp', 'mosaic', 'sheet', 'sprites')}
+    if not doors.touching(m, (area[0] - 0.5, area[1] - 0.5, area[2] + 0.5, area[3] + 0.5)):
+        files.discard(HERE / 'doors.py')                                               # chunks without a door do not depend on it
     files |= {f for f in (areas.source(p['kind']) for p in inside) if f}
     h = hashlib.sha1(json.dumps([[m.rows[y][max(0, x0):x1] for y in range(max(0, y0), min(m.h, y1))], inside, samples,
                                  [r for r in m.roofs if decor.near((x0, y0, x1, y1), (r['x'], r['y'], r['x'] + r['w'], r['y'] + r['h']))],
@@ -71,6 +74,7 @@ def build_chunk(m, cx, cy, out, samples=None, rect=None, ppt=md.PPT, name=None):
     win = terrain.window_for(area)
     G = terrain.Ground(m, win)
     decor.dress(m, G, win)
+    doors.dress(m, G, win)
     mat = G.finish()
     G.earth(mat)
     blade = mats.blade(dry=0.35)
@@ -80,6 +84,7 @@ def build_chunk(m, cx, cy, out, samples=None, rect=None, ppt=md.PPT, name=None):
     G.leaves(mats.blade(base='sedge_dry', tip='rust_light', dry=0.8))
     G.trunks(mats.worn_wood(space='world') if hasattr(mats, 'worn_wood') else mats.planks())
     decor.solid(m, G, win, cx, cy)
+    doors.solid(m, win)
     render.floor(-0.2)
     path = Path(out) / 'ground' / (name or f'{cx}_{cy}')
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -96,6 +101,7 @@ def roof_chunk(m, cx, cy, out, samples=None):
     render.reset(**({'samples': samples} if samples else {}))
     win = terrain.window_for(area, 1.5)
     buildings.build_roofs(m, win)
+    doors.trim(m, win)
     x0, y0, x1, y1 = md.blender_area(*area)
     w = h = md.CHUNK * md.PPT
     render._camera((x0 + x1) / 2, (y0 + y1) / 2, w / md.PPT, h / md.PPT)
@@ -104,6 +110,7 @@ def roof_chunk(m, cx, cy, out, samples=None):
     if albedo[..., 3].max() < 0.01:
         return None
     surf[..., 3] = 1
+    doors.cut(m, area, albedo)
     path = Path(out) / 'roof' / f'{cx}_{cy}'
     render._write(path.with_name(path.name + '.a.png'), albedo)
     render._write(path.with_name(path.name + '.s.png'), surf)

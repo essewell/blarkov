@@ -3,6 +3,7 @@
     python art/map/webp.py [bakedir]        default art-build/map
 
 Writes app/src/main/assets/map/<layer>/<cx>_<cy>.webp (lossy, quality 88) and map/meta.json from art/map/brackwater.json.
+A part export is fine: chunks that are not in bakedir stay as they were shipped.
 Layers: ground_a, ground_s (opaque), roof_a (straight alpha = roof coverage), roof_s (alpha always 255, coverage comes from roof_a).
 Needs Pillow with WebP. Output depends only on the inputs.
 
@@ -47,13 +48,12 @@ def main():
     baked = {}
     for layer, kind in (('ground_a', 'ground/*.a.png'), ('ground_s', 'ground/*.s.png'), ('roof_a', 'roof/*.a.png'), ('roof_s', 'roof/*.s.png')):
         for f in sorted(SRC.glob(kind)):
-            cx, cy = (int(v) for v in f.name.split('.')[0].split('_'))
-            dst = OUT / layer / f'{cx}_{cy}.webp'
+            dst = OUT / layer / (f.name.split('.')[0] + '.webp')
             dst.parent.mkdir(parents=True, exist_ok=True)
             im = Image.open(f)
             im = im.convert('RGBA' if layer.startswith('roof') else 'RGB')
             im.save(dst, 'WEBP', quality=QUALITY, method=6, exact=True)    # exact keeps colour under transparent pixels
-            baked.setdefault(layer, []).append([cx, cy])
+        baked[layer] = [[int(v) for v in f.stem.split('_')] for f in (OUT / layer).glob('*.webp')]
     meta = {
         'format': 1,
         'name': data['name'],
