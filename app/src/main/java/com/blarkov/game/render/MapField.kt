@@ -116,7 +116,8 @@ class MapField(val map: GameMap) {
                 if (underProp(p.kind, p.w, p.h, dx * c + dy * s, -dx * s + dy * c)) height[py * texW + px] = max(height[py * texW + px], p.height)
             }
         }
-        val occ = blur(FloatArray(near.size) { if (near[it] > 1.5f) 1f else 0f }, AO_RADIUS)
+        for (i in near.indices) near[i] = if (near[i] > 1.5f) 1f else 0f
+        val occ = blur(near, AO_RADIUS)
         val water = waterMask()
         clearHulls(water)
         val out = ByteArray(texW * texH * 4)
@@ -184,23 +185,18 @@ class MapField(val map: GameMap) {
         }
     }
 
-    /** Two box blurs, which is close enough to a Gaussian. */
-    private fun blur(src: FloatArray, r: Int): FloatArray {
-        var a = src
+    /** Two box blurs, which is close enough to a Gaussian. Overwrites [a]: these arrays are the biggest thing a raid allocates, and copies ran a phone out of memory. */
+    private fun blur(a: FloatArray, r: Int): FloatArray {
+        val line = FloatArray(max(texW, texH))
+        fun pass(from: Int, step: Int, n: Int) {
+            for (i in 0 until n) line[i] = a[from + i * step]
+            var sum = 0f
+            for (i in -r..r) sum += line[i.coerceIn(0, n - 1)]
+            for (i in 0 until n) { a[from + i * step] = sum / (2 * r + 1); sum += line[min(i + r + 1, n - 1)] - line[max(i - r, 0)] }
+        }
         repeat(2) {
-            val b = FloatArray(a.size)
-            for (y in 0 until texH) {
-                var sum = 0f
-                for (x in -r..r) sum += a[y * texW + x.coerceIn(0, texW - 1)]
-                for (x in 0 until texW) { b[y * texW + x] = sum / (2 * r + 1); sum += a[y * texW + min(x + r + 1, texW - 1)] - a[y * texW + max(x - r, 0)] }
-            }
-            val c = FloatArray(a.size)
-            for (x in 0 until texW) {
-                var sum = 0f
-                for (y in -r..r) sum += b[y.coerceIn(0, texH - 1) * texW + x]
-                for (y in 0 until texH) { c[y * texW + x] = sum / (2 * r + 1); sum += b[min(y + r + 1, texH - 1) * texW + x] - b[max(y - r, 0) * texW + x] }
-            }
-            a = c
+            for (y in 0 until texH) pass(y * texW, 1, texW)
+            for (x in 0 until texW) pass(x, texW, texH)
         }
         return a
     }
