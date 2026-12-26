@@ -16,7 +16,6 @@ object HudRules {
     /** A hit or a shot at you this long ago, or an enemy this close in clear sight, keeps the keys at full strength. */
     const val THREAT_MEMORY_SEC = 8f
     const val THREAT_SIGHT_TILES = 40f
-    const val COACH_MS = 6000L
     const val WEAPON_NAME_MS = 3000L
     /** Where a tile ends and the figure of the body begins: the middle 60% of the screen stays clear. */
     const val SIDE_FRACTION = 0.45f

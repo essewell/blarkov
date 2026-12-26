@@ -143,7 +143,7 @@ fun LootPanel(loot: LootState, session: RaidSession, hud: HudState) {
             Modifier.align(Alignment.BottomStart).fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp).height(trayH),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            BoxTray(loot, host, inventoryOnly, isBody, session, fb, { sheet = it }, setTried, coachLine(hud.coach), Modifier.width(if (compact) BOX_W_COMPACT else BOX_W).fillMaxHeight())
+            BoxTray(loot, host, inventoryOnly, isBody, session, fb, { sheet = it }, setTried, hud.coach, Modifier.width(if (compact) BOX_W_COMPACT else BOX_W).fillMaxHeight())
             YoursTray(loot, hud, host, inventoryOnly, isBody, session, fb, { sheet = it }, setTried, close, compact, note?.first, Modifier.weight(1f).fillMaxHeight())
         }
 

@@ -47,7 +47,7 @@ class FirstRaidTest {
     }
 
     /** Plays the first raid with the autopilot and returns every line the Coach put up, in order. */
-    private fun lines(seed: Int, enabled: Boolean = true): List<String> {
+    private fun lines(seed: Int, enabled: Boolean = true, upFor: HashMap<String, Float> = HashMap()): List<String> {
         val w = firstRaid(seed)
         w.autopilot = Autopilot(rng = Random(seed))
         val coach = Coach(enabled)
@@ -57,16 +57,19 @@ class FirstRaidTest {
             w.update(1f / 60f); w.fx.clear()
             val now = coach.update(w, 1f / 60f)
             if (now != null && now != last) shown += now
+            if (now != null) upFor[now] = (upFor[now] ?: 0f) + 1f / 60f
             last = now
         }
         return shown
     }
 
-    @Test fun eachLineComesOnceAndOnlyAHintAtATime() {
+    @Test fun eachLineComesOnceUnlessItWasCutShort() {
         var any = 0
         for (seed in 1..6) {
-            val shown = lines(seed)
-            assertEquals("seed $seed: $shown", shown.size, shown.toSet().size)
+            val upFor = HashMap<String, Float>()
+            val shown = lines(seed, upFor = upFor)
+            // A line that made room for a more urgent one, or whose man went behind something, comes back for the rest of its time and no more.
+            assertTrue("seed $seed: $upFor", upFor.values.all { it <= Coach.SHOW_SEC + 0.1f })
             assertTrue(shown.all { s -> Hint.values().any { it.line == s } })
             any += shown.size
         }
@@ -108,6 +111,48 @@ class FirstRaidTest {
         repeat(120) { coach.update(w, 1f / 60f) }
         w.player.health.bleeding = true
         coach.update(w, 1f / 60f)
+        assertEquals(Hint.HURT.line, coach.line)
+    }
+
+    /** The player on open ground, his Coach past the opening lines, and one Wader without a brain to put where the test wants him. */
+    private fun aimLesson(): Triple<World, Coach, Actor> {
+        val w = firstRaid(4)
+        w.actors.removeAll { !it.isPlayer }
+        w.nearWaderAt = -1f
+        val man = Spawner.spawnScav(w, listOf(w.player.x + 40f to w.player.y)); man.brain = null
+        return Triple(w, Coach(), man)
+    }
+    private fun Actor.showTo(p: Actor, yes: Boolean) { x = p.x + (if (yes) 3f else 40f); y = p.y }
+    private fun Coach.run(w: World, sec: Float): Float { var up = 0f; repeat((sec * 60).toInt()) { if (update(w, 1f / 60f) == Hint.AIM.line) up += 1f / 60f }; return up }
+
+    @Test fun theAimLessonStandsOnlyWhileAManIsInThePicture() {
+        val (w, coach, man) = aimLesson()
+        w.time = 30f
+        assertEquals(0f, coach.run(w, 20f), 0f)
+        man.showTo(w.player, true)
+        coach.run(w, 1f); assertEquals(Hint.AIM.line, coach.line)
+        man.showTo(w.player, false)
+        coach.run(w, Coach.AIM_HOLD_SEC + 0.1f); assertTrue(coach.line != Hint.AIM.line)
+        assertEquals("nobody there, no lesson", 0f, coach.run(w, 20f), 0f)
+    }
+
+    @Test fun theAimLessonComesBackWithTheManUntilItCouldBeRead() {
+        val (w, coach, man) = aimLesson()
+        w.time = 30f
+        var up = 0f
+        // He looks out for a second and is gone for three, again and again.
+        repeat(12) { man.showTo(w.player, true); up += coach.run(w, 1f); man.showTo(w.player, false); up += coach.run(w, 3f) }
+        assertTrue("up for $up s", up in Coach.READ_SEC..Coach.SHOW_SEC + 0.1f)
+        assertTrue(coach.given(Hint.AIM))
+    }
+
+    @Test fun aWoundDoesNotTakeTheAimLessonAway() {
+        val (w, coach, man) = aimLesson()
+        man.showTo(w.player, true)
+        // The man is there while an opening line is up: the lesson does not wait for it, and being hurt does not end it.
+        coach.run(w, 1f); assertEquals(Hint.AIM.line, coach.line)
+        w.player.health.bleeding = true
+        assertTrue(coach.run(w, 10f) >= Coach.READ_SEC)
         assertEquals(Hint.HURT.line, coach.line)
     }
 

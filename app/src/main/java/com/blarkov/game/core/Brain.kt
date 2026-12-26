@@ -77,6 +77,8 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
     private var modeUntil = 0f
     private var stuckTimer = 0f
     private var blockedFor = 0f
+    /** How long he has had the target in sight since he last went to look for him; a new fight starts as after a good look. */
+    private var sightFor = Float.MAX_VALUE
     private var stuckX = 0f
     private var stuckY = 0f
 
@@ -178,7 +180,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
     private fun beginFight(w: World, me: Actor) {
         useCover = w.rng.nextFloat() < profile.coverBias
         coverCooldown = 0f; flankCooldown = 0f
-        fleeing = false; giveUpRolled = false; role = Squad.Role.SOLO
+        fleeing = false; giveUpRolled = false; role = Squad.Role.SOLO; sightFor = Float.MAX_VALUE
         stance = Stance.OPEN
     }
 
@@ -263,7 +265,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         updateFlee(w, me, t, hp)
         val d = dist(me.x, me.y, t.x, t.y)
         // Cover is for a man who shoots and is shot at. One the player cannot see may not shoot and cannot be shot at: after a moment he leaves it and walks up instead of sitting behind a crate.
-        if (boss == null && onHisScreen(w, me, t)) offScreenSince = -1f
+        if (boss == null && inHisPicture(w, me, t)) offScreenSince = -1f
         else if (boss == null) {
             if (offScreenSince < 0f) offScreenSince = w.time
             if (stance != Stance.OPEN && stance != Stance.FLANK && !fleeing && !me.reloading && !me.healing && w.time - offScreenSince > OFF_SCREEN_COVER_SEC) {
@@ -272,6 +274,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         }
         if (s.sees) {
             exposure += dt
+            sightFor += dt
             reaction -= dt
             // The tell: the weapon comes up while the reaction runs out.
             me.raise = if (reactTotal <= 0f) 1f else (1f - reaction / reactTotal).coerceIn(0f, 1f)
@@ -327,12 +330,17 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
             val want = atan2(s.lastY - me.y, s.lastX - me.x)
             turnToward(me, want, profile.turnRate * dt)
             if (wep.magCount == 0) reload(w, me)
-            else if (World.angleDiff(me.aim, want) < 0.25f && !s.friendOnLine(w, me, null, s.lastX, s.lastY) && (boss != null || onHisScreen(w, me, t))) shoot(w, me, wep, dt)
+            else if (World.angleDiff(me.aim, want) < 0.25f && !s.friendOnLine(w, me, null, s.lastX, s.lastY) && (boss != null || inHisPicture(w, me, t))) shoot(w, me, wep, dt)
         }
     }
 
-    /** A man the player cannot see on his screen does not shoot him: the first shot comes after the player has had the chance to see the man. */
-    private fun onHisScreen(w: World, me: Actor, t: Actor) = !t.isPlayer || ViewBox.sees(t, w.viewAspect, me.x, me.y)
+    private fun inHisPicture(w: World, me: Actor, t: Actor) = !t.isPlayer || ViewBox.sees(t, w.viewAspect, me.x, me.y)
+
+    /**
+     * A man the player cannot see on his screen does not shoot him: the first shot comes after the player has had the chance to see the man.
+     * At a corner sight can go one way only (a ray ignores the tile it starts in), so the player's own line to him counts.
+     */
+    private fun onHisScreen(w: World, me: Actor, t: Actor) = !t.isPlayer || inHisPicture(w, me, t) && w.map.hasLos(t.x, t.y, me.x, me.y)
 
     private fun openFight(w: World, me: Actor, t: Actor, d: Float, dt: Float) {
         if (s.sees) {
@@ -365,7 +373,9 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         val since = w.time - s.lastSeen
         // Runners push the last known position; Waders hold for a bit, then go and look.
         if (since > HOLD_SEC * profile.patience) { bark(w, me, BarkKind.LOST, null); startSearch(w, me); return }
-        if (!profile.pushes && since < 2.5f) { stop(me); turnToward(me, atan2(s.lastY - me.y, s.lastX - me.x), profile.turnRate * dt); return }
+        // Only after a real look at him: a man at a corner who stopped again for every glimpse stood there for a minute.
+        if (!profile.pushes && since < LOST_WAIT_SEC && sightFor > GLIMPSE_SEC) { stop(me); turnToward(me, atan2(s.lastY - me.y, s.lastX - me.x), profile.turnRate * dt); return }
+        sightFor = 0f
         if (moveTo(w, me, s.lastX, s.lastY, profile.run, dt)) startSearch(w, me)
     }
 
@@ -462,8 +472,8 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
     private fun updateFlee(w: World, me: Actor, t: Actor, hp: Float) {
         if (boss != null) return
         if (!fleeing && hp < profile.fleeBelow && w.time - me.lastDamageTime < FLEE_RECENT_SEC) { fleeing = true; bark(w, me, BarkKind.HURT, t) }
-        // Out of sight for a while he is no longer running from anyone.
-        if (fleeing && !s.sees && w.time - s.lastSeen > FLEE_UNSEEN_SEC) fleeing = false
+        // Out of sight for a while he is no longer running from anyone. Not hit for a while he has his breath back: behind a crate, in view, he would crouch for the rest of the raid.
+        if (fleeing && (!s.sees && w.time - s.lastSeen > FLEE_UNSEEN_SEC || w.time - me.lastDamageTime > FLEE_CALM_SEC)) fleeing = false
         // Cornered: nowhere left to run, so he fights.
         if (fleeing && dist(me.x, me.y, t.x, t.y) < CORNERED_TILES && s.sees && stance == Stance.OPEN) fleeing = false
     }
@@ -473,13 +483,14 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         if (moveTo(w, me, g.first, g.second, profile.run, dt)) fleeing = false
     }
 
-    /** A Wader alone and badly hurt may drop his gun and walk away with his hands up. Rolled once per fight. */
+    /** Not a round left for any gun he has. */
+    private fun outOfRounds(me: Actor) = me.weapon?.magCount == 0 && !me.reloading &&
+        GUNS.mapNotNull { me.equipment[it] }.all { g -> g.magCount == 0 && me.equipment.countAmmo(g.def.weapon!!.caliber) == 0 }
+
+    /** A Wader alone and badly hurt may drop his gun and walk away with his hands up, rolled once per fight. One with nothing left to fire always does: he would only dance in front of the player. */
     private fun maybeGiveUp(w: World, me: Actor, t: Actor): Boolean {
-        if (profile != BrainProfile.SCAV || me.faction != Faction.SCAV || giveUpRolled) return false
-        if (me.health.total >= me.health.maxTotal * Tuning.GIVE_UP_BELOW || w.time - me.lastDamageTime > FLEE_RECENT_SEC) return false
-        giveUpRolled = true
-        val friend = w.actors.any { o -> o !== me && o.alive && !o.surrendered && !o.hostileTo(me) && o.weapon != null && dist(me.x, me.y, o.x, o.y) < Tuning.GIVE_UP_ALONE_TILES }
-        if (friend || w.rng.nextFloat() > Tuning.GIVE_UP_CHANCE) return false
+        if (profile != BrainProfile.SCAV || me.faction != Faction.SCAV) return false
+        if (!outOfRounds(me) && !losesHeart(w, me)) return false
         for (slot in GUNS) me.equipment.slots.remove(slot)?.let { w.dropOnGround(me.x, me.y, it, me.id) }
         endFight(w, me)
         me.surrendered = true; me.raise = 0f
@@ -490,6 +501,14 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         w.fx += Fx.GiveUp(me.id)
         bark(w, me, BarkKind.GIVE_UP, null)
         return true
+    }
+
+    private fun losesHeart(w: World, me: Actor): Boolean {
+        if (giveUpRolled) return false
+        if (me.health.total >= me.health.maxTotal * Tuning.GIVE_UP_BELOW || w.time - me.lastDamageTime > FLEE_RECENT_SEC) return false
+        giveUpRolled = true
+        val friend = w.actors.any { o -> o !== me && o.alive && !o.surrendered && !o.hostileTo(me) && o.weapon != null && dist(me.x, me.y, o.x, o.y) < Tuning.GIVE_UP_ALONE_TILES }
+        return !friend && w.rng.nextFloat() <= Tuning.GIVE_UP_CHANCE
     }
 
     private fun giveUp(w: World, me: Actor, dt: Float) {
@@ -680,6 +699,7 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         const val FLEE_RECENT_SEC = 4f
         const val FLEE_STEP_TILES = 8f
         const val FLEE_UNSEEN_SEC = 5f
+        const val FLEE_CALM_SEC = 10f
         const val CORNERED_TILES = 4f
         const val PEEK_MIN_SEC = 1.0f
         const val PEEK_VAR_SEC = 0.9f
@@ -688,6 +708,9 @@ class Brain(val profile: BrainProfile, private val route: List<Pair<Float, Float
         const val FLANK_MIN_HP = 0.5f
         const val FLANK_COOLDOWN_SEC = 10f
         const val GIVE_UP_WALK_TILES = 25f
+        /** A Wader who loses his man stands and waits this long, if he had him in sight for longer than a glimpse. */
+        const val LOST_WAIT_SEC = 2.5f
+        const val GLIMPSE_SEC = 1f
         /** Not shot at for this long counts as a fresh fight, which opens with a call; the shot follows [FIRE_LEAD_SEC] after it. */
         const val FIRE_STREAK_SEC = 2f
         const val FIRE_QUIET_SEC = 1.8f

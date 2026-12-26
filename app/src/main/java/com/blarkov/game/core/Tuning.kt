@@ -147,6 +147,8 @@ object Tuning {
     const val FIRST_RAID_MEET_SEC = 55f
     /** He is not there at the start: he comes out onto the forecourt (out of the player's sight) after the first few seconds, so the first thing the player does is not a fight. */
     const val FIRST_RAID_NEAR_SEC = 25f
+    /** Rounds the near Wader has in all; then he gives up. Of 200 players who only stand there 17 % died with 24 of them, 6 % with 16. */
+    const val FIRST_RAID_NEAR_ROUNDS = 20
 
     /** What the player's screen shows (render/Camera.kt: REST, AIM and the leads there; core/ViewBox.kt): a bot that cannot be seen holds its fire and closes in instead. */
     const val CAMERA_REST_TILES = 13f

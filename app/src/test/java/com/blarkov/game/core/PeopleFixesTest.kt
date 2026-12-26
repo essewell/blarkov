@@ -62,7 +62,45 @@ class FirstFightFixesTest {
         assertEquals("raids with a man in plain view who never fired for $SILENT_LIMIT_SEC s, first seed $firstBad", 0, silent)
     }
 
+    /** A beginner who only stands there: the man he meets shows himself and shoots, or gives up; he does not dance about with an empty gun or stand behind a corner. */
+    @Test fun theManYouMeetNeitherGoesSilentNorHidesForLong() {
+        val open = ArrayList<Int>(); val hidden = ArrayList<Int>()
+        val dt = 1f / 30f
+        for (seed in 1..200) {
+            val w = firstRaid(seed); val p = w.player
+            var m: Actor? = null; var quiet = 0f; var silentSec = 0f; var hiddenSec = 0f
+            repeat((110f / dt).toInt()) {
+                w.update(dt); w.fx.clear()
+                val him = m ?: w.meetWader.also { m = it } ?: return@repeat
+                quiet = if (him.sinceShot < dt) 0f else quiet + dt
+                if (!him.alive || him.brain?.mode != Mode.COMBAT || quiet < 5f || !ViewBox.sees(p, w.viewAspect, him.x, him.y)) return@repeat
+                if (w.map.hasLos(p.x, p.y, him.x, him.y)) silentSec += dt else hiddenSec += dt
+            }
+            if (silentSec > 30f) open += seed
+            if (hiddenSec > 30f) hidden += seed
+        }
+        assertTrue("silent in open view for over 30 s: $open", open.size <= 2)
+        assertTrue("in the picture but hidden for over 30 s: $hidden", hidden.size <= 10)
+    }
+
     private companion object { const val SILENT_LIMIT_SEC = 15f }
+}
+
+class OutOfRoundsTest {
+    @Test fun aWaderWithNothingLeftToFireDropsHisGunAndGoes() {
+        val a = Arena(); val him = a.bot(BrainProfile.SCAV, 30.5f, 15.5f)
+        a.w.godMode = true
+        him.equipment.pockets.clear(); him.equipment[Slot.RIG]?.grid?.clear(); him.weapon!!.magCount = 1
+        assertTrue("he gives up once the last round is gone", a.runUntil(20f) { him.surrendered })
+        assertTrue(a.w.boxes.any { b -> b.kind == ContainerKind.GROUND && b.grid.items.any { it.stack.def.weapon != null } })
+    }
+
+    @Test fun aWaderWithRoundsInHisPocketFightsOn() {
+        val a = Arena(); val him = a.bot(BrainProfile.SCAV, 30.5f, 15.5f)
+        a.w.godMode = true; him.weapon!!.magCount = 1
+        a.run(12f)
+        assertFalse(him.surrendered)
+    }
 }
 
 class SurrenderedGunIsAFindTest {

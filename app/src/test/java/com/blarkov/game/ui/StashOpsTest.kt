@@ -1,9 +1,13 @@
 package com.blarkov.game.ui
 
+import com.blarkov.game.core.Arena
 import com.blarkov.game.core.Brackwater
+import com.blarkov.game.core.BrainProfile
 import com.blarkov.game.core.Catalog
+import com.blarkov.game.core.ContainerKind
 import com.blarkov.game.core.ItemStack
 import com.blarkov.game.core.Profile
+import com.blarkov.game.core.RaidStatus
 import com.blarkov.game.core.Slot
 import com.blarkov.game.core.Traders
 import org.junit.Assert.assertEquals
@@ -190,6 +194,29 @@ class PutFindsAwayTest {
         assertEquals(0, StashOps.findsOnYou(p).size)
         assertTrue("the lockbox is left alone", p.loadout.secure.items.any { it.stack === lock })
         assertEquals(0, StashOps.findsValue(p))
+    }
+
+    /** The whole way: he gives up in a fight, the player takes the gun off the ground, walks out, and puts it away at home. */
+    @Test fun theGunOfAWaderWhoGaveUpIsAFindAtHome() {
+        val a = (1..30).firstNotNullOf { seed ->
+            val a = Arena(seed = seed); val him = a.bot(BrainProfile.SCAV, 25.5f, 15.5f, gun = Catalog.P9)
+            a.player.x = 17.5f; a.run(1.5f)
+            for (i in him.health.hp.indices) him.health.hp[i] = him.health.max[i] * 0.2f
+            him.lastDamageTime = a.w.time; a.run(2f)
+            a.takeIf { him.surrendered }
+        }
+        val box = a.w.boxes.first { it.kind == ContainerKind.GROUND && it.grid.items.any { s -> s.stack.def.weapon != null } }
+        val gun = box.grid.items.first { it.stack.def.weapon != null }.stack
+        a.w.openBox = box
+        assertTrue(a.w.takeFromOpen(gun))
+        val p = Profile.fresh()
+        p.applyRaid(a.player.equipment, RaidStatus.SURVIVED, 0, a.w.log)
+        assertTrue(StashOps.findsOnYou(p).any { it === gun })
+        assertTrue("the deploy screen counts it", StashOps.findsValue(p) >= gun.totalValue())
+        StashOps.putFindsAway(p)
+        assertTrue("it is in the stash", p.stash.items.any { it.stack === gun })
+        assertFalse(p.loadout.allStacks().any { it === gun })
+        assertNull(DeployInfo.findsLine(p))
     }
 
     @Test fun aFullStashIsSaidPlainlyAndNothingIsLost() {

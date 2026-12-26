@@ -14,6 +14,7 @@ class RunWatch(private val say: (String) -> Unit) {
         private set
     private var orderShown: String? = null
     private var nextLine = 0f
+    private var nextFoe = 0f
     private var nextCheck = CHECK_SEC
     private val walked = HashMap<Int, Float>()
     private val from = HashMap<Int, Pair<Float, Float>>()
@@ -54,6 +55,13 @@ class RunWatch(private val say: (String) -> Unit) {
                 if (reached != null && tried > CHECK_SEC * 0.9f && reached < STUCK_TILES && !(a.isPlayer && w.extractingAt != null)) fault("${a.name} walks on the spot at ${at(a)}", w.time)
             }
         }
+        // A script that plays with its own thumbs needs to know where to point them; the autopilot does not.
+        if (pilot == null && w.time >= nextFoe) {
+            nextFoe = w.time + FOE_SEC
+            val p = w.player
+            w.actors.firstOrNull { it.alive && !it.surrendered && p.hostileTo(it) && ViewBox.sees(p, w.viewAspect, it.x, it.y) && w.map.hasLos(p.x, p.y, it.x, it.y) }
+                ?.let { say("FOE t=${"%.1f".format(java.util.Locale.ROOT, w.time)} by=${"%.1f %.1f".format(java.util.Locale.ROOT, it.x - p.x, it.y - p.y)} hp=${(100 * p.health.total / p.health.maxTotal).toInt()}") }
+        }
         if (w.time >= nextLine) { nextLine += LINE_SEC; say(line(w)) }
         if (w.status != RaidStatus.IN_PROGRESS && !ended) { ended = true; say("END status=${w.status} exit=${w.log.exitId ?: "-"} ${line(w)}") }
     }
@@ -81,6 +89,7 @@ class RunWatch(private val say: (String) -> Unit) {
 
         private const val MOMENT_SEC = 1.2f
         private const val LINE_SEC = 15f
+        private const val FOE_SEC = 0.25f
         private const val CHECK_SEC = 10f
         private const val STUCK_TILES = 0.3f
         private const val TRYING = 0.3f

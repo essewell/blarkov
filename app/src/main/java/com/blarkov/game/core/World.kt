@@ -247,9 +247,12 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         updateSearch(dt)
         updateExtraction(dt)
         if (time >= nextWaveAt) { nextWaveAt += 300f; if (!firstRaid) Spawner.scavWave(this) }
-        if (nearWaderAt in 0f..time && !ViewBox.sees(player, viewAspect, Tuning.FIRST_RAID_NEAR_ROUTE[0].first, Tuning.FIRST_RAID_NEAR_ROUTE[0].second)) {
-            nearWaderAt = -1f; // The pistol: the first man a beginner meets must not be one who can kill him before he has learned to shoot.
-            meetWader = Spawner.spawnScav(this, Tuning.FIRST_RAID_NEAR_ROUTE, Catalog.P9)
+        if (nearWaderAt in 0f..time) nearWaderStart()?.let { from ->
+            nearWaderAt = -1f // The pistol and few rounds: the first man a beginner meets must not be one who can kill him before he has learned to shoot.
+            meetWader = Spawner.spawnScav(this, listOf(from) + Tuning.FIRST_RAID_NEAR_ROUTE.drop(1), Catalog.P9).also { m ->
+                val a = m.weapon!!.magAmmo!!
+                m.equipment.takeAmmo(a, m.weapon!!.magCount + m.equipment.countAmmo(a.ammo!!.caliber) - Tuning.FIRST_RAID_NEAR_ROUNDS)
+            }
         }
         meetWader?.let { m -> meetTheWader(m) }
         if (runnersLeft > 0 && time >= runnersAt) { Spawner.spawnRunners(this, runnersLeft); runnersLeft = 0 }
@@ -276,8 +279,19 @@ class World(val map: GameMap, val rng: Random = Random(System.nanoTime())) {
         }
     }
 
+    /** On the player's screen with no wall between: a room's walls hide what is outside, even when it is within the picture. */
+    private fun inClearView(x: Float, y: Float) = ViewBox.sees(player, viewAspect, x, y) && map.hasLos(player.x, player.y, x, y)
+
+    /** Where the near Wader comes from, never in front of the player's eyes. One who stays by the usual place gets him from the nearest round out of sight, once it is time to be met. */
+    private fun nearWaderStart(): Pair<Float, Float>? {
+        val usual = Tuning.FIRST_RAID_NEAR_ROUTE[0]
+        if (!inClearView(usual.first, usual.second)) return usual
+        if (time < Tuning.FIRST_RAID_MEET_SEC) return null
+        return map.scavRoutes.map { it[0] }.filter { !inClearView(it.first, it.second) }.minByOrNull { dist(it.first, it.second, player.x, player.y) }
+    }
+
     private fun meetTheWader(m: Actor) {
-        if (!m.alive || ViewBox.sees(player, viewAspect, m.x, m.y) && map.hasLos(player.x, player.y, m.x, m.y)) { meetWader = null; return }
+        if (!m.alive || inClearView(m.x, m.y)) { meetWader = null; return }
         if (time >= Tuning.FIRST_RAID_MEET_SEC) m.brain?.lookAt(this, m, player.x, player.y)
     }
 

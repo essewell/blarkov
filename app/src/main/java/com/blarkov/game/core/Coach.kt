@@ -2,13 +2,13 @@ package com.blarkov.game.core
 
 /**
  * The first raid's teacher (docs/CONTENT.md section 6). It watches the raid and offers one short line at a time, each once, at
- * the moment it is useful. It never pauses the game and has no say over it: the app shows [line] where it likes.
+ * the moment it is useful. A line cut short before it could be read comes back. It never pauses the game and has no say over it: the app shows [line] where it likes.
  * Words follow the art bible, section 11: plain, dry, twelve words at most.
  */
 enum class Hint(val line: String, val urgent: Boolean = false) {
     GOAL("Leave by the Toll Arch. Bring something out."),
     MOVE("Left thumb walks. Push it to the rim and you run."),
-    AIM("Right thumb aims. Push past the ring to fire."),
+    AIM("Right thumb aims. Push past the ring to fire.", urgent = true),
     SEARCH("Stand close and tap Search."),
     TAKE("Tap what you want. It lands in your bags."),
     HEAVY("Heavy bags slow and tire you. Drop what you can spare."),
@@ -25,6 +25,9 @@ class Coach(var enabled: Boolean = true) {
     private val given = HashSet<Hint>()
     private var current: Hint? = null
     private var shownFor = 0f
+    /** How long the lines that were cut short have been up already. */
+    private val readFor = HashMap<Hint, Float>()
+    private var manGoneFor = 0f
     private var quiet = 0f
     private var startX = Float.NaN
     private var startY = 0f
@@ -49,10 +52,14 @@ class Coach(var enabled: Boolean = true) {
 
         current?.let { h ->
             shownFor += dt
+            if (h == Hint.AIM) manGoneFor = if (due(h, w)) 0f else manGoneFor + dt
             if (shownFor >= SHOW_SEC || h == Hint.STAY && w.extractingAt == null) { clear(); quiet = GAP_SEC }
+            // He is behind something or gone: the lesson goes with him, and comes back with him if it was too short to read.
+            else if (h == Hint.AIM && manGoneFor > AIM_HOLD_SEC) { cutShort(h); clear(); quiet = GAP_SEC }
         }
         quiet -= dt
-        val next = Hint.values().firstOrNull { it !in given && due(it, w) } ?: return line
+        val due = Hint.values().filter { it !in given && due(it, w) }
+        val next = due.firstOrNull { it.urgent } ?: due.firstOrNull() ?: return line
         val preempt = next.urgent && current?.urgent != true
         if (current == null && quiet <= 0f || preempt) show(next)
         return line
@@ -64,7 +71,7 @@ class Coach(var enabled: Boolean = true) {
             Hint.GOAL -> w.time >= GOAL_AFTER_SEC
             Hint.MOVE -> w.time >= MOVE_AFTER_SEC && moved < MOVED_ENOUGH_TILES
             // Only when a man is in the picture: "push past the ring to fire" at nobody he can see is a lesson in nothing.
-            Hint.AIM -> w.actors.any { it.alive && p.hostileTo(it) && ViewBox.sees(p, w.viewAspect, it.x, it.y) && w.map.hasLos(p.x, p.y, it.x, it.y) }
+            Hint.AIM -> w.actors.any { it.alive && !it.surrendered && p.hostileTo(it) && ViewBox.sees(p, w.viewAspect, it.x, it.y) && w.map.hasLos(p.x, p.y, it.x, it.y) }
             Hint.SEARCH -> w.openBox == null && w.nearestInteractable() is Interactable.BoxI
             Hint.TAKE -> (w.openBox?.revealed ?: 0) >= 1
             Hint.HEAVY -> p.equipment.totalWeight() > Tuning.LOAD_FREE_KG
@@ -79,13 +86,22 @@ class Coach(var enabled: Boolean = true) {
         it.foundInRaid && it.def.category != Category.MONEY && it.totalValue() >= LOCKBOX_VALUE && p.equipment.secure.items.none { s -> s.stack === it }
     }
 
-    private fun show(h: Hint) { current = h; given += h; line = h.line; shownFor = 0f }
+    private fun show(h: Hint) {
+        current?.let { cutShort(it) }
+        current = h; given += h; line = h.line; shownFor = readFor[h] ?: 0f; manGoneFor = 0f
+    }
+
+    private fun cutShort(h: Hint) { if (shownFor < READ_SEC) { given -= h; readFor[h] = shownFor } }
 
     private fun clear() { current = null; line = null }
 
     companion object {
         const val SHOW_SEC = 6f
+        /** Long enough to have read a line: one that was up for less is shown again. */
+        const val READ_SEC = 4f
         const val GAP_SEC = 2.5f
+        /** The aim lesson outlasts the man in the picture by this much, so it does not flicker as he passes a post. */
+        const val AIM_HOLD_SEC = 0.7f
         const val GOAL_AFTER_SEC = 0.5f
         const val MOVE_AFTER_SEC = 1.5f
         const val MOVED_ENOUGH_TILES = 4f

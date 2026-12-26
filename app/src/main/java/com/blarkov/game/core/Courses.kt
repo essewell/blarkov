@@ -61,6 +61,8 @@ object Courses {
             b == null
         }
 
+    private fun droppedGun(w: World) = w.boxes.filter { it.kind == ContainerKind.GROUND }.firstNotNullOfOrNull { b -> b.grid.items.firstOrNull { it.stack.def.weapon != null }?.let { b to it.stack } }
+
     private fun door(w: World) = w.map.doors.values.filter { !it.locked && !it.open }.minByOrNull { dist(w.player.x, w.player.y, it.x + 0.5f, it.y + 0.5f) }
 
     /** A short walk to one way out. [before] is what has to be done first. */
@@ -104,7 +106,7 @@ object Courses {
             orders = { listOf(Order("fight", maxSec = 90f) { w, _ -> w.log.kills.size >= 2 }, body("search the dead") { w -> w.actors.firstOrNull { !it.alive } }) },
             check = { w -> if (w.log.kills.size < 2) "only ${w.log.kills.size} fell" else null },
         ),
-        // A Wader alone and badly hurt drops his gun and walks off; he must be left alone and be gone in the end.
+        // A Wader alone and badly hurt drops his gun and walks off; he must be left alone and be gone in the end. The gun comes home as a find.
         Course(
             "surrender", 2, OUT, start = 20.5f to 14f,
             stage = { w -> lone(w); hurt(wader(w, 20f to 11f, 24f to 11f)) },
@@ -112,10 +114,20 @@ object Courses {
                 listOf(
                     Order("make him give up", maxSec = 60f) { w, _ -> w.actors.any { it.surrendered } },
                     Order("let him go", maxSec = Tuning.GIVE_UP_LEAVE_SEC + 10f) { w, _ -> w.actors.none { it.surrendered } },
+                    Order("take his gun", at = { w -> droppedGun(w)?.let { (b, _) -> b.x to b.y } }, reach = 1.2f) { w, _ ->
+                        droppedGun(w)?.let { (b, gun) -> w.openBox = b; w.takeFromOpen(gun); w.closeLoot() }
+                        droppedGun(w) == null
+                    },
                     leave("checkpoint"),
                 )
             },
-            check = { w -> if (w.log.kills.isNotEmpty() || w.log.goodwillLost) "he was shot" else null },
+            check = { w ->
+                when {
+                    w.log.kills.isNotEmpty() || w.log.goodwillLost -> "he was shot"
+                    w.player.equipment.allStacks().none { it.def.weapon != null && it.foundInRaid } -> "his gun did not come home"
+                    else -> null
+                }
+            },
         ),
         // The Lockkeeper to the end: bell, retreat, sluice and dark, then his key and the strongroom.
         Course(

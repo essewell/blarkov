@@ -236,7 +236,8 @@ class MainActivity : ComponentActivity() {
         // `--ez pilot true` on an ordinary launch: the autopilot plays the real save's raids (tools/play.sh save).
         val pilot = debuggable && intent.getBooleanExtra("pilot", false)
         if (pilot) world.autopilot = Autopilot(rng = Random(forecast.seed))
-        val watch = if (world.autopilot != null) RunWatch(::run) else null
+        // `--ez watch true`: the same report for a raid played by hand or by a script's thumbs.
+        val watch = if (world.autopilot != null || debuggable && intent.getBooleanExtra("watch", false)) RunWatch(::run) else null
         watch?.let { run("KIT in: ${RunWatch.tally(player.equipment)}") }
         val session = RaidSession(
             map, player, { kept?.lockbox(ProfileCodec.encodeLostRaid(profile, it)) }, world, if (scene == null) TaskProbe.of(profile) else null, onEnd,

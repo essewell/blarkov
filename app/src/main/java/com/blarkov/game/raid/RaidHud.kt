@@ -306,15 +306,7 @@ private fun ProgressPlate(label: String, frac: Float) {
 }
 
 @Composable
-internal fun coachLine(line: String?): String? {
-    var gone by remember(line) { mutableStateOf(false) }
-    LaunchedEffect(line) { if (line != null) { delay(HudRules.COACH_MS); gone = true } }
-    return line.takeIf { !gone }
-}
-
-@Composable
 private fun Coach(line: String?) {
-    val line = coachLine(line)
     if (line != null) Plate(Modifier.alpha(PLATE_ALPHA), fixings = false, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) {
         Text(line, style = Type.Body, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
