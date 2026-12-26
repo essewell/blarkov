@@ -32,12 +32,12 @@ scene_spec() {
     result_early) ARGS=(--es scene result --es result early --ei seed 7) ;;
     result_lost)  ARGS=(--es scene result --es result lost --ei seed 7) ;;
     result_left)  ARGS=(--es scene result --es result left --ei seed 7) ;;
-    first_raid)   KIND=raid; EXTRA=0;  ARGS=(--es scene raid --es mood lowtide --ei seed 7 --ez god true) ;;
+    first_raid)   KIND=raid; EXTRA=0;  ARGS=(--es scene raid --es mood lowtide --ei seed 7 --ez god true --ef x 49.5 --ef y 41.5) ;;
     fight)        KIND=raid; EXTRA=10; ARGS=(--es scene raid --es mood lowtide --ei seed 7 --ez god true --ez auto true) ;;
     loot)         KIND=raid; EXTRA=2;  ARGS=(--es scene loot --es mood lowtide --ei seed 7 --ez god true) ;;
-    night)        KIND=raid; EXTRA=2;  ARGS=(--es scene raid --es mood deadwater --ei seed 7 --ez god true) ;;
-    fog)          KIND=raid; EXTRA=2;  ARGS=(--es scene raid --es mood fret --ei seed 7 --ez god true) ;;
-    rain)         KIND=raid; EXTRA=2;  ARGS=(--es scene raid --es mood rain --ei seed 7 --ez god true) ;;
+    night)        KIND=raid; EXTRA=2;  ARGS=(--es scene raid --es mood deadwater --ei seed 7 --ez god true --ef x 48.5 --ef y 56.9) ;;
+    fog)          KIND=raid; EXTRA=2;  ARGS=(--es scene raid --es mood fret --ei seed 7 --ez god true --ef x 78.5 --ef y 47.5) ;;
+    rain)         KIND=raid; EXTRA=2;  ARGS=(--es scene raid --es mood rain --ei seed 7 --ez god true --ef x 52.5 --ef y 12.5) ;;
     boss)         KIND=raid; EXTRA=2;  ARGS=(--es scene raid --es mood lowtide --ei seed 7 --ez god true --ez keeper true --ef x 96.5 --ef y 62.5) ;;
     *) echo "capture.sh: unknown scene '$1'; use one of ${SCENES[*]}" >&2; return 2 ;;
   esac
