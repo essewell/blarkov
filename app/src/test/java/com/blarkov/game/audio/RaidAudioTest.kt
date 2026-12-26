@@ -293,7 +293,8 @@ class CuesTest {
         val beds = m.byIndex.filter { it.group.name.startsWith("bed") }
         for (c in m.byIndex.filter { it.group.name != "ir" }) { bank.load(c); repeat(700) { bank.tick() } }
         val bedBytes = beds.filter { bank.isLoaded(it) }.sumOf { c -> c.samples.sum() * c.channels * 2L }
-        assertTrue("beds still loaded: $bedBytes", bedBytes <= beds.maxOf { c -> c.samples.sum() * c.channels * 2L })
+        // the bed just loaded is never the one dropped, so the most that can stay is the budget or one big bed
+        assertTrue("beds still loaded: $bedBytes", bedBytes <= maxOf(8L shl 20, beds.maxOf { c -> c.samples.sum() * c.channels * 2L }))
         assertTrue("a one-shot must stay", bank.isLoaded(bell))
     }
 

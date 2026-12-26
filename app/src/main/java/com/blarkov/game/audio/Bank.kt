@@ -15,7 +15,7 @@ fun interface PcmDecoder {
  * Decoded cues, kept in memory up to [budgetBytes]. Decoding happens on a loader thread, once; the game thread only
  * looks up what is ready and never waits. Loops and long beds are decoded like everything else and looped in PCM.
  * Every one-shot is preloaded and stays (a gun nobody has fired yet must not be silent the first time, and decoding takes longer than
- * the moment it is wanted for). Beds are the only thing given back: when the bank is over [budgetBytes] the beds unused the longest
+ * the moment it is wanted for). Beds are the only thing given back: when they hold more than [budgetBytes] the ones unused the longest
  * go first, and all of them go when a raid ends ([releaseBeds]). They load again on demand.
  */
 class SampleBank(
@@ -46,6 +46,8 @@ class SampleBank(
     private var preloadReported = false
     @Volatile private var clock = 0L
     private val loaded = AtomicLong()
+    /** What the beds alone hold; only this is held to the budget. */
+    private val bedBytes = AtomicLong()
     val loadedBytes get() = loaded.get()
     /** Counted for the whole life of the bank: variations decoded, variations given back, and times a sound was wanted and not there. */
     @Volatile var decoded = 0; private set
@@ -64,7 +66,7 @@ class SampleBank(
         /** A bed idle for this many ticks (frames, so ten seconds at 60 Hz) may be given back. */
         private const val BED_IDLE_TICKS = 600
 
-        /** What the bank may hold once the one-shots are counted out: an eighth of the Java heap the phone allows, at most 48 MB. */
+        /** What the beds may hold (the one-shots stay whatever it is): an eighth of the Java heap the phone allows, at most 48 MB. */
         fun budgetFor(maxHeapBytes: Long) = minOf(BUDGET_CEILING, maxHeapBytes / BUDGET_SHARE)
     }
 
@@ -111,29 +113,32 @@ class SampleBank(
             if (pcm == null) { log("sound file missing or unreadable: ${c.files[v]}"); failed[c.index] = true; continue }
             slots.set(base[c.index] + v, Sample(c.name, pcm, c.channels))
             loaded.addAndGet(pcm.size * 2L)
+            if (c.isBed) bedBytes.addAndGet(pcm.size * 2L)
             decoded++
         }
         trim(c)
     }
 
     private fun trim(keep: CueDef) {
-        if (loaded.get() <= budgetBytes) return
+        if (bedBytes.get() <= budgetBytes) return
         val now = clock
         // Only beds are given back. Everything else is preloaded once and kept: a one-shot dropped here (the bell, a gun nobody has fired yet)
         // would be silent the first time it is wanted, because decoding it takes longer than the moment it is wanted for.
-        val order = manifest.byIndex.filter { it !== keep && it.group.name.startsWith("bed") && lastUse[it.index] < now - BED_IDLE_TICKS && anyLoaded(it) }.sortedBy { lastUse[it.index] }
+        val order = manifest.byIndex.filter { it !== keep && it.isBed && lastUse[it.index] < now - BED_IDLE_TICKS && anyLoaded(it) }.sortedBy { lastUse[it.index] }
         for (c in order) {
-            if (loaded.get() <= budgetBytes) break
+            if (bedBytes.get() <= budgetBytes) break
             drop(c)
         }
     }
 
     private fun drop(c: CueDef) {
-        for (v in 0 until c.variations) { val s = slots.getAndSet(base[c.index] + v, null); if (s != null) { loaded.addAndGet(-s.bytes); evicted++ } }
+        for (v in 0 until c.variations) { val s = slots.getAndSet(base[c.index] + v, null); if (s != null) { loaded.addAndGet(-s.bytes); bedBytes.addAndGet(-s.bytes); evicted++ } }
     }
 
     /** A raid is over: nothing needs the beds until the next one, and they are most of what the bank holds (79 MB of 145). */
-    fun releaseBeds() { for (c in manifest.byIndex) if (c.group.name.startsWith("bed") && anyLoaded(c)) drop(c) }
+    fun releaseBeds() { for (c in manifest.byIndex) if (c.isBed && anyLoaded(c)) drop(c) }
+
+    private val CueDef.isBed get() = group.name.startsWith("bed")
 
     /** Decodes [c] soon, behind what is already waiting, without anyone needing it yet. */
     fun prepare(c: CueDef) { if (!anyLoaded(c)) requestOnce(c) }
@@ -143,7 +148,7 @@ class SampleBank(
     /** Ticks up once per frame (any steady clock will do); it orders cues for eviction. */
     fun tick() { clock++ }
 
-    fun stats() = "bank=${loadedBytes shr 20}MB budget=${budgetBytes shr 20}MB decoded=$decoded evicted=$evicted missed=$missed"
+    fun stats() = "bank=${loadedBytes shr 20}MB beds=${bedBytes.get() shr 20}MB budget=${budgetBytes shr 20}MB decoded=$decoded evicted=$evicted missed=$missed"
 
     fun isLoaded(c: CueDef) = anyLoaded(c)
 
