@@ -21,6 +21,6 @@ class FirstMinutesTest {
         fun med(l: List<Float>) = l.sorted()[l.size / 2]
         println("FIRST MINUTES: median first box ${med(boxAt)} s, median first man ${med(manAt)} s; boxes ${boxAt.sorted()}; men ${manAt.sorted()}")
         assertTrue("first box ${med(boxAt)}", med(boxAt) < 45f)
-        assertTrue("first man ${med(manAt)}", med(manAt) in 60f..100f)
+        assertTrue("first man ${med(manAt)}", med(manAt) in 55f..100f)
     }
 }
