@@ -75,6 +75,8 @@ bash art/blender.sh art/map/bake.py --keys                           # writes ar
 $PY art/map/webp.py                                                   # baked chunks -> app/src/main/assets/map
 ```
 
+`$PY art/edge.py` then makes the ground beyond the border (`edge_a`, `edge_s`) from plain patches of those pictures; run it again after a new bake. It lies outside `art/map` because every script in there counts towards the chunk keys.
+
 `webp.py` refuses to export while any chunk's `.key` differs from `keys.json` (or `keys.json` is older than the scripts), so a half-baked map can never ship: after editing any `art/map/*.py` or `art/lib/*.py`, every chunk is stale; bake the lot (`--part i/10`, each under 15 minutes), run `--keys`, then `webp.py`. The exception is `doors.py` (the notch in the eave, piers, step and path of every outside door): only the 29 chunks near such a door depend on it, and `webp.py` leaves chunks that are not in the bake folder as they were shipped. Editing `sprites.py` does not change the keys; its sprites go through `art/blender.sh art/map/sprites.py box/NAME` and `tools/pack-sprites.py`.
 
 Props of the map live in `art/map/areas/*.py`, one file per part of the map; `areas/__init__.py` says how a builder looks. A kind without a builder bakes as a plain olive block, and `bake.py --strict` fails while there is one.

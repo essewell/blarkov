@@ -8,7 +8,6 @@ import com.blarkov.game.core.GameMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -61,13 +60,16 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
     private var staged: Loaded? = null
     private val pageAlbedo = IntArray(atlas.pages.size)
     private val pageSurface = IntArray(atlas.pages.size)
-    private var pagesLeft = atlas.pages.size
+    /** The ground beyond the map (art/edge.py): [MARSH] and [PATHS]. They come with the atlas pages and stay. */
+    val edgeAlbedo = IntArray(EDGE.size)
+    val edgeSurface = IntArray(EDGE.size)
+    private var pagesLeft = atlas.pages.size + EDGE.size
     @Volatile private var frame = 0
     private var resident = 0
     private var pending = 0
     /** The most chunks that were waiting at once: the other half of how far loading has got. */
     @Volatile private var peakPending = 0
-    private val pagesTotal = atlas.pages.size
+    private val pagesTotal = atlas.pages.size + EDGE.size
     @Volatile private var closed = false
     /** How many pictures one frame may upload when something in view is still missing (otherwise one). The tour build raises it. */
     @JvmField var burst = BURST_PICTURES
@@ -75,6 +77,7 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
 
     init {
         for ((i, p) in atlas.pages.withIndex()) enqueue(Task(null, Runnable { done += Loaded(null, i, source.image("sprites/${p.albedo}"), source.image("sprites/${p.surface}")) }))
+        for ((i, n) in EDGE.withIndex()) enqueue(Task(null, Runnable { done += Loaded(null, atlas.pages.size + i, source.image("map/edge_a/$n.webp"), source.image("map/edge_s/$n.webp")) }))
     }
 
     /** True once the sprites and everything asked for so far is on the GPU. */
@@ -117,30 +120,9 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
         for (y in max(0, near[1])..min(rows - 1, near[3])) for (x in max(0, near[0])..min(cols - 1, near[2])) {
             touch(x, y, dt, x in view[0]..view[2] && y in view[1]..view[3])
         }
-        mirrored(left, top, w, h, dt)
         val hurry = missingInView() > 0
         repeat(if (hurry) burst else 1) { if (!step(sprites)) return }
     }
-
-    /** The ground beyond the map edge is the ground just inside it, folded back: those chunks are asked for as well, and drawn as in view. */
-    private fun mirrored(left: Float, top: Float, w: Float, h: Float, dt: Float) {
-        val mw = map.w.toFloat(); val mh = map.h.toFloat()
-        val x0 = left - MARGIN; val x1 = left + w + MARGIN; val y0 = top - MARGIN; val y1 = top + h + MARGIN
-        if (x0 >= 0f && x1 <= mw && y0 >= 0f && y1 <= mh) return
-        val xs = folded(x0, x1, mw, foldedX); val ys = folded(y0, y1, mh, foldedY)
-        for (y in floor(ys[0] / TILES).toInt()..floor((ys[1] - 1e-3f) / TILES).toInt()) for (x in floor(xs[0] / TILES).toInt()..floor((xs[1] - 1e-3f) / TILES).toInt()) {
-            if (x in 0 until cols && y in 0 until rows) need(ground[y * cols + x], dt, true)
-        }
-    }
-
-    /** The part of [0, size] that [lo, hi] shows, once the map is folded back at both ends: the way in, and the way across a border. */
-    private fun folded(lo: Float, hi: Float, size: Float, out: FloatArray): FloatArray {
-        val a = if (hi > size) min(max(lo, 0f), 2f * size - hi) else max(lo, 0f)
-        val b = if (lo < 0f) max(min(hi, size), -lo) else min(hi, size)
-        return out.also { it[0] = max(a, 0f); it[1] = min(b, size) }
-    }
-    private val foldedX = FloatArray(2)
-    private val foldedY = FloatArray(2)
 
     /** Ground chunks (not roofs) of the view that are not up yet: what a player would see as a hole. */
     fun missingInView(): Int {
@@ -164,8 +146,14 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
         val c = l.chunk
         if (c == null) {
             if (l.a == null || l.s == null) Log.e(GL_TAG, "atlas page ${l.page} is missing or broken")
-            pageAlbedo[l.page] = l.a?.let { uploadTexture(it, true, 2) } ?: 0
-            pageSurface[l.page] = l.s?.let { uploadTexture(it, false, 2) } ?: 0
+            val e = l.page - pageAlbedo.size
+            if (e < 0) {
+                pageAlbedo[l.page] = l.a?.let { uploadTexture(it, true, 2) } ?: 0
+                pageSurface[l.page] = l.s?.let { uploadTexture(it, false, 2) } ?: 0
+            } else {
+                edgeAlbedo[e] = l.a?.let { repeating(it, true) } ?: 0
+                edgeSurface[e] = l.s?.let { repeating(it, false) } ?: 0
+            }
             if (--pagesLeft == 0) sprites.setPages(pageAlbedo, pageSurface)
             return true
         }
@@ -179,6 +167,12 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
         c.albedo = put(l.a, true)
         staged = l
         return true
+    }
+
+    private fun repeating(b: Bitmap, srgb: Boolean): Int {
+        val t = uploadTexture(b, srgb, 2)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT)
+        return t
     }
 
     /** The second half of a chunk, a frame after the first. */
@@ -265,6 +259,9 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
 
     companion object {
         const val TILES = 8
+        private val EDGE = listOf("marsh", "paths")
+        const val MARSH = 0
+        const val PATHS = 1
         /** Pictures uploaded in one frame while something in view is missing: two chunks. */
         const val BURST_PICTURES = 4
         /** Tiles asked for beyond the edge of the view, on every side. */
@@ -288,29 +285,5 @@ class MapChunks(private val map: GameMap, private val source: AssetSource, priva
             return out
         }
         private const val LOOK_MAX = 12f
-        /** Pieces one axis of the folded border can break into: three chunks across the edge twice over, and the map between. */
-        const val FOLD_SEGS = 24
-
-        /**
-         * Cuts the world interval [lo, hi] (tiles along one axis, [size] long inside the map) at the map edges and at every chunk
-         * border of the picture it is taken from, with the map folded back across each edge. Writes world start, world end, folded start,
-         * folded end for each piece and returns how many. A folded end may be below its start: the picture is then drawn the other way round.
-         */
-        fun foldSegments(lo: Float, hi: Float, size: Float, out: FloatArray): Int {
-            val t = TILES.toFloat()
-            fun fold(x: Float) = if (x < 0f) -x else if (x > size) 2f * size - x else x
-            var n = 0; var at = lo
-            while (at < hi - 1e-4f && n < FOLD_SEGS) {
-                val to = when {
-                    at < 0f -> -(ceil(-at / t) - 1f) * t
-                    at < size -> min(size, (floor(at / t) + 1f) * t)
-                    else -> 2f * size - (ceil((2f * size - at) / t) - 1f) * t
-                }
-                val end = min(hi, to)
-                out[n * 4] = at; out[n * 4 + 1] = end; out[n * 4 + 2] = fold(at); out[n * 4 + 3] = fold(end); n++
-                at = end
-            }
-            return n
-        }
     }
 }

@@ -88,10 +88,10 @@ enum class Mood(
     val weather: Weather, val lampsOn: Boolean, val weight: Float,
 ) {
     LOW_TIDE("lowtide", "Low Tide", 0x7C8A92, 0.62f, 0xFFE3BC, 0.75f, 0.707f, 0.707f, Weather.HAZE, false, 0.4f),
-    EBB_RAIN("rain", "Ebb Rain", 0x6E7F88, 0.58f, 0xB9C6CC, 0.25f, 0f, -1f, Weather.RAIN, false, 0.25f),
+    EBB_RAIN("rain", "Ebb Rain", 0x6E7F88, 0.70f, 0xB9C6CC, 0.30f, 0f, -1f, Weather.RAIN, false, 0.25f),
     FRET("fret", "Fret", 0x98A3A4, 0.72f, 0x000000, 0f, 0f, 0f, Weather.FRET, false, 0.15f),
-    LAST_LIGHT("lastlight", "Last Light", 0x4A5A70, 0.42f, 0xFF9E5E, 0.6f, -1f, 0f, Weather.DUSK, true, 0.15f),
-    DEAD_WATER("deadwater", "Dead Water", 0x2C3A4E, 0.34f, 0x8FA6C8, 0.18f, -0.707f, -0.707f, Weather.NIGHT, true, 0.05f);
+    LAST_LIGHT("lastlight", "Last Light", 0x4A5A70, 0.54f, 0xFF9E5E, 1.2f, -1f, 0f, Weather.DUSK, true, 0.15f),
+    DEAD_WATER("deadwater", "Dead Water", 0x2C3A4E, 0.46f, 0x8FA6C8, 0.45f, -0.707f, -0.707f, Weather.NIGHT, true, 0.05f);
 
     companion object {
         fun byId(id: String): Mood? = values().firstOrNull { it.id == id }
