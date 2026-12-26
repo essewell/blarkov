@@ -171,6 +171,8 @@ class Mixer(
     val itdMaxFrames = 0.00066f * sampleRate
 
     fun voiceCount() = activeVoices
+    /** Debug only: what is sounding now, read from another thread, so it can be a frame out of date. */
+    fun voiceNames() = voices.filter { it.active }.joinToString(",") { it.sample?.name ?: "?" }
     fun hasVoice(id: Int) = voices.any { it.active && it.id == id }
     fun reverbName() = reverb.currentName
 

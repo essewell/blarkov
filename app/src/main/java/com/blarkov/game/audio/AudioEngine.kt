@@ -195,7 +195,7 @@ class AudioEngine private constructor(context: Context) : AudioOut {
                 DEBUG_FOCUS_GAIN -> onFocusChange(AudioManager.AUDIOFOCUS_GAIN)
                 DEBUG_NOISY -> onNoisy()
                 // `--ez gc true` cleans up first, so heapUsed is what is really held
-                DEBUG_STATE -> { if (i.getBooleanExtra("gc", false)) { Runtime.getRuntime().gc(); System.runFinalization(); Runtime.getRuntime().gc() }; trace("state foreground=$foreground focus=$focusOk voices=${mixer.voiceCount()} effects=${settings.effects} music=${settings.music} vibration=${settings.vibration} musicNow=${resumeMusic?.name} ${bank.stats()} heapUsed=${Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) shr 20 }}MB heapMax=${Runtime.getRuntime().maxMemory() shr 20}MB") }
+                DEBUG_STATE -> { if (i.getBooleanExtra("gc", false)) { Runtime.getRuntime().gc(); System.runFinalization(); Runtime.getRuntime().gc() }; trace("state foreground=$foreground focus=$focusOk voices=${mixer.voiceCount()}[${mixer.voiceNames()}] effects=${settings.effects} music=${settings.music} vibration=${settings.vibration} musicNow=${resumeMusic?.name} ${bank.stats()} heapUsed=${Runtime.getRuntime().let { (it.totalMemory() - it.freeMemory()) shr 20 }}MB heapMax=${Runtime.getRuntime().maxMemory() shr 20}MB") }
                 DEBUG_UI -> debugUi()
                 DEBUG_VIBRATION -> { haptics.tracing = true; settings.vibration = i.getFloatExtra("level", 1f); haptics.thunk(); haptics.hurt(30f) }
             }
