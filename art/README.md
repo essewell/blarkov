@@ -71,8 +71,11 @@ $PY art/map/plan.py --rect 0,0,54,40 --labels                         # plan of 
 bash art/blender.sh art/map/show.py freight                           # every prop of art/map/areas/freight.py on one card
 bash art/blender.sh art/map/bake.py --chunks 0-13,0-9 --part 1/8      # an eighth of the map, run again to carry on after a stop
 $PY art/map/view.py --center 22.5,9 -o out.png                        # baked chunks as the game shows them
+bash art/blender.sh art/map/bake.py --keys                           # writes art-build/map/keys.json: the key each chunk has now
 $PY art/map/webp.py                                                   # baked chunks -> app/src/main/assets/map
 ```
+
+`webp.py` refuses to export while any chunk's `.key` differs from `keys.json` (or `keys.json` is older than the scripts), so a half-baked map can never ship: after editing any `art/map/*.py` or `art/lib/*.py`, every chunk is stale; bake the lot (`--part i/10`, each under 15 minutes), run `--keys`, then `webp.py`. Editing `sprites.py` does not change the keys; its sprites go through `art/blender.sh art/map/sprites.py box/NAME` and `tools/pack-sprites.py`.
 
 Props of the map live in `art/map/areas/*.py`, one file per part of the map; `areas/__init__.py` says how a builder looks. A kind without a builder bakes as a plain olive block, and `bake.py --strict` fails while there is one.
 
