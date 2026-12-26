@@ -26,6 +26,10 @@ interface AudioOut {
     fun voices(): Int = 0
     /** False while cues are still being decoded; the debug drill waits for it so it measures the engine, not the loader. */
     fun ready(): Boolean = true
+    /** Asks for [cue] to be decoded soon, so it is there the first time it is wanted. */
+    fun prepare(cue: CueDef) {}
+    /** The raid is over: what only a raid needs (the ambience beds, most of the sound memory) can go. */
+    fun releaseBeds() {}
 }
 
 /** Vibration, scaled and switched by the player's setting. */

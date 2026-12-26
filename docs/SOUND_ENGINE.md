@@ -10,7 +10,7 @@ Code in `app/src/main/java/com/blarkov/game/audio/`, tests in `app/src/test/java
 | `Reverb` | Eight-line feedback delay network with a Householder matrix, damping in each loop, fractional lines so a change of room glides. Presets follow the `ir.*` rt60 values: estuary, street, brick, tin, timber, stairwell. |
 | `Spatial`, `Occlusion` | Distance curves (flat to a reference distance, then 1/d), air absorption, wall loss, pan, speed of sound. Occlusion walks the map between listener and source, counts walls (thick ones count more), 260 steps of work per frame, then falls back to a cache and to an indoor/outdoor guess. |
 | `Place` | Which room the player is in (timber, tin, brick, stairwell, street, estuary) from the nearest walls and the roof size. |
-| `Manifest`, `Cues`, `SampleBank` | Reads `cues.json`. A missing cue logs once and stays silent. Variations never repeat back to back (steps prefer odd or even by foot). OGG is decoded once on a loader thread (`MediaCodecDecoder`); least recently used cues are dropped over 96 MB. |
+| `Manifest`, `Cues`, `SampleBank` | Reads `cues.json`. A missing cue logs once and stays silent. Variations never repeat back to back (steps prefer odd or even by foot). OGG is decoded once on a loader thread (`MediaCodecDecoder`); every one-shot is preloaded and kept; only beds are given back (over the budget, idle beds first; all of them when a raid ends). See "Memory" below. |
 | `AudioEngine` | One per app. Owns the track thread (`AudioTrack`, low latency, urgent audio priority, buffer grows after an underrun), audio focus, pause in the background, soft restart after headphones are unplugged, music streaming (`MusicStreamer`), settings to bus gains. |
 | `RaidAudio` | `consume(world, dt)`: turns `World.fx` into sounds, plus beds, breath, heartbeat, reverb by place, ducking, haptics. |
 | `Haptics`, `AudioSettings` | `VibrationEffect` with amplitude where the phone has it, scaled or off. Settings live in SharedPreferences `blarkov_settings`: `audio_effects`, `audio_music`, `audio_vibration` (0 to 1). |
@@ -41,11 +41,20 @@ engine.settings.effects = 0.5f              // settings screen: effects, music, 
 
 ## Debug trace and the drill
 
-Debug builds (`FLAG_DEBUGGABLE`; release builds compile the same code but never take the branch) write to logcat, tag `BlarkovAudio`: one line per sound started (`play <cue> gain= pan= lp= send= delay= bus= voices= stolen= id=`), `skip <cue> <reason>` once per cue and reason (`not decoded yet`, `background`, `no audio focus`), `music ...`, `vibe <pattern> <ms> amp= setting= sent|off by the setting|...`, and focus and headphone events.
+Debug builds (`FLAG_DEBUGGABLE`; release builds compile the same code but never take the branch) write to logcat, tag `BlarkovAudio`: focus and headphone events, `music ...`, `skip <cue> <reason>` once per cue and reason (`not decoded yet`, `background`, `no audio focus`) and `state ...` always; but the lines per sound (`play <cue> gain= pan= lp= send= delay= bus= voices= stolen= id=`, `begin`, `event`, `vibe <pattern> <ms> amp= setting= sent|off by the setting|...`) only while a drill runs or when the launch has `--ez audiotrace true`. Before that gate a debug raid wrote about 8,300 lines a phone visit and drowned everything else in logcat.
 
 `--es sounddrill all|guns|hits|people|world|player` on a debug launch of the raid scene (`am start -n com.blarkov.game.audio/com.blarkov.game.MainActivity --es scene raid --ez god true --es sounddrill guns --ef x 4.5 --ef y 14.5`) runs `SoundDrill`: it moves the player to real Brackwater places (open road, two rooms of the Chandlery, the Cold Store behind a steel door, the Pump House, the far corner for 122-tile shots, one spot per kind of ground) and injects the `Fx` events a raid makes, one `DRILL <step>` marker before each, then the engine's own lines and a `drill-event ... plays=N d= walls=` line. It waits while the sample bank is still decoding. `python art/audio/drill_report.py drill_*.log` turns the logs into the table in `docs/SOUND_EVENTS.md`. The same drill runs on the JVM in `SoundCoverageTest` (every step makes a sound unless it is on the list of deliberate silences, every built cue is played by something, every `Haptics` pattern is reached, music is under the effects, settings survive a restart).
 
 `adb shell am broadcast -p com.blarkov.game.audio -a com.blarkov.audio.<FOCUS_LOSS|FOCUS_GAIN|NOISY|STATE|VIBRATION --ef level 0.5>` (debug builds) stand in for a phone call, the end of it, pulled headphones, a state dump, and the Vibration setting.
+
+## Memory
+
+The sample bank is the biggest thing on the Java heap. Measured on the test phone (debug build, hprof after three pilot raids and a forced collection): 102 MB of the 132 MB live were `short[]` PCM; a long raid that wakes every bed reached 185 MB.
+
+- One-shots (66 MB of PCM for 331 cues: guns, steps, barks, cases) are decoded at start and kept, so nothing is silent the first time it is wanted.
+- Beds (79 MB if all were loaded, 2.7 to 5 MB each) load on demand and are the only thing evicted. The budget for the bank is `min(48 MB, maxMemory / 8)` (`SampleBank.budgetFor`), so a 192 MB heap gives 24 MB and a `largeHeap` one 48 MB; over it, beds idle for 600 frames go first. The clock is the raid's frame counter, so it stands still in menus: `RaidAudio.close()` therefore calls `releaseBeds()`, and a raid after a raid starts with only one-shots resident. The beds every start wants (`RaidAudio.FIRST_BEDS`) are asked for when the raid is created, while the map loads.
+- `am broadcast -p <pkg> -a com.blarkov.audio.STATE --ez gc true` collects, then prints `bank=<MB> budget=<MB> decoded= evicted= missed= heapUsed= heapMax=`. `missed` counts `pick`s that found nothing decoded (the sound that would have been late).
+- Real out-of-memory: `RaidView.run()` catches the `Throwable`, calls `onBroken`, and `MainActivity.raidBroke()` puts the kit back and the title says so.
 
 ## Focus, headphones, settings, vibration
 

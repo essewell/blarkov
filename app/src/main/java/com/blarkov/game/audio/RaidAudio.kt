@@ -114,6 +114,8 @@ class RaidAudio(
     private var breathVoice = 0
     private var breathKind = 0
     private val beds = HashMap<String, Bed>()
+    // Beds leave memory when a raid ends; the ones every spawn wants are asked for while the map loads, not at the first frame.
+    init { for (n in FIRST_BEDS) if (cues.has(n)) cues.find(n)?.let(out::prepare) }
 
     private class Bed(val cue: CueDef) { var id = 0; var gain = 0f; var lp = 20000f }
 
@@ -680,6 +682,7 @@ class RaidAudio(
         // Once the raid has ended its music is the way out or the death: it plays on over the result.
         if (!endedPlayed) out.stopMusic(1f)
         out.reverb(ReverbPreset.ESTUARY, 0.5f)
+        out.releaseBeds()
     }
 
     private companion object {
@@ -698,6 +701,7 @@ class RaidAudio(
         const val DRAIN_EXIT = "culvert"; const val DRAIN_RANGE = 45f
         const val STEP_RANGE = 28f
         const val BED_STEP = 0.25f; const val BED_FADE = 1.6f; const val BED_ON = 0.004f
+        val FIRST_BEDS = listOf("bed.wind.open", "bed.water.piles", "bed.water.lap", "bed.water.river_far", "bed.far.buoy")
         val WIND = listOf("bed.wind.open", "bed.wind.street", "bed.wind.fret", "bed.wind.indoor")
         val RAIN = listOf(
             "bed.rain.mud", "bed.rain.grass", "bed.rain.concrete", "bed.rain.timber", "bed.rain.water",

@@ -236,6 +236,8 @@ class Mixer(
 
     private fun startVoice(c: Cmd) {
         val s = c.sample ?: return
+        // The ring is 2048 commands long and would keep the last 2048 samples alive, evicted beds included.
+        c.sample = null
         val group = c.i0; val bus = c.i1 and 15; val loop = c.i1 and 16 != 0
         val prio = groupPriority[group]
         val v = pick(group, prio, c.a) ?: return
@@ -449,7 +451,8 @@ class Mixer(
         v.pos = pos; v.level = levelEnd; v.panL = v.panLT; v.panR = v.panRT; v.a = v.aT; v.send = v.sendT; v.itd = itdEnd
         v.l1 = l1; v.l2 = l2; v.r1 = r1; v.r2 = r2
         v.age += n
-        if (ended || (v.stopping && v.level <= 1e-4f && v.levelT == 0f)) v.active = false
+        // A finished voice must not keep its sample either: a bed given back by the bank would stay in memory until the voice is reused.
+        if (ended || (v.stopping && v.level <= 1e-4f && v.levelT == 0f)) { v.active = false; v.sample = null }
     }
 
     private fun read(d: ShortArray, frames: Int, p0: Double, loop: Boolean, ch: Int, c: Int): Float {
