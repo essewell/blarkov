@@ -1,26 +1,39 @@
 package com.blarkov.game.raid
 
-import androidx.compose.foundation.Canvas
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.alpha
+import com.blarkov.game.core.Mood
+import com.blarkov.game.ui.DeployInfo
+import com.blarkov.game.ui.ScenicCard
+import com.blarkov.game.ui.theme.Ink
+import com.blarkov.game.ui.theme.TideGauge
+import com.blarkov.game.ui.theme.Type
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,208 +42,148 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.blarkov.game.core.Part
-import kotlin.math.hypot
+import com.blarkov.game.ui.ChartScreen
+import com.blarkov.game.ui.GameState
+import com.blarkov.game.ui.SettingsPlate
+import com.blarkov.game.ui.theme.rememberReduceMotion
+import kotlinx.coroutines.delay
 
-private val Panel = Color(0xAA101010)
-private val Amber = Color(0xFFE0B050)
-private val Tan = Color(0xFFD8CCA8)
-private val Danger = Color(0xFFD04040)
-private val Good = Color(0xFF60C070)
+private enum class Over { NONE, PAUSE, SETTINGS, CHART }
 
-/** The in-raid screen: game view plus touch controls and HUD. */
+/** Text in the raid grows with the system font size only up to this much: a key must never outgrow its plate. */
+private const val MAX_FONT_SCALE = 1.15f
+private const val COVER_FADE_MS = 400
+private const val LOAD_POLL_MS = 100L
+
+/** The mood card, held until the first frame is drawn. Its tide is the renderer's own count of sprite pages and chunks that are up. */
 @Composable
-fun RaidScreen(session: RaidSession) {
-    val hud by session.hud.collectAsState()
-    val loot by session.loot.collectAsState()
-    var showExtracts by remember { mutableStateOf(true) }
-
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView(factory = { ctx -> RaidView(ctx, session) }, modifier = Modifier.fillMaxSize())
-
-        // ── Sticks (drawn first so buttons sit on top and get their own touches) ──
-        Joystick(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(0.45f), fire = false) { x, y, _ ->
-            session.input.moveX = x; session.input.moveY = y
-        }
-        Joystick(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.45f), fire = true) { x, y, firing ->
-            session.input.aimX = x; session.input.aimY = y; session.input.stickFire = firing
-        }
-
-        // ── Top bar ──
-        HealthPanel(hud, Modifier.align(Alignment.TopStart).padding(8.dp))
-        Column(Modifier.align(Alignment.TopCenter).padding(top = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            val m = hud.timeLeft / 60; val s = hud.timeLeft % 60
-            Text("%02d:%02d".format(m, s), color = if (hud.timeLeft < 180) Danger else Amber, fontSize = 22.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-            Text(hud.area.uppercase(), color = Tan, fontSize = 10.sp, letterSpacing = 2.sp)
-            for (msg in hud.messages) Text(msg, color = Color.White, fontSize = 12.sp, modifier = Modifier.background(Panel).padding(horizontal = 6.dp, vertical = 1.dp))
-        }
-        Column(Modifier.align(Alignment.TopEnd).padding(8.dp), horizontalAlignment = Alignment.End) {
-            SmallButton(if (showExtracts) "Hide exits" else "Exits") { showExtracts = !showExtracts }
-            if (showExtracts) Column(Modifier.background(Panel).padding(6.dp)) {
-                for (e in hud.extracts) Text(e, color = if (e.endsWith("open")) Good else if (e.endsWith("closed")) Danger.copy(alpha = 0.8f) else Amber, fontSize = 11.sp)
-            }
-        }
-
-        // ── Extract / reload / heal progress ──
-        Column(Modifier.align(Alignment.Center).padding(top = 120.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            hud.extractName?.let { ProgressLabel("Extracting at $it", hud.extractFrac, Good) }
-            if (hud.reloadFrac > 0f) ProgressLabel("Reloading", hud.reloadFrac, Amber)
-            if (hud.healFrac > 0f) ProgressLabel("Healing", hud.healFrac, Good)
-        }
-
-        // ── Left-side buttons: fire (for move-and-shoot), crouch ──
-        Column(Modifier.align(Alignment.CenterStart).padding(start = 14.dp, top = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            HoldButton("FIRE", Danger, 64) { session.input.buttonFire = it }
-            TapButton(if (hud.crouch) "STAND" else "CROUCH", if (hud.crouch) Amber else Tan, 52) { session.send(Cmd.Crouch) }
-        }
-
-        // ── Right-side buttons ──
-        Column(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TapButton("HEAL", Good, 48) { session.send(Cmd.Heal) }
-                TapButton("MODE", Tan, 48) { session.send(Cmd.Mode) }
-                TapButton("SWAP", Tan, 48) { session.send(Cmd.Swap) }
-                TapButton("RELOAD", Amber, 56) { session.send(Cmd.Reload) }
-            }
-            AmmoPanel(hud)
-        }
-        Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TapButton("BAG", Tan, 52) { session.send(Cmd.OpenInventory) }
-            val key = hud.interactKey
-            if (key != null) hud.interactLabel?.let { label ->
-                Box(
-                    Modifier.height(52.dp).background(Color(0xCC2A3A2A), RoundedCornerShape(8.dp)).border(1.dp, Good, RoundedCornerShape(8.dp))
-                        .pointerInput(key) { awaitEachGesture { awaitFirstDown(); session.send(Cmd.Interact(key)) } }.padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-            }
-        }
-
-        loot?.let { LootPanel(it, session) }
-    }
-}
-
-@Composable
-private fun ProgressLabel(label: String, frac: Float, color: Color) {
-    Column(Modifier.background(Panel).padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = color, fontSize = 12.sp)
-        Box(Modifier.width(160.dp).height(5.dp).background(Color.DarkGray)) {
-            Box(Modifier.fillMaxHeight().fillMaxWidth(frac.coerceIn(0f, 1f)).background(color))
-        }
-    }
-}
-
-@Composable
-private fun HealthPanel(hud: HudState, modifier: Modifier) {
-    Column(modifier.background(Panel).padding(6.dp)) {
-        for (part in Part.values()) {
-            val f = hud.hp[part.ordinal]
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(part.label, color = Tan, fontSize = 9.sp, modifier = Modifier.width(46.dp))
-                Box(Modifier.width(54.dp).height(5.dp).background(Color(0xFF3A1010))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(f.coerceIn(0f, 1f)).background(if (f <= 0f) Color.Black else if (f < 0.4f) Danger else if (f < 0.75f) Amber else Good))
-                }
-            }
-        }
-        if (hud.bleeding) Text("BLEEDING", color = Danger, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun AmmoPanel(hud: HudState) {
-    Column(Modifier.background(Panel).padding(horizontal = 8.dp, vertical = 4.dp), horizontalAlignment = Alignment.End) {
-        Text(hud.weaponName, color = Tan, fontSize = 11.sp)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text("${hud.mag}", color = if (hud.mag == 0) Danger else Color.White, fontSize = 24.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-            Text("/${hud.magSize}  +${hud.reserve}", color = Tan, fontSize = 12.sp, fontFamily = FontFamily.Monospace)
-        }
-        Text("${hud.ammoName}  ${hud.fireMode}", color = Amber, fontSize = 10.sp)
-    }
-}
-
-@Composable
-private fun SmallButton(label: String, onTap: () -> Unit) {
-    val cb by rememberUpdatedState(onTap)
-    Box(Modifier.background(Panel, RoundedCornerShape(6.dp)).pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); cb() } }.padding(horizontal = 8.dp, vertical = 4.dp)) {
-        Text(label, color = Tan, fontSize = 11.sp)
-    }
-}
-
-@Composable
-private fun TapButton(label: String, color: Color, sizeDp: Int, onTap: () -> Unit) {
-    val cb by rememberUpdatedState(onTap)
-    Box(
-        Modifier.size(sizeDp.dp).background(Color(0x99151515), CircleShape).border(2.dp, color.copy(alpha = 0.8f), CircleShape)
-            .pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); cb() } },
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = color, fontSize = if (label.length > 5) 9.sp else 11.sp, fontWeight = FontWeight.Bold) }
-}
-
-@Composable
-private fun HoldButton(label: String, color: Color, sizeDp: Int, onChange: (Boolean) -> Unit) {
-    var down by remember { mutableStateOf(false) }
-    Box(
-        Modifier.size(sizeDp.dp).background(if (down) color.copy(alpha = 0.6f) else Color(0x99151515), CircleShape).border(2.dp, color, CircleShape)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(); down = true; onChange(true)
-                    waitForUpOrCancellation(); down = false; onChange(false)
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) { Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+private fun LoadingCard(mood: Mood, session: RaidSession, modifier: Modifier) {
+    var frac by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(session) { while (true) { frac = session.loadFrac; delay(LOAD_POLL_MS) } }
+    val rise by animateFloatAsState(frac, tween(LOAD_POLL_MS.toInt() * 2), label = "rise")
+    // Taps must not fall through to the raid underneath.
+    ScenicCard(mood, mood.title, DeployInfo.moodLine(mood), "The marsh is being laid out.", modifier.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }, gauge = rise)
 }
 
 /**
- * Floating joystick: the base appears where the finger lands. Reports x,y in
- * -1..1. With [fire], pushing past 75% of the radius also reports firing.
+ * The in-raid screen: the game view, the two sticks and the HUD (docs/SCREENS.md 11), the loot panel (12), the chart (13)
+ * and the pause plate (14). The picture is the renderer's; everything else is drawn here. Back opens the pause plate.
  */
 @Composable
-private fun Joystick(modifier: Modifier, fire: Boolean, onMove: (Float, Float, Boolean) -> Unit) {
-    var base by remember { mutableStateOf<Offset?>(null) }
-    var knob by remember { mutableStateOf(Offset.Zero) }
-    val radiusDp = 60f
-    Box(
-        modifier.pointerInput(Unit) {
-            val radius = radiusDp * density
-            awaitEachGesture {
-                val down = awaitFirstDown()
-                base = down.position; knob = down.position
-                onMove(0f, 0f, false)
-                while (true) {
-                    val ev = awaitPointerEvent()
-                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                    if (!ch.pressed) break
-                    val b = base ?: break
-                    var d = ch.position - b
-                    val len = hypot(d.x, d.y)
-                    if (len > radius) d = d * (radius / len)
-                    knob = b + d
-                    val nx = d.x / radius; val ny = d.y / radius
-                    val mag = hypot(nx, ny)
-                    onMove(if (mag < 0.12f) 0f else nx, if (mag < 0.12f) 0f else ny, fire && mag > 0.75f)
-                    ch.consume()
-                }
-                base = null
-                onMove(0f, 0f, false)
-            }
+fun RaidScreen(session: RaidSession, game: GameState, onBroken: () -> Unit = {}) {
+    val hud by session.hud.collectAsState()
+    val loot by session.loot.collectAsState()
+    val settings = game.settings
+    var over by remember { mutableStateOf(Over.NONE) }
+    var faded by remember { mutableStateOf(false) }
+    val lastTouch = remember { longArrayOf(System.nanoTime()) }
+    val live = HudRules.live(hud)
+    val reduce = rememberReduceMotion()
+
+    // The pause plate stands the raid still. Whatever happens to this screen, the raid is let go again.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val debuggable = remember { context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0 }
+    // Debug builds say what the raid is doing, so a drill on the test phone can check it from logcat (tag BlarkovRaid).
+    fun note(what: String) { if (debuggable) android.util.Log.i("BlarkovRaid", what) }
+    LaunchedEffect(over) {
+        note("over=$over")
+        session.paused = over == Over.PAUSE || over == Over.SETTINGS
+        session.covered = over == Over.CHART
+        // However the player comes back to the raid (the key, Back, the start of it), the sound comes back with them.
+        if (over == Over.NONE) com.blarkov.game.audio.AudioEngine.get(context.applicationContext).retakeFocus()
+    }
+    DisposableEffect(session) { onDispose { session.paused = false; session.covered = false } }
+    // A call, another player's sound or pulled headphones take the sound away: the raid stands still until the player lets it go.
+    val liveNow by rememberUpdatedState(live)
+    DisposableEffect(Unit) {
+        val engine = com.blarkov.game.audio.AudioEngine.get(context.applicationContext)
+        engine.onInterrupt = { if (liveNow && over != Over.SETTINGS) over = Over.PAUSE }
+        onDispose { engine.onInterrupt = null }
+    }
+    // Coming back to the app finds the raid standing still, not a fight already going on.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { note("stopped"); if (HudRules.live(session.hud.value)) { over = Over.PAUSE; session.paused = true } }
+    // The same when something else takes the window while the raid stays visible: the notification shade, a system dialog, the other half of a split screen.
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(focused) { note("focused=$focused"); if (!focused && over != Over.SETTINGS && HudRules.live(session.hud.value)) over = Over.PAUSE }
+    // Keys sink to 75% after four quiet seconds, never under fire; any touch brings them back in one frame.
+    val latest by rememberUpdatedState(hud)
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(250)
+            val idle = (System.nanoTime() - lastTouch[0]) / 1_000_000L
+            val should = HudRules.keysFade(idle, latest)
+            if (should != faded) faded = should
         }
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val b = base ?: return@Canvas
-            val r = radiusDp * density
-            drawCircle(Color(0x33FFFFFF), r, b)
-            if (fire) drawCircle(Color(0x55D04040), r * 0.75f, b, style = Stroke(width = 2f * density))
-            drawCircle(Color(0x88FFFFFF), r * 0.4f, knob)
+    }
+
+    BackHandler {
+        when {
+            over == Over.SETTINGS -> over = Over.PAUSE
+            over != Over.NONE -> over = Over.NONE
+            loot != null -> session.send(Cmd.CloseLoot)
+            live -> over = Over.PAUSE
+        }
+    }
+
+    val d = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(d.density, d.fontScale.coerceAtMost(MAX_FONT_SCALE))) {
+        run {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) { awaitPointerEvent(PointerEventPass.Initial); lastTouch[0] = System.nanoTime(); if (faded) faded = false }
+                    }
+                },
+            ) {
+                AndroidView(factory = { ctx -> RaidView(ctx, session, onBroken) }, modifier = Modifier.fillMaxSize(), update = { it.keepScreenOn = over == Over.NONE || over == Over.CHART })
+                // The map takes a few seconds to build. Until the first frame the deploy screen's card stays up, so it never looks like a crash.
+                val cover by animateFloatAsState(if (hud.ready) 0f else 1f, tween(if (reduce) 0 else COVER_FADE_MS), label = "cover")
+                if (cover > 0f) LoadingCard(game.lastMood, session, Modifier.alpha(cover))
+
+                if (live) {
+                    // Sticks first, so the keys sit on top and take their own touches. The thumb that aims is the one you write with.
+                    val moveSide = if (settings.leftHanded) Alignment.CenterEnd else Alignment.CenterStart
+                    val aimSide = if (settings.leftHanded) Alignment.CenterStart else Alignment.CenterEnd
+                    Stick(Modifier.align(moveSide).fillMaxHeight().fillMaxWidth(HudRules.SIDE_FRACTION), fire = false) { x, y, _ ->
+                        session.input.moveX = x; session.input.moveY = y
+                    }
+                    Stick(Modifier.align(aimSide).fillMaxHeight().fillMaxWidth(HudRules.SIDE_FRACTION), fire = true) { x, y, firing ->
+                        session.input.aimX = x; session.input.aimY = y; session.input.stickFire = firing
+                    }
+                }
+
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                    AnimatedVisibility(live, enter = fadeIn(tween(if (reduce) 0 else 400)), exit = fadeOut(tween(if (reduce) 0 else 300))) {
+                        RaidHud(
+                            hud, session, settings, faded, lootOpen = loot != null,
+                            onPause = { over = Over.PAUSE }, onChart = { over = Over.CHART },
+                        )
+                    }
+                }
+
+                loot?.let { LootPanel(it, session, hud) }
+
+                when (over) {
+                    Over.CHART -> {
+                        ChartScreen(game, onClose = { over = Over.NONE })
+                        // The raid goes on under the chart: the clock stays on top of it.
+                        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
+                            Box(Modifier.align(Alignment.TopEnd)) { RaidClock(hud) }
+                        }
+                    }
+                    Over.PAUSE -> PausePlate(hud, onGo = { over = Over.NONE }, onSettings = { over = Over.SETTINGS }, onLeave = { over = Over.NONE; session.abandon() })
+                    Over.SETTINGS -> SettingsPlate(game, onClose = { over = Over.PAUSE }, onStartOver = {}, allowStartOver = false)
+                    Over.NONE -> {}
+                }
+            }
         }
     }
 }

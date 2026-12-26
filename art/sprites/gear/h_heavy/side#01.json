@@ -1,0 +1,12 @@
+{
+ "name": "gear/h_heavy/side#01",
+ "w": 66,
+ "h": 60,
+ "px": 36.0,
+ "py": 32.0,
+ "ppt": 128,
+ "height": 1.4823529411764707,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

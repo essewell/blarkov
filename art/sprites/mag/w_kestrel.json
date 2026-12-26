@@ -1,0 +1,10 @@
+{
+ "name": "mag/w_kestrel",
+ "w": 30,
+ "h": 36,
+ "px": 15.0,
+ "py": 30.0,
+ "ppt": 128,
+ "height": 1.2,
+ "anchors": {}
+}

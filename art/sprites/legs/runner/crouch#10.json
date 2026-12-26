@@ -1,0 +1,13 @@
+{
+ "name": "legs/runner/crouch#10",
+ "w": 133,
+ "h": 106,
+ "px": 67.0,
+ "py": 54.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {},
+ "fps": 30,
+ "loop": true,
+ "cycle_dist": 1.1
+}

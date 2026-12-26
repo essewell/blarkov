@@ -1,0 +1,10 @@
+{
+ "name": "legs/runner/idle",
+ "w": 72,
+ "h": 71,
+ "px": 25.0,
+ "py": 35.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {}
+}

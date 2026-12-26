@@ -1,0 +1,13 @@
+{
+ "name": "legs/keeper/sprint#09",
+ "w": 115,
+ "h": 93,
+ "px": 43.0,
+ "py": 46.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {},
+ "fps": 30,
+ "loop": true,
+ "cycle_dist": 2.3
+}

@@ -1,0 +1,12 @@
+{
+ "name": "legs/runner/side#13",
+ "w": 112,
+ "h": 120,
+ "px": 28.0,
+ "py": 84.0,
+ "ppt": 128,
+ "height": 0.2,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

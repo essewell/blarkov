@@ -1,0 +1,12 @@
+{
+ "name": "hands/runner/raise#05",
+ "w": 61,
+ "h": 36,
+ "px": -15.0,
+ "py": 1.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

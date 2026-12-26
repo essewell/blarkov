@@ -1,0 +1,10 @@
+{
+ "name": "over/player/lean",
+ "w": 23,
+ "h": 10,
+ "px": 1.0,
+ "py": -30.0,
+ "ppt": 128,
+ "height": 1.45,
+ "anchors": {}
+}

@@ -1,0 +1,12 @@
+{
+ "name": "torso/wader_b/front#08",
+ "w": 99,
+ "h": 80,
+ "px": 65.0,
+ "py": 40.0,
+ "ppt": 128,
+ "height": 0.35,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

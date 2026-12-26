@@ -1,0 +1,17 @@
+{
+ "name": "prop/sluice_wheel#03",
+ "w": 112,
+ "h": 112,
+ "px": 56.0,
+ "py": 56.0,
+ "ppt": 128,
+ "height": 1.25,
+ "anchors": {
+  "center": [
+   0.0,
+   0.0
+  ]
+ },
+ "fps": 10,
+ "loop": true
+}

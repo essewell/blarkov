@@ -1,0 +1,12 @@
+{
+ "name": "gear/bag_raid/front#05",
+ "w": 124,
+ "h": 100,
+ "px": 64.0,
+ "py": 47.0,
+ "ppt": 128,
+ "height": 0.6,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

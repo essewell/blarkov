@@ -1,0 +1,12 @@
+{
+ "name": "hands/runner/pistol_sprint#11",
+ "w": 85,
+ "h": 95,
+ "px": 27.0,
+ "py": 56.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": true
+}

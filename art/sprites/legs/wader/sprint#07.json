@@ -1,0 +1,13 @@
+{
+ "name": "legs/wader/sprint#07",
+ "w": 122,
+ "h": 73,
+ "px": 51.0,
+ "py": 38.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {},
+ "fps": 30,
+ "loop": true,
+ "cycle_dist": 2.3
+}

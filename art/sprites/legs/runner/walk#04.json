@@ -1,0 +1,13 @@
+{
+ "name": "legs/runner/walk#04",
+ "w": 78,
+ "h": 69,
+ "px": 26.0,
+ "py": 33.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {},
+ "fps": 30,
+ "loop": true,
+ "cycle_dist": 1.6
+}

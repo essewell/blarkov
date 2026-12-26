@@ -1,0 +1,12 @@
+{
+ "name": "legs/guard/back#11",
+ "w": 127,
+ "h": 120,
+ "px": 34.0,
+ "py": 73.0,
+ "ppt": 128,
+ "height": 0.2,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

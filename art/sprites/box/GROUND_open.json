@@ -1,0 +1,15 @@
+{
+ "name": "box/GROUND_open",
+ "w": 127,
+ "h": 110,
+ "px": 64.0,
+ "py": 55.0,
+ "ppt": 128,
+ "height": 0.1,
+ "anchors": {
+  "center": [
+   0.0,
+   0.0
+  ]
+ }
+}

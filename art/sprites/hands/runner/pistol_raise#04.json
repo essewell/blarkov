@@ -1,0 +1,12 @@
+{
+ "name": "hands/runner/pistol_raise#04",
+ "w": 36,
+ "h": 42,
+ "px": -21.0,
+ "py": 18.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}
