@@ -89,7 +89,7 @@ def water(seed=0, scum=0.35, k=1.0):
             litter = g.step(g.noise(g.p, 7, 5), 0.62, 0.9) * scum
             c = g.mix(c, shade(PAL['sedge'], 0.6), litter)
             c = g.mix(c, shade(PAL['rust_dark'], 1.1), g.step(g.noise(g.p, 31, 3), 0.8, 0.95) * scum * 0.7)   # leaves
-            return Surf(c, rip * 0.0015, 0.97 - litter * 0.55)
+            return Surf(c, rip * 0.0015, 0.72 - litter * 0.4)   # glossier than 0.84 reads as open water, and a boat is not
         return mats.custom('bilge', b, seed=seed, space='object')
     return _keyed(key, make)
 

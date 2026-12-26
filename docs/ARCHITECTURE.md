@@ -106,7 +106,7 @@ Everything but the legs turns with the aim plus its anchor's degrees; rotate the
 
 `tools/export-map` writes `art/map/brackwater.json` from the Kotlin map (tiles, doors, containers, areas, props, lights, roofs), so the simulation is the single source of truth. Blender reads it and bakes:
 
-`assets/map/<layer>/<cx>_<cy>.webp`, 512 px chunks of 8 x 8 tiles at 64 px per tile. Layers: `ground_a`, `ground_s` (surface format, gloss in B; alpha unused and opaque), `roof_a`, `roof_s` (only chunks that contain roofs). Lossy WebP, quality 88. Walls, floors, fixed props and terrain are in `ground`. Doors, containers, canopies, people and anything that moves are sprites.
+`assets/map/<layer>/<cx>_<cy>.webp`, 512 px chunks of 8 x 8 tiles at 64 px per tile. Layers: `ground_a`, `ground_s` (surface format, gloss in B; alpha unused and opaque), `roof_a`, `roof_s` (only chunks that contain roofs). Lossy WebP, quality 88. Walls, floors, fixed props and terrain are in `ground`. Doors, containers, canopies, people and anything that moves are sprites. Beyond the map edge the same pictures are drawn again, folded back across the border (`MapChunks.foldSegments` cuts each view into pieces that lie inside one chunk of the folded picture, `WorldRenderer.outsideGround` draws them with flipped texture coordinates, and the chunk shader darkens them to black by 16 tiles); the last chunk column is only 6 tiles wide, so the fold is per tile, not per chunk. Crowns beyond the edge stand on every tile whose folded tile is a tree.
 
 `assets/map/meta.json`: size, list of roof regions with their tile rectangles, point lights (`x, y, radius, color, intensity, flicker, needsPower`), wall occluder segments with height, water mask path.
 

@@ -146,6 +146,19 @@ def _ridge(P, rng, mat, missing=0.0, lift=0.0):
     return out
 
 
+_SIGN = None          # side, d, across, up of the roof name being painted on this roof: nothing else may be set over it
+
+
+def _clear_of_sign(pick, size):
+    """A rooflight spot from `pick()` that does not fall on the painted name, redrawn a few times and then moved to the other slope."""
+    side, d, t = pick()
+    for _ in range(12):
+        if _SIGN is None or side != _SIGN[0] or abs(d - _SIGN[1]) > (_SIGN[3] + size[1]) / 2 + 0.5 or abs(t) > (_SIGN[2] + size[0]) / 2 + 0.5:
+            return side, d, t
+        side, d, t = pick()
+    return 1 - _SIGN[0], d, t
+
+
 def _skylight(P, rng, side, d, t, mat, size=(0.7, 1.1), mono=False):
     """A rooflight in a timber or steel curb: glass gone green, a wire mat under it, one pane cracked."""
     sa, su = size
@@ -257,8 +270,10 @@ def corrugated(bounds, ridge, rise, eave, seed, st):
     out += _ridge(P, rng, kit['iron'], st.get('missing', 0.05))
     out += _gutters(P, rng, kit['iron'], kit['steel'])
     out += _patches(P, rng, int(P.along * P.run / 14) + 1, kit['ply'], mats.galvanised(rust=0.05, wear=0.3, seed=1, **W), _felt(seed % 5 + 20, moss=0.1))
+    def spot():
+        return int(rng.integers(2)), rng.uniform(0.8, P.run - 1.0), rng.uniform(-P.along / 2 + 1.5, P.along / 2 - 1.5)
     for _ in range(int(P.along / 8) + 1):
-        out += _skylight(P, rng, int(rng.integers(2)), rng.uniform(0.8, P.run - 1.0), rng.uniform(-P.along / 2 + 1.5, P.along / 2 - 1.5), kit)
+        out += _skylight(P, rng, *_clear_of_sign(spot, (0.7, 1.1)), kit)
     for _ in range(int(P.along / 6)):
         side, d, t = int(rng.integers(2)), rng.uniform(0.6, P.run - 0.8), rng.uniform(-P.along / 2 + 1, P.along / 2 - 1)
         x, y, z = P.at(side, d, t)
@@ -321,6 +336,10 @@ def slate(bounds, ridge, rise, eave, seed, st):
     # nothing left in the middle, a rim of slipped and broken slates, battens and rafters bare, a dark underlay below.
     hits = [dict(t=rng.uniform(-P.along / 2, P.along / 2), h=rng.uniform(0.4, slope - 0.4), r=rng.uniform(0.7, 1.7), ph=rng.uniform(0, 6.3),
                  tear=rng.random() < 0.5, side=int(rng.integers(2))) for _ in range(int(P.along * slope / 28) + 1)]
+    if _SIGN is not None:                                                        # a hole, and the tarp over it, must not cover the roof's painted name
+        for c in hits:
+            if c['side'] == _SIGN[0] and abs(c['h'] - slope / 2) < _SIGN[3] / 2 + c['r'] * 1.3 and abs(c['t']) < _SIGN[2] / 2 + c['r'] * 1.3:
+                c['side'] = 1 - _SIGN[0]
     if st.get('collapse') and ridge == 'x':                                      # one room whose ceiling and roof have come in: a big hole, bare to the sky
         gx0, gy0, gx1, gy1 = st['collapse']
         dy = -(gy0 + gy1) / 2 - P.cy
@@ -452,8 +471,10 @@ def slate(bounds, ridge, rise, eave, seed, st):
         out.append(model.mesh(np.array(rafter['V']), rafter['F'], _timber_dark(seed + 1), name='rafters', smooth=None))
     out += _ridge(P, rng, _sooty_brick(seed + 1, 0.42), 0.04, 0.02)
     out += _gutters(P, rng, mats.rusted_steel(clean=0.05, wear=0.6, grime=0.8, seed=seed % 3, **W), kit['steel'], breaks=True)
+    def spot():
+        return int(rng.integers(2)), rng.uniform(0.9, P.run - 1.0), rng.uniform(-P.along / 2 + 2, P.along / 2 - 2)
     for _ in range(max(1, int(P.along / 9))):
-        out += _skylight(P, rng, int(rng.integers(2)), rng.uniform(0.9, P.run - 1.0), rng.uniform(-P.along / 2 + 2, P.along / 2 - 2), kit, (0.5, 0.8), mono=True)
+        out += _skylight(P, rng, *_clear_of_sign(spot, (0.5, 0.8)), kit, (0.5, 0.8), mono=True)
     for c in stacks:
         out += _chimney(P, rng, kit, c['side'], c['d'], c['t'], c['w'], c['pots'], c.get('collapsed', False))
     live = [c for c in stacks if not c.get('collapsed')]
@@ -726,6 +747,8 @@ def _sign(r, bounds, ridge, rise, eave, seed):
     if rise > 0.0:
         side = seed % 2
         d = P.run * 0.5
+        global _SIGN
+        _SIGN = (side, d, across, up)
         return [P.box_on(mat, side, d, 0.0, across, up, 0.03, 0.05, 0.01)]
     # flat roofs: low in the picture, clear of the plant that stands in the middle
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
@@ -733,6 +756,8 @@ def _sign(r, bounds, ridge, rise, eave, seed):
 
 
 def build(r, st, bounds, eave, seed):
+    global _SIGN
+    _SIGN = None
     return _sign(r, bounds, 'x' if r['w'] >= r['h'] else 'y', st.get('rise', 0.0), eave, seed) + _cover(r, st, bounds, eave, seed)
 
 

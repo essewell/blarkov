@@ -256,7 +256,8 @@ def loose(open_):
     paper = mats.custom('scrap', lambda g: Surf(shade(PAL['chalk'], 0.45), 0.0, 0.15), grime=0.5, space='object')
     k = 1.6 if open_ else 1.0
     parts = [model.grid((0.6 * k, 0.4 * k), lambda x, y: np.maximum(0, 1 - (x / (0.28 * k)) ** 2 - (y / (0.18 * k)) ** 2) ** 0.7 * 0.05 +
-                        model.crumple(x, y, 6, 0.02, 3), rag, 40, (0.0, 0.0, 0.0), 10, smooth=80, inside=lambda x, y: (x / (0.3 * k)) ** 2 + (y / (0.2 * k)) ** 2 < 1.0 - 0.2 * model.crumple(x, y, 3, 1.0, 6))]
+                        model.crumple(x, y, 6, 0.02, 3), rag, 120, (0.0, 0.0, 0.0), 10, smooth=80,  # cells under 1 cm: the cut-out edge drops whole cells, and at 2.5 cm they showed as stairs
+                         inside=lambda x, y: (x / (0.3 * k)) ** 2 + (y / (0.2 * k)) ** 2 < 1.0 - 0.2 * model.crumple(x, y, 3, 1.0, 6))]
     for i in range(4 if not open_ else 5):
         x, y = rng.uniform(-0.28, 0.28) * k, rng.uniform(-0.2, 0.2) * k
         t = model.cylinder(0.04, 0.09, tin, (x, y, 0.0), rng.uniform(0, 360), 0.004, 12)
@@ -281,7 +282,7 @@ def ground(open_):
         def body(x, y):
             r = np.hypot(x / 0.3, y / 0.26)
             return np.maximum(0, 1 - r ** 2) ** 0.55 * 0.2 + model.crumple(x, y, 7, 0.025, 4) * np.clip(1 - r, 0, 1)
-        parts = [model.grid((0.66, 0.58), body, cloth, 56, (0, 0, 0.0), smooth=80,
+        parts = [model.grid((0.66, 0.58), body, cloth, 120, (0, 0, 0.0), smooth=80,
                             inside=lambda x, y: (x / 0.32) ** 2 + (y / 0.28) ** 2 < 1.0 - 0.15 * model.crumple(x, y, 3, 1.0, 8))]
         parts.append(model.tube([(0.0, -0.2, 0.05), (0.02, -0.1, 0.19), (0.0, 0.02, 0.215), (-0.02, 0.12, 0.19), (0.0, 0.2, 0.05)], 0.014, strap, per=6, sides=6))
         for dx, dz, a in ((0.24, 0.1, 0.0), (0.285, 0.07, 0.4), (0.26, 0.15, -0.5)):                          # gathered corners, the knot
@@ -290,7 +291,7 @@ def ground(open_):
         return parts, 0.22, 0.7
     k = 1.55
     parts = [model.grid((0.62 * k, 0.5 * k), lambda x, y: model.crumple(x, y, 5, 0.012, 3) + np.maximum(0, 1 - (x / (0.4 * k)) ** 2 - (y / (0.3 * k)) ** 2) * 0.02,
-                        cloth, 50, (0.0, 0.0, 0.0), 10, smooth=80,
+                        cloth, 120, (0.0, 0.0, 0.0), 10, smooth=80,
                         inside=lambda x, y: (x / (0.31 * k)) ** 2 + (y / (0.25 * k)) ** 2 < 1.0 - 0.2 * model.crumple(x, y, 3, 1.0, 9))]
     for i in range(3):
         t = model.cylinder(0.04, 0.09, tin, (rng.uniform(-0.25, 0.25), rng.uniform(-0.15, 0.15), 0.012), rng.uniform(0, 360), 0.004, 12)

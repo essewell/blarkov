@@ -90,6 +90,21 @@ def over_water(rows):
     return wet
 
 
+def deck_tile(rows, wet):
+    """Tiles the water must not climb over (MapField.isDeck): a bridge ('g'), a fence ('k') that stands in the water, or a fence that touches a bridge."""
+    h, w = len(rows), len(rows[0])
+    deck = np.zeros((h, w), dtype=bool)
+    for y in range(h):
+        for x in range(w):
+            c = rows[y][x]
+            if c == 'g':
+                deck[y, x] = True
+            elif c == 'k':
+                near = any(rows[yy][xx] == 'g' for yy in range(max(0, y - 1), min(h, y + 2)) for xx in range(max(0, x - 1), min(w, x + 2)))
+                deck[y, x] = bool(wet[y, x]) or near
+    return deck
+
+
 def fat_water(water_tile):
     """Water tiles that belong to a body at least three tiles across somewhere: its interior (every neighbour water) grown by two
     tiles, so a bump on a pond goes with the pond. Ditches are one tile wide, have no interior, and so are never in it."""
@@ -107,7 +122,7 @@ def fat_water(water_tile):
     return grown & water_tile
 
 
-def water_mask(water_tile, x, y, res):
+def water_mask(water_tile, x, y, res, deck=None):
     """The water as the renderer paints it (MapField.kt waterMask): the tile mask looked up through warp(), blurred, cut back to a
     clean edge and blurred again. Ditches use a small blur so a one tile cut stays a ditch; ponds, the basin and the river use a
     wide one, which turns their two and three tile steps into long diagonals. x, y are tile coordinates of a pixel grid at `res` per tile."""
@@ -122,7 +137,10 @@ def water_mask(water_tile, x, y, res):
     thin = box_blur((water_tile & ~fat)[iy, ix].astype(np.float32), round(6 / 16 * res), 2)
     wide = box_blur(fat[iy, ix].astype(np.float32), round(14 / 16 * res), 2)
     a = np.maximum(cut(thin, 0.3, 0.7), cut(wide, 0.38, 0.62))
-    return box_blur(a.astype(np.float32), round(4 / 16 * res), 2)
+    a = box_blur(a.astype(np.float32), round(4 / 16 * res), 2)
+    if deck is not None:                                                   # the river runs on under a bridge, but the deck is cut off along a straight edge
+        a = a * (1 - box_blur(deck[iy, ix].astype(np.float32), max(1, round(1 / 16 * res)), 2))
+    return a
 
 
 def distance(mask, res):
@@ -179,6 +197,7 @@ class Map:
         self.roofs, self.areas, self.extracts = d['roofs'], d['areas'], d['extracts']
         self.base = self._resolve_base()
         self.water_tile = over_water(self.rows)
+        self.deck_tile = deck_tile(self.rows, self.water_tile)
         self.moving_tile = np.zeros_like(self.water_tile)                         # the river and its basin; ponds and ditches stand still
         for b in self.water_bodies():
             xs, ys = [t[0] for t in b['tiles']], [t[1] for t in b['tiles']]

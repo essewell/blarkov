@@ -38,6 +38,9 @@ class WaterField(private val map: GameMap) {
         for (i in 0 until n) wet[i] = wetness(i % texW / PX, i / texW / PX)
         val depth = depthOf(wet)
         val flow = currentOf(depth, wet)
+        // Ponds and ditches stand still: their wet pixels keep the depth and the foam but lose the current.
+        val moving = movingTiles(map)
+        for (i in 0 until n) if (!moving[(i / texW / PX) * map.w + i % texW / PX]) { flow[i * 2] = 0f; flow[i * 2 + 1] = 0f }
         val foam = foamOf(wet, flow)
         for (i in 0 until n) {
             val o = i * 4
@@ -180,6 +183,53 @@ class WaterField(private val map: GameMap) {
         private const val PILE_REACH = 0.7f
         private const val STANDS_IN_WATER = 0.3f
         private val PILE_KINDS = setOf("bollard", "pile", "piling", "post", "mooring", "lamp_post")
+
+        /** Bodies this big and this long run with the river. Same rule as `moving_tile` in art/map/mapdata.py, whose bake agrees. */
+        private const val MOVING_TILES = 50
+        private const val MOVING_SPAN = 8
+
+        /**
+         * True for the tiles of the river and its basin: a connected body of water (four neighbours, wading tiles that touch it
+         * included) of at least [MOVING_TILES] tiles and [MOVING_SPAN] tiles along one axis. Ponds and ditches are false.
+         */
+        fun movingTiles(map: GameMap): BooleanArray {
+            val w = map.w; val h = map.h
+            fun wade(i: Int) = map.surfaceOverrides[i] == Surface.SHALLOW_WATER
+            val body = BooleanArray(w * h) { map.wet(it % w, it / w) }
+            val out = BooleanArray(w * h)
+            val seen = BooleanArray(w * h)
+            val stack = ArrayDeque<Int>()
+            val tiles = ArrayList<Int>()
+            for (start in 0 until w * h) {
+                if (!body[start] || seen[start]) continue
+                tiles.clear(); stack.add(start); seen[start] = true
+                var x0 = w; var x1 = 0; var y0 = h; var y1 = 0
+                while (stack.isNotEmpty()) {
+                    val i = stack.removeLast(); tiles.add(i)
+                    val x = i % w; val y = i / w
+                    x0 = min(x0, x); x1 = max(x1, x); y0 = min(y0, y); y1 = max(y1, y)
+                    for ((dx, dy) in NEIGHBOURS) {
+                        val nx = x + dx; val ny = y + dy
+                        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
+                        val j = ny * w + nx
+                        if (body[j] && !seen[j]) { seen[j] = true; stack.add(j) }
+                    }
+                }
+                if (tiles.size >= MOVING_TILES && max(x1 - x0, y1 - y0) >= MOVING_SPAN) for (i in tiles) out[i] = true
+            }
+            // A ford or shallows beside the river runs with it.
+            for (i in 0 until w * h) {
+                if (out[i] || !wade(i)) continue
+                val x = i % w; val y = i / w
+                for (dy in -1..1) for (dx in -1..1) {
+                    val nx = x + dx; val ny = y + dy
+                    if (nx in 0 until w && ny in 0 until h && out[ny * w + nx] && !wade(ny * w + nx)) { out[i] = true; break }
+                }
+            }
+            return out
+        }
+
+        private val NEIGHBOURS = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
 
         /** Smoothstep that also works when [e1] is below [e0]. */
         fun smooth(e0: Float, e1: Float, x: Float): Float { val t = ((x - e0) / (e1 - e0)).coerceIn(0f, 1f); return t * t * (3f - 2f * t) }
