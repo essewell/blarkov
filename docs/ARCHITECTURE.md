@@ -145,7 +145,7 @@ Budget on a Pixel 10: 8 ms GPU, 4 ms CPU game thread, no allocation per frame in
 Debug scenes never read or write the player's real save.
 
 ```
-am start -n <package>/com.blarkov.game.MainActivity --es scene <name> [--es mood lowtide|rain|fret|lastlight|deadwater]
+am start -n <package>/com.blarkov.game.MainActivity --es scene <name> [--es mood lowtide|rain|fret|lastlight|deadwater] [--es profile empty|fresh]
    [--ei seed N] [--ef x X --ef y Y] [--ef rscale 0.5] [--ez god true] [--ez auto true] [--ez perf true] [--ez keeper true] [--ei revealed N] [--ez body true] [--es result got|early|lost|left]
 ```
 

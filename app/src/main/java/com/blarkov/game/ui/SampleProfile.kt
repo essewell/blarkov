@@ -21,6 +21,9 @@ object SampleProfile {
         p.nextForecast(map, Random(seed))
     }
 
+    /** `--es profile fresh`: what a new player has, with the money at home and nothing in the bag. */
+    fun fresh(map: GameMap, seed: Int): Profile = Profile.fresh().also { it.nextForecast(map, Random(seed)) }
+
     fun build(map: GameMap, seed: Int): Profile {
         val p = Profile.fresh()
         p.roubles = 61_250
