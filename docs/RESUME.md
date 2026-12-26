@@ -26,7 +26,7 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 | joined build | `people` | played and judged twice; the first review's 14 findings are fixed or partly fixed, leaving on foot, handing in and building were seen working | see "last round" |
 | last round | `people`, `building`, `core` | landed; final check done (ready to try on a real phone, five faults); the faults are fixed at 654d789a, the rail bridge partly | see "first fight" |
 | first fight | `people` | finished 26 December: of 200 beginners who only stand there 20 die (67, then 26 before), nobody meets a silent or hidden Wader for over 30 s any more, the looter meets a man too, the aim lesson stands while the man does, a surrendered man's gun is a find at home; seen on the test phone in two new saves | nobody has played it by hand on a real phone; a looter who never shoots back dies in 41 of 200 |
-| then | main checkout | README pictures taken again on 26 December from 654d789a | PR text when the first fight has landed; then Emmett plays it on the Pixel |
+| then | none | the round that began on 24 December is finished: everything has landed, no agent is running, all worktrees are clean (26 December, 04:00) | Emmett plays it on the Pixel; what he finds is the next work |
 
 ## For integration
 
@@ -83,4 +83,9 @@ All six lanes were cut off by the 5-hour usage limit at about 18:30 on 24 Decemb
 ## Waits for Emmett
 
 - Frame rate on a real Pixel 10.
+- Listening to the sound: nobody has heard it.
 - Merging PR 3.
+- A licence for the game's own code.
+- Deleting the stray folder `C:\art-build` by hand.
+
+To try it without merging: the newest run of "Build APK" for PR 3 on GitHub keeps `blarkov-release-apk`. It has the same name and key as the released game, so it installs over it.
