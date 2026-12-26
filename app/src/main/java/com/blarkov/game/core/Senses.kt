@@ -1,6 +1,8 @@
 package com.blarkov.game.core
 
 import kotlin.math.atan2
+import kotlin.math.sqrt
+import kotlin.math.tan
 
 /** What a bot heard that is worth walking over to look at. */
 internal enum class Heard { SHOT, STEP, VOICE, ALERT, BELL }
@@ -73,12 +75,15 @@ internal class Senses(private val profile: BrainProfile) {
         val dx = tx - me.x; val dy = ty - me.y
         val len2 = dx * dx + dy * dy
         if (len2 < 1e-6f) return false
+        // The bullets spread: a friend who is clear of the line by a hand's breadth at three tiles is not clear by the time the burst has climbed.
+        val tanSpread = tan(Math.toRadians(w.spreadDeg(me).toDouble())).toFloat()
+        val len = sqrt(len2)
         for (o in w.actors) {
             if (o === me || o === t || !o.alive || me.hostileTo(o)) continue
             val u = ((o.x - me.x) * dx + (o.y - me.y) * dy) / len2
             if (u <= 0f || u >= 1f) continue
             val off = dist(o.x, o.y, me.x + dx * u, me.y + dy * u)
-            if (off < o.radius + FRIEND_LINE_MARGIN) return true
+            if (off < o.radius + FRIEND_LINE_MARGIN + u * len * tanSpread) return true
         }
         return false
     }
