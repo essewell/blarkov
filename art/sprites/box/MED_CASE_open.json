@@ -1,0 +1,15 @@
+{
+ "name": "box/MED_CASE_open",
+ "w": 78,
+ "h": 108,
+ "px": 39.0,
+ "py": 78.0,
+ "ppt": 128,
+ "height": 0.25,
+ "anchors": {
+  "center": [
+   0.0,
+   0.0
+  ]
+ }
+}

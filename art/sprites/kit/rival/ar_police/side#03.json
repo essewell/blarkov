@@ -1,0 +1,12 @@
+{
+ "name": "kit/rival/ar_police/side#03",
+ "w": 83,
+ "h": 100,
+ "px": 42.0,
+ "py": 58.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

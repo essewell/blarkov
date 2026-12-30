@@ -1,0 +1,16 @@
+{
+ "name": "torso/lockkeeper/lean",
+ "w": 90,
+ "h": 87,
+ "px": 60.0,
+ "py": 44.0,
+ "ppt": 128,
+ "height": 1.45,
+ "anchors": {
+  "lamp": [
+   -0.3255,
+   -0.13,
+   -0.0
+  ]
+ }
+}

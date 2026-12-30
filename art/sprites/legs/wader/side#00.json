@@ -1,0 +1,12 @@
+{
+ "name": "legs/wader/side#00",
+ "w": 77,
+ "h": 76,
+ "px": 26.0,
+ "py": 40.0,
+ "ppt": 128,
+ "height": 1.05,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

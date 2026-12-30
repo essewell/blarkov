@@ -1,0 +1,12 @@
+{
+ "name": "hands/keeper/pistol_hit#00",
+ "w": 29,
+ "h": 35,
+ "px": -21.0,
+ "py": 17.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

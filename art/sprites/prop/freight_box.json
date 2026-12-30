@@ -1,0 +1,15 @@
+{
+ "name": "prop/freight_box",
+ "w": 660,
+ "h": 276,
+ "px": 330.0,
+ "py": 138.0,
+ "ppt": 128,
+ "height": 2.6,
+ "anchors": {
+  "center": [
+   0.0,
+   0.0
+  ]
+ }
+}

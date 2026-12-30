@@ -1,0 +1,12 @@
+{
+ "name": "over/player/side#05",
+ "w": 25,
+ "h": 7,
+ "px": 17.0,
+ "py": -29.0,
+ "ppt": 128,
+ "height": 0.6,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

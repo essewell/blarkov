@@ -1,0 +1,12 @@
+{
+ "name": "over/player/back#00",
+ "w": 25,
+ "h": 10,
+ "px": 12.0,
+ "py": -30.0,
+ "ppt": 128,
+ "height": 1.5999999999999999,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

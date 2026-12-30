@@ -1,0 +1,15 @@
+{
+ "name": "prop/net_pile",
+ "w": 135,
+ "h": 112,
+ "px": 66.0,
+ "py": 56.0,
+ "ppt": 128,
+ "height": 0.3,
+ "anchors": {
+  "center": [
+   0.0,
+   0.0
+  ]
+ }
+}

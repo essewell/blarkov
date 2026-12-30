@@ -1,0 +1,12 @@
+{
+ "name": "gear/rig_tac/side#01",
+ "w": 81,
+ "h": 81,
+ "px": 37.0,
+ "py": 46.0,
+ "ppt": 128,
+ "height": 1.4,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

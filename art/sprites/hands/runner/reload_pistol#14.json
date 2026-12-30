@@ -1,0 +1,12 @@
+{
+ "name": "hands/runner/reload_pistol#14",
+ "w": 30,
+ "h": 36,
+ "px": -25.0,
+ "py": 13.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

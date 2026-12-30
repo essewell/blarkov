@@ -1,0 +1,12 @@
+{
+ "name": "legs/keeper/side#00",
+ "w": 84,
+ "h": 85,
+ "px": 34.0,
+ "py": 42.0,
+ "ppt": 128,
+ "height": 1.05,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

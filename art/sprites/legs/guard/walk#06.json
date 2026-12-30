@@ -1,0 +1,13 @@
+{
+ "name": "legs/guard/walk#06",
+ "w": 120,
+ "h": 70,
+ "px": 40.0,
+ "py": 35.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {},
+ "fps": 30,
+ "loop": true,
+ "cycle_dist": 1.6
+}

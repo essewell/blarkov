@@ -1,0 +1,12 @@
+{
+ "name": "fx/dust#01",
+ "w": 30,
+ "h": 30,
+ "px": 19.0,
+ "py": 14.0,
+ "ppt": 64,
+ "height": 0.0,
+ "anchors": {},
+ "fps": 16,
+ "loop": false
+}

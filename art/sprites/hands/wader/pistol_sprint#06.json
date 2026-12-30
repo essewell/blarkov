@@ -1,0 +1,12 @@
+{
+ "name": "hands/wader/pistol_sprint#06",
+ "w": 93,
+ "h": 95,
+ "px": 31.0,
+ "py": 38.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": true
+}

@@ -1,0 +1,12 @@
+{
+ "name": "legs/guard/front#10",
+ "w": 95,
+ "h": 138,
+ "px": 68.0,
+ "py": 64.0,
+ "ppt": 128,
+ "height": 0.2,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

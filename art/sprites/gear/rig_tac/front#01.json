@@ -1,0 +1,12 @@
+{
+ "name": "gear/rig_tac/front#01",
+ "w": 83,
+ "h": 78,
+ "px": 40.0,
+ "py": 39.0,
+ "ppt": 128,
+ "height": 1.4,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

@@ -1,0 +1,18 @@
+{
+ "name": "torso/lockkeeper/back#00",
+ "w": 81,
+ "h": 87,
+ "px": 44.0,
+ "py": 44.0,
+ "ppt": 128,
+ "height": 1.5999999999999999,
+ "anchors": {
+  "lamp": [
+   -0.2438,
+   -0.13,
+   -0.0
+  ]
+ },
+ "fps": 15,
+ "loop": false
+}

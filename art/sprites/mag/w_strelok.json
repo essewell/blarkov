@@ -1,0 +1,10 @@
+{
+ "name": "mag/w_strelok",
+ "w": 21,
+ "h": 24,
+ "px": 10.0,
+ "py": 17.0,
+ "ppt": 128,
+ "height": 1.2,
+ "anchors": {}
+}

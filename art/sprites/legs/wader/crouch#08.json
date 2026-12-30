@@ -1,0 +1,13 @@
+{
+ "name": "legs/wader/crouch#08",
+ "w": 129,
+ "h": 111,
+ "px": 49.0,
+ "py": 57.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {},
+ "fps": 30,
+ "loop": true,
+ "cycle_dist": 1.1
+}

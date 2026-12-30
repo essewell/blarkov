@@ -1,0 +1,12 @@
+{
+ "name": "gear/bag_sling/front#08",
+ "w": 80,
+ "h": 75,
+ "px": 50.0,
+ "py": 37.0,
+ "ppt": 128,
+ "height": 0.35,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

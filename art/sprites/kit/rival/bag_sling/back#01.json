@@ -1,0 +1,12 @@
+{
+ "name": "kit/rival/bag_sling/back#01",
+ "w": 35,
+ "h": 50,
+ "px": 52.0,
+ "py": 25.0,
+ "ppt": 128,
+ "height": 1.4,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

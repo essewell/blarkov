@@ -1,0 +1,10 @@
+{
+ "name": "legs/guard/crouch_idle",
+ "w": 91,
+ "h": 114,
+ "px": 26.0,
+ "py": 56.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {}
+}

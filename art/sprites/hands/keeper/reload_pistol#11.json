@@ -1,0 +1,12 @@
+{
+ "name": "hands/keeper/reload_pistol#11",
+ "w": 45,
+ "h": 48,
+ "px": -9.0,
+ "py": 25.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

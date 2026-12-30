@@ -1,0 +1,12 @@
+{
+ "name": "hands/keeper/pistol_ready#02",
+ "w": 31,
+ "h": 34,
+ "px": -28.0,
+ "py": 12.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 8,
+ "loop": true
+}

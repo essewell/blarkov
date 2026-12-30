@@ -1,0 +1,10 @@
+{
+ "name": "kit/rival/bag_sling/up",
+ "w": 31,
+ "h": 50,
+ "px": 50.0,
+ "py": 25.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {}
+}

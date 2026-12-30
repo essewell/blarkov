@@ -1,0 +1,10 @@
+{
+ "name": "legs/wader/crouch_idle",
+ "w": 93,
+ "h": 117,
+ "px": 26.0,
+ "py": 58.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {}
+}

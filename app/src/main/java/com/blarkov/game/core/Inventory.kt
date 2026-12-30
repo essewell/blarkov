@@ -50,17 +50,31 @@ class ItemStack(val def: ItemDef, var count: Int = 1) {
     }
 }
 
+/** A separate stack with the same state, and copies of what it holds (a rig or pack keeps its place for every item). */
+fun ItemStack.deepCopy(): ItemStack {
+    val c = ItemStack(def, count)
+    c.rotated = rotated; c.durability = durability; c.magCount = magCount; c.magAmmo = magAmmo; c.modeIndex = modeIndex
+    c.foundInRaid = foundInRaid
+    grid?.let { g -> for (pl in g.items) c.grid?.placeAt(pl.stack.deepCopy(), pl.x, pl.y) }
+    return c
+}
+
 data class Placed(val stack: ItemStack, val x: Int, val y: Int)
 
 /**
  * A Tetris-style grid. Small (at most a few hundred cells), so occupancy is
  * computed by scanning items: O(n) per query, n = items in the grid.
  */
-class Grid(val w: Int, val h: Int) {
+class Grid(w: Int, h: Int) {
+    var w: Int = w; private set
+    var h: Int = h; private set
     private val _items = ArrayList<Placed>()
     val items: List<Placed> get() = _items
 
     fun isEmpty() = _items.isEmpty()
+
+    /** Makes the grid at least [newW] x [newH]. Never shrinks, so nothing placed is ever left outside. */
+    fun grow(newW: Int, newH: Int) { w = maxOf(w, newW); h = maxOf(h, newH) }
 
     fun fits(sw: Int, sh: Int, x: Int, y: Int, ignore: ItemStack? = null): Boolean {
         if (x < 0 || y < 0 || x + sw > w || y + sh > h) return false
@@ -86,7 +100,8 @@ class Grid(val w: Int, val h: Int) {
         if (stack.def.maxStack > 1) {
             for (p in _items) {
                 val s = p.stack
-                if (s.def === stack.def && s.count < s.def.maxStack) {
+                // Found-in-raid is part of what an item is: a task wants the ones from the raid, not the ones from a trader.
+                if (s.def === stack.def && s.count < s.def.maxStack && s.foundInRaid == stack.foundInRaid) {
                     val moved = minOf(stack.count, s.def.maxStack - s.count)
                     s.count += moved; stack.count -= moved
                     if (stack.count == 0) return 0
@@ -117,6 +132,12 @@ class Grid(val w: Int, val h: Int) {
 
     fun contains(stack: ItemStack) = _items.any { it.stack === stack }
 
+    /** Remembers every stack, its count, turn and cell; the returned function puts exactly that back. */
+    fun snapshot(): () -> Unit {
+        val saved = _items.map { Triple(it, it.stack.count, it.stack.rotated) }
+        return { _items.clear(); for ((p, n, r) in saved) { p.stack.count = n; p.stack.rotated = r; _items.add(p) } }
+    }
+
     /** Remove up to n units of an item definition; returns how many were removed. */
     fun take(def: ItemDef, n: Int): Int {
         var left = n
@@ -132,6 +153,23 @@ class Grid(val w: Int, val h: Int) {
     }
 
     fun count(def: ItemDef): Int = _items.filter { it.stack.def === def }.sumOf { it.stack.count }
+
+    /** Found-in-raid units of [def] in this grid. */
+    fun countFir(def: ItemDef): Int = _items.filter { it.stack.def === def && it.stack.foundInRaid }.sumOf { it.stack.count }
+
+    /** Like [take], but only found-in-raid units. */
+    fun takeFir(def: ItemDef, n: Int): Int {
+        var left = n
+        val it = _items.iterator()
+        while (it.hasNext() && left > 0) {
+            val s = it.next().stack
+            if (s.def !== def || !s.foundInRaid) continue
+            val t = minOf(left, s.count)
+            s.count -= t; left -= t
+            if (s.count == 0) it.remove()
+        }
+        return n - left
+    }
 
     fun clear() = _items.clear()
 
@@ -176,6 +214,16 @@ class Equipment {
     }
 
     /** Grids that loose loot goes into, in preference order. Secure container last and only if asked. */
+    /** The trays the player sees, in screen order. */
+    fun namedGrids(): List<Pair<String, Grid>> = buildList {
+        slots[Slot.RIG]?.grid?.let { add("Rig" to it) }
+        add("Pockets" to pockets)
+        slots[Slot.BACKPACK]?.grid?.let { add("Backpack" to it) }
+        add("Secure" to secure)
+    }
+
+    fun gridNamed(name: String): Grid? = namedGrids().firstOrNull { it.first == name }?.second
+
     fun carryGrids(includeSecure: Boolean = false): List<Grid> = buildList {
         slots[Slot.RIG]?.grid?.let { add(it) }
         add(pockets)
@@ -243,6 +291,7 @@ class Equipment {
 
     /** Moves everything from [o] onto this (empty) equipment, keeping grid positions. */
     fun moveAllFrom(o: Equipment) {
+        secure.grow(o.secure.w, o.secure.h)
         slots.putAll(o.slots); o.slots.clear()
         for (p in o.pockets.items) pockets.placeAt(p.stack, p.x, p.y)
         for (p in o.secure.items) secure.placeAt(p.stack, p.x, p.y)

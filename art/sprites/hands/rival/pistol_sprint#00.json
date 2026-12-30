@@ -1,0 +1,12 @@
+{
+ "name": "hands/rival/pistol_sprint#00",
+ "w": 93,
+ "h": 95,
+ "px": 31.0,
+ "py": 57.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": true
+}

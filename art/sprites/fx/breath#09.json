@@ -1,0 +1,12 @@
+{
+ "name": "fx/breath#09",
+ "w": 25,
+ "h": 25,
+ "px": 2.5,
+ "py": 13.0,
+ "ppt": 64,
+ "height": 0.0,
+ "anchors": {},
+ "fps": 12,
+ "loop": false
+}

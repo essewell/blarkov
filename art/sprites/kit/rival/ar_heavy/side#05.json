@@ -1,0 +1,12 @@
+{
+ "name": "kit/rival/ar_heavy/side#05",
+ "w": 90,
+ "h": 96,
+ "px": 45.0,
+ "py": 57.0,
+ "ppt": 128,
+ "height": 0.6,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

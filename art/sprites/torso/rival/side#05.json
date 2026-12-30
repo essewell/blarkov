@@ -1,0 +1,12 @@
+{
+ "name": "torso/rival/side#05",
+ "w": 58,
+ "h": 100,
+ "px": 30.0,
+ "py": 66.0,
+ "ppt": 128,
+ "height": 0.6,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

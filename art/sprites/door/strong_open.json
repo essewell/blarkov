@@ -1,0 +1,19 @@
+{
+ "name": "door/strong_open",
+ "w": 49,
+ "h": 132,
+ "px": 32.0,
+ "py": 125.0,
+ "ppt": 128,
+ "height": 2.0,
+ "anchors": {
+  "hinge": [
+   0.0,
+   0.0
+  ],
+  "center": [
+   0.0,
+   0.46
+  ]
+ }
+}

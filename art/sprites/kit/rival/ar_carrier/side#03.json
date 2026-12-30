@@ -1,0 +1,12 @@
+{
+ "name": "kit/rival/ar_carrier/side#03",
+ "w": 89,
+ "h": 100,
+ "px": 45.0,
+ "py": 58.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {},
+ "fps": 15,
+ "loop": false
+}

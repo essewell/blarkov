@@ -1,0 +1,13 @@
+{
+ "name": "legs/keeper/walk#04",
+ "w": 94,
+ "h": 92,
+ "px": 41.0,
+ "py": 47.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {},
+ "fps": 30,
+ "loop": true,
+ "cycle_dist": 1.6
+}

@@ -1,0 +1,12 @@
+{
+ "name": "hands/wader/reload_pistol#10",
+ "w": 49,
+ "h": 56,
+ "px": -4.0,
+ "py": 33.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

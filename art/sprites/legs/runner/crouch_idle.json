@@ -1,0 +1,10 @@
+{
+ "name": "legs/runner/crouch_idle",
+ "w": 90,
+ "h": 112,
+ "px": 26.0,
+ "py": 55.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {}
+}

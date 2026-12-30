@@ -1,0 +1,12 @@
+{
+ "name": "hands/keeper/pistol_raise#03",
+ "w": 48,
+ "h": 54,
+ "px": -10.0,
+ "py": 27.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {},
+ "fps": 30,
+ "loop": false
+}

@@ -1,0 +1,10 @@
+{
+ "name": "legs/guard/idle",
+ "w": 74,
+ "h": 74,
+ "px": 25.0,
+ "py": 37.0,
+ "ppt": 128,
+ "height": 1.0,
+ "anchors": {}
+}

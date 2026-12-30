@@ -1,0 +1,15 @@
+{
+ "name": "box/JACKET_open",
+ "w": 168,
+ "h": 106,
+ "px": 84.0,
+ "py": 53.0,
+ "ppt": 128,
+ "height": 0.15,
+ "anchors": {
+  "center": [
+   0.0,
+   0.0
+  ]
+ }
+}

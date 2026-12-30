@@ -1,0 +1,10 @@
+{
+ "name": "over/player/up",
+ "w": 25,
+ "h": 10,
+ "px": 10.0,
+ "py": -30.0,
+ "ppt": 128,
+ "height": 1.7,
+ "anchors": {}
+}
