@@ -144,6 +144,7 @@ class RaidView(
         private var last = 0L
         private var acc = 0f
         private var errors = 0
+        private val tour = Tour()
         /** This surface has refused a brand new context too: wait for another one. */
         private var refused = false
         /** The surface holds a finished picture of the raid as it stands. */
@@ -199,8 +200,9 @@ class RaidView(
             try {
                 session.loadFrac = r.loadFrac
                 // The raid starts when it can be seen.
-                if (ready) {
-                    acc += if (w.time < (session.watch?.slowUntil ?: 0f)) dt else dt * speed
+                if (ready) tour.before(w, scene, r, dt)
+                if (ready && r.ready && !tour.frozen) {
+                    acc += if (tour.settling) 0.5f else if (w.time < (session.watch?.slowUntil ?: 0f)) dt else dt * speed
                     while (acc >= STEP_SEC) {
                         scene.beforeStep(w)
                         session.step(STEP_SEC)
@@ -216,7 +218,7 @@ class RaidView(
                 if (shown && (session.paused || session.covered)) { rest(); return }
                 val i = session.input
                 val aiming = i.aimX != 0f || i.aimY != 0f || w.player.triggerHeld
-                scene.frame(w, aiming, acc / STEP_SEC, dt)
+                scene.frame(w, aiming, acc / STEP_SEC, if (tour.settling) 0.5f else dt)
                 r.draw(w, aiming, dt)
                 drawn++
                 errors = 0
@@ -246,6 +248,67 @@ class RaidView(
         private fun rebuild() { renderer?.close(); renderer = null; egl?.release(); egl = null }
 
         fun release() = rebuild()
+    }
+
+    /** Test build only: jumps and walks asked for in files/cmd, "n x y aimdeg mood power bots walkx walky". */
+    private inner class Tour {
+        var frozen = false; var settling = false
+        private var last = ""; private var name = ""; private var left = 0
+        private var path: List<Pair<Float, Float>> = emptyList(); private var at = 0
+        private var walkFrames = 0; private var holeFrames = 0; private var maxHoles = 0; private var worst = 0f; private var stuck = 0; private var ox = 0f; private var oy = 0f
+        private val file = java.io.File(context.filesDir, "cmd")
+        private fun say(s: String) { Log.i("BlarkovTour", s) }
+        fun before(w: com.blarkov.game.core.World, scene: RaidScene, r: WorldRenderer, dt: Float) {
+            w.time = 200f; w.extractTimer = 0f
+            val c = try { file.readText().trim() } catch (e: java.io.IOException) { "" }
+            if (c.isNotEmpty() && c != last) {
+                last = c
+                val p = c.split(" ")
+                name = p[0]
+                val m = com.blarkov.game.core.Mood.byId(p[4])!!
+                val power = p[5] == "1"
+                w.powerOn = power
+                w.mood = m; scene.lampState = null
+                if (p[6] == "0") w.actors.removeAll { !it.isPlayer }
+                if (',' in p[6]) { val b = w.actors.first { !it.isPlayer && it.alive }; w.actors.removeAll { !it.isPlayer && it !== b }; val q2 = p[6].split(","); b.x = q2[0].toFloat(); b.y = q2[1].toFloat() }
+                val q = p[1].toFloat() to p[2].toFloat()
+                val f = if (w.map.circleFree(q.first, q.second, w.player.radius)) q else w.map.nearestWalkable(q.first, q.second)
+                w.player.x = f.first; w.player.y = f.second; w.player.aim = Math.toRadians(p[3].toDouble()).toFloat()
+                for (d in w.map.doors.values) if (p[6] == "2" && kotlin.math.hypot(d.x + 0.5f - f.first, d.y + 0.5f - f.second) < 6f) { d.open = true; d.locked = false }
+                scene.camera = com.blarkov.game.render.Camera()
+                path = emptyList()
+                if (p.size > 8) { path = w.map.findPath(f.first.toInt(), f.second.toInt(), p[7].toFloat().toInt(), p[8].toFloat().toInt(), true, 9000); at = 0; walkFrames = 0; holeFrames = 0; maxHoles = 0; worst = 0f; stuck = 0; say("PATH $name ${path.size}") }
+                frozen = false; settling = true; left = 6
+                r.reloadView()
+                return
+            }
+            if (settling) {
+                if (--left > 0) return
+                settling = false; r.chunks.burst = com.blarkov.game.render.MapChunks.BURST_PICTURES
+                say("AT $name ${w.player.x} ${w.player.y} area=${w.map.areaAt(w.player.x, w.player.y)}")
+                if (path.isEmpty()) frozen = true
+                return
+            }
+            if (path.isEmpty()) return
+            val pl = w.player
+            pl.stamina = pl.staminaMax
+            while (at < path.size && kotlin.math.hypot(path[at].first - pl.x, path[at].second - pl.y) < 0.45f) at++
+            for (d in w.map.doors.values) if (kotlin.math.hypot(d.x + 0.5f - pl.x, d.y + 0.5f - pl.y) < 1.6f && !d.locked) d.open = true
+            walkFrames++
+            val h = r.chunks.missingInView(); if (h > 0) { holeFrames++; if (h > maxHoles) maxHoles = h; say("HOLE $name $h at ${pl.x} ${pl.y}") }
+            worst = maxOf(worst, dt)
+            if (kotlin.math.hypot(pl.x - ox, pl.y - oy) < 0.05f) stuck++ else stuck = 0
+            ox = pl.x; oy = pl.y
+            if (stuck > 25 && at < path.size) { say("STUCK $name ${pl.x} ${pl.y} next ${path[at]}"); pl.x = path[at].first; pl.y = path[at].second; stuck = 0 }
+            if (walkFrames % 10 == 0) say("WALK $name ${pl.x} ${pl.y} ${r.chunks.status} mb=${r.chunks.textureMB}")
+            if (at >= path.size) {
+                session.input.moveX = 0f; session.input.moveY = 0f; path = emptyList(); frozen = true
+                say("DONE $name frames=$walkFrames holes=$holeFrames max=$maxHoles mb=${r.chunks.textureMB}")
+                return
+            }
+            val dx = path[at].first - pl.x; val dy = path[at].second - pl.y; val d = kotlin.math.hypot(dx, dy)
+            session.input.moveX = dx / d; session.input.moveY = dy / d
+        }
     }
 
     private companion object {

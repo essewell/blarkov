@@ -16,7 +16,7 @@ class RaidScene(val map: GameMap) {
     val field = MapField(map)
     val grid = RayGrid(map)
     val water = WaterField(map)
-    val camera = Camera()
+    var camera = Camera()
     val actors = ActorViews()
     val effects = Effects(grid, map::surfaceAt).also { it.setEaves(map) }
     val doors = map.doors.values.map { DoorView(it) }.toTypedArray()
@@ -27,7 +27,7 @@ class RaidScene(val map: GameMap) {
     val blackouts = Blackouts()
     /** What the player hears and cannot see, as pulses at the screen edge. */
     val ripples = RippleTracker()
-    private var lampState: LampState? = null
+    var lampState: LampState? = null
 
     /** Created on first use, because only then is the mood known. It lives here so a lost GL context does not turn the lamps off and on again. */
     fun lamps(mood: Mood): LampState = lampState ?: LampState(map.lights.size, mood.lampsOn).also { lampState = it }

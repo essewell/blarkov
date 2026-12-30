@@ -37,7 +37,7 @@ import kotlin.random.Random
 class WorldRenderer(private val scene: RaidScene, source: AssetSource, private var w: Int, private var h: Int) {
     private val map = scene.map
     private val atlas = Atlas(source.open("sprites/atlas.json").use { it.readBytes().decodeToString() }) { Log.e(GL_TAG, it) }
-    private val chunks = MapChunks(map, source, atlas)
+    val chunks = MapChunks(map, source, atlas)
     private val people = ActorRenderer(atlas)
 
     private val chunkShader = Program("chunk", Shaders.CHUNK_V, Shaders.CHUNK_F)
@@ -214,6 +214,7 @@ class WorldRenderer(private val scene: RaidScene, source: AssetSource, private v
         return out.toFloatArray()
     }
 
+    fun reloadView() { ready = false; shownFor = 5f; camSeen = false; camVx = 0f; camVy = 0f; sightX = Float.NaN; chunks.burst = 1000 }
     /** Draws one frame to the current window surface. */
     fun draw(world: World, aiming: Boolean, dt: Float) {
         if (!RenderConfig.perf) { drawFrame(world, aiming, dt); return }
